@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 7: RabbitMQ</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 7</h1>
+<p class="sub">Exchanges, queues, acknowledgments, retries, and the honest difference from Kafka. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li class="now">Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the careful postman</h3>
+<p>Imagine a very careful postman working in a large apartment building. People drop letters into the mail room. Each letter has an address, and sometimes special instructions. The postman sorts letters into the right mailboxes using rules: rent notices go to tenants, bills go to accounting, birthday cards go directly to the person named on the envelope. When a resident collects a letter, they sign for it. If nobody claims it, or the person refuses it, the postman does not throw it on the floor. He keeps it safely for a while, retries delivery, and eventually sends it to a dead-letter office where someone can inspect it.</p>
+<p>That is RabbitMQ. It is a message broker that receives messages from producers, routes them through exchanges into queues, and removes them only after a consumer acknowledges successful processing. Compare that with Kafka from Part 5: Kafka is more like a public ledger in the lobby. Events are written there and kept for a configured time, and many people can come back and re-read the ledger. RabbitMQ is a careful delivery service; Kafka is a retained historical log.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Message broker</span>
+  <p>A <strong>message broker</strong> is a middleman that accepts messages from senders and delivers them to receivers. It is like a mail room: the sender does not need to know which worker is available, and the worker does not need to know exactly who sent the letter.</p>
+</div>
+
+<h3>The smart broker, dumb consumer model</h3>
+<p>RabbitMQ implements <strong>AMQP</strong>, the Advanced Message Queuing Protocol. You do not need to memorize the protocol details, but you should understand the style. AMQP gives RabbitMQ a rich routing model: producers publish to exchanges, exchanges use bindings and routing keys to decide which queues receive copies, and consumers pull work from queues.</p>
+<p>This is often called a <strong>smart broker, dumb consumer</strong> model. The broker does most of the decision-making: routing, buffering, redelivery, expiry, and dead-lettering. Consumers mostly connect, receive messages, process them, and acknowledge them. Kafka flips much of that around: Kafka stores a simple ordered log, while consumers track offsets and decide how far they have read. Neither is universally better. They are optimized for different shapes of work.</p>
+
+<div class="card warn">
+  <span class="tag">The key contrast</span>
+  <p>In RabbitMQ, a message is normally <strong>removed after acknowledgment</strong>. In Kafka, reading a message does not remove it; retention removes it later. If an interviewer asks for one sentence, say: RabbitMQ is optimized for distributing tasks and routing messages, while Kafka is optimized for retaining an event stream that many consumers can replay.</p>
+</div>
+
+<h3>Anatomy: producer to exchange to queue to consumer</h3>
+<p>Let us follow one message. A producer does not usually publish directly to a queue. It publishes to an <strong>exchange</strong>, which is like the sorting desk in the mail room. The exchange looks at the message's routing key and at its configured bindings, then decides which queues should receive the message.</p>
+
+<pre>
+producer
+   |
+   v
+exchange ---- binding rule ----&gt; queue A ----&gt; consumer 1
+   |                             queue A ----&gt; consumer 2
+   |
+   ---- binding rule ----&gt; queue B ----&gt; consumer 3
+</pre>
+
+<p>There are four exchange types worth knowing. A <strong>direct exchange</strong> delivers to queues whose binding key exactly matches the routing key. Use it when messages have clear categories, such as <code>image.resize</code> versus <code>image.thumbnail</code>. A <strong>topic exchange</strong> allows pattern matching with words and wildcards, such as <code>order.*.created</code>. Use it when routing needs flexible categories, such as events by region and type. A <strong>fanout exchange</strong> copies every message to every bound queue, like making one photocopy for each department. Use it for broadcast-style work. A <strong>headers exchange</strong> routes using message attributes instead of the routing key, which is powerful but less common and harder to reason about.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Binding</span>
+  <p>A <strong>binding</strong> is the rule connecting an exchange to a queue. It is like writing a sorting instruction on the mail-room wall: "anything marked invoice goes into the accounting mailbox." The exchange does not guess; it follows bindings.</p>
+</div>
+
+<p>The queue is the ordered buffer where messages wait. Multiple consumers can listen to the same queue, forming a <strong>competing consumers</strong> pattern. RabbitMQ hands each message to one of them, so you can scale workers horizontally. This is excellent for task queues: encode video, send email, resize image, charge card, generate invoice.</p>
+
+<h3>Acknowledgments, prefetch, and fair dispatch</h3>
+<p>The acknowledgment is the signature on delivery. When a consumer finishes processing a message, it sends an <strong>ack</strong>. Only then does RabbitMQ remove the message. If the consumer rejects the message, it can send a <strong>nack</strong> and ask RabbitMQ to requeue or discard it. If the consumer crashes before acknowledging, RabbitMQ redelivers the message to another consumer.</p>
+<p>This gives strong practical reliability, but it also creates a crucial consequence: duplicates are possible. Imagine the worker charges a credit card, then crashes one millisecond before sending the acknowledgment. RabbitMQ cannot know the charge succeeded, so it redelivers the message. That is why interviewers expect you to say <strong>at-least-once delivery</strong> and <strong>idempotent consumers</strong>.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Idempotent consumer</span>
+  <p>An <strong>idempotent consumer</strong> can process the same message twice without causing the effect twice. It is like a cashier checking the receipt number before charging: "I have already processed receipt 12345, so I will not charge it again." Usually this means storing a unique message or business ID and making updates conditional.</p>
+</div>
+
+<p>RabbitMQ also has a <strong>prefetch count</strong>, which controls how many unacknowledged messages a consumer may hold at once. Without prefetch, RabbitMQ might keep pushing messages to one fast-connected consumer even if it is busy, while other consumers sit idle. With prefetch set to, say, 10, RabbitMQ sends at most 10 outstanding messages per consumer. That gives fairer dispatch and better backpressure. In an interview, this is a very practical detail: it shows you understand that throughput is not only about adding workers, but also about controlling how work is handed out.</p>
+
+<h3>Reliability: making messages survive bad days</h3>
+<p>RabbitMQ reliability is a set of switches, and you must say which side each switch protects. A <strong>durable queue</strong> survives a broker restart because its definition is written to disk. A <strong>persistent message</strong> is written to disk so it can survive a restart while sitting in a durable queue. You generally need both; a persistent message in a non-durable queue does not have a safe home after restart.</p>
+<p>On the producer side, <strong>publisher confirms</strong> tell the producer that the broker accepted responsibility for the message. Without confirms, a producer can think the message was published even if the connection broke at a bad moment. On the consumer side, manual acknowledgments tell the broker the work truly finished. Together, confirms and manual acks close both ends of the reliability gap.</p>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>Reliability is not a single checkbox. Messages can be lost while publishing, while stored, or while being processed. Publisher confirms protect the first leg, durable queues and persistent messages protect the second, and consumer acknowledgments protect the third. If you only mention one, the interviewer may probe the others.</p>
+</div>
+
+<p>Then there is the poison letter problem. A <strong>poison message</strong> is one that keeps failing: perhaps it is malformed, perhaps it triggers a bug, perhaps the downstream system cannot handle its shape. If you always requeue it, it loops forever and blocks or pollutes the queue. RabbitMQ's answer is a <strong>dead letter exchange</strong>, or DLX. When a message is rejected without requeue, expires, or exceeds a queue length limit, RabbitMQ can republish it to the DLX. A dead-letter queue then holds it for inspection, alerting, repair, or manual replay.</p>
+
+<div class="card callout">
+  <span class="tag">New word: TTL</span>
+  <p><strong>TTL</strong> means time-to-live: how long a message is allowed to sit before expiring. Think of a refrigerated food package with a "use by" time. In RabbitMQ, TTL is not only for cleanup; combined with a dead-letter exchange, it can implement delayed retries.</p>
+</div>
+
+<h3>Ordering honesty</h3>
+<p>RabbitMQ ordering is easy to overclaim, so do not. A single queue with a single consumer generally processes messages in order. But the moment you use multiple competing consumers, you gain parallelism and lose strict end-to-end ordering. Message 1 can go to consumer A, message 2 to consumer B, and consumer B can finish first. Redelivery makes ordering even less absolute because a failed message can come back later.</p>
+<p>If ordering matters per user or per order, the usual trick is to route all messages for that key to the same queue and often process them with limited concurrency. But there is no free strict ordering plus unlimited parallel processing. That tradeoff is the interview point.</p>
+
+<h3>When RabbitMQ instead of Kafka</h3>
+<p>Choose RabbitMQ when the problem looks like work distribution or complex delivery: background jobs, task queues, per-message retry semantics, sophisticated routing, moderate throughput, and request-reply patterns. A classic example is "send this email, resize this image, process this payment, route this event differently depending on tenant and region."</p>
+<p>Choose Kafka when the problem looks like a stream of facts that many systems consume independently: clickstream analytics, event sourcing-style feeds, replayable pipelines, very high throughput, or a central event backbone. In Kafka, consumers can rewind and reprocess history. In RabbitMQ, once messages are acknowledged and removed, replay is not the natural model.</p>
+
+<table>
+  <tr><th>Question</th><th>RabbitMQ-leaning answer</th><th>Kafka-leaning answer</th></tr>
+  <tr><td>What is the message?</td><td>A task or command to be handled once</td><td>A fact or event in a retained stream</td></tr>
+  <tr><td>Who controls consumption?</td><td>Broker manages delivery and redelivery</td><td>Consumer tracks offsets</td></tr>
+  <tr><td>Need replay?</td><td>Not natural after acknowledgment</td><td>Core strength</td></tr>
+  <tr><td>Routing complexity?</td><td>Exchanges, keys, patterns, headers</td><td>Mostly topics and partitions</td></tr>
+  <tr><td>Typical throughput?</td><td>Moderate to high, depending on setup</td><td>Very high, log-oriented throughput</td></tr>
+</table>
+
+<h3>The interview angles that matter</h3>
+<p>When RabbitMQ appears in a system design interview, focus on four angles. First, delivery semantics: say at-least-once, then explain idempotency. Second, failure handling: manual acks, redelivery, poison messages, dead-letter queues, and backoff. Third, scaling: add competing consumers, tune prefetch, and watch whether ordering constraints limit parallelism. Fourth, fit: do not use RabbitMQ just because it is familiar; explain why routing and task semantics beat event-log replay, or vice versa.</p>
+<p>A strong answer sounds operational. You are not merely naming RabbitMQ features. You are describing what happens on a bad day: the worker crashes, the message is redelivered, the consumer ignores the duplicate using a stored processing ID, repeated failures go to the dead-letter queue, and an alert wakes someone up if that queue grows.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>RabbitMQ</strong> is a traditional message broker: producers publish to exchanges, exchanges route through bindings into queues, and consumers process messages.</li>
+    <li><strong>Acknowledged messages are removed</strong>, unlike Kafka's retained log. That is the central design contrast.</li>
+    <li><strong>Manual acks and publisher confirms</strong> protect different legs of the journey; durable queues and persistent messages protect broker restart behavior.</li>
+    <li><strong>Prefetch count</strong> limits unacknowledged messages per consumer, giving fair dispatch and backpressure.</li>
+    <li><strong>Dead-letter exchanges plus TTL</strong> are the standard pattern for retries, backoff, and poison-message handling.</li>
+  </ul>
+  <div class="script">Say this out loud: "RabbitMQ is a smart message broker built around exchanges, bindings, queues, and acknowledgments, so it is excellent for routing and distributing work. Because messages are removed only after acknowledgment and redelivery can happen, consumers must be idempotent and retry or dead-letter behavior must be designed explicitly."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk me through how you decide between RabbitMQ and Kafka.</summary>
+  <div class="answer">
+    <p>I start by asking whether the message is a task or a fact. If it is a task, such as "send this invoice email," and I need per-message acknowledgment, retry, routing, and removal after successful work, RabbitMQ fits naturally. If it is a fact, such as "user clicked this button," and multiple downstream systems need to consume and possibly replay it independently, Kafka fits naturally.</p>
+    <p>Then I check scale and replay. RabbitMQ can handle substantial throughput, but Kafka's append-only log and partitioning are built for very high-throughput event streams. I also check routing complexity: RabbitMQ exchanges are richer. Finally I state the operational consequence: RabbitMQ gives me strong task-queue semantics, while Kafka gives me durable event-stream semantics.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What happens if a consumer crashes halfway through processing a message?</summary>
+  <div class="answer">
+    <p>If the consumer has not acknowledged the message, RabbitMQ considers the delivery unfinished. When the connection or channel closes, the message is requeued and redelivered, often to another consumer. This is good for reliability because work is not lost.</p>
+    <p>The trap is that the first consumer may have already performed part or all of the side effect before crashing. The message can therefore be processed twice. That is why the consumer must be idempotent: use a unique message ID, a business key, database constraints, or conditional writes so the second attempt does not create a second charge, email, or order.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How would you design retries with backoff in RabbitMQ?</summary>
+  <div class="answer">
+    <p>A common pattern is a chain of retry queues using TTL plus dead-lettering. The consumer rejects a failed message without requeueing. The message is dead-lettered into a retry queue that has a TTL, perhaps 30 seconds. Since no consumer listens to that retry queue, the message waits there until the TTL expires, then RabbitMQ dead-letters it back to the original work queue for another attempt.</p>
+    <p>For backoff, use several retry queues with increasing TTLs: 30 seconds, 2 minutes, 10 minutes. A retry counter in the message headers or in external state decides which retry queue to use. After the final attempt, dead-letter the message into a parking-lot queue for alerting and human inspection. This avoids hot-looping a poison message while still giving transient failures time to recover.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. You must route events such as <code>order.us.created</code> and <code>order.eu.cancelled</code> using flexible wildcard patterns. Which exchange type is the natural fit?</p>
+  <ol>
+    <li>Fanout exchange</li>
+    <li>Topic exchange</li>
+    <li>Direct exchange</li>
+    <li>Headers exchange is mandatory here</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A worker updates the database and then crashes before acknowledging the message. What should you expect?</p>
+  <ol>
+    <li>The message is gone because processing began.</li>
+    <li>RabbitMQ permanently stores it in the original consumer only.</li>
+    <li>The message may be redelivered, so duplicate side effects are possible.</li>
+    <li>The message is automatically sent to the dead-letter exchange immediately.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which workload is the best RabbitMQ fit?</p>
+  <ol>
+    <li>A replayable clickstream consumed by five independent analytics systems</li>
+    <li>A durable multi-year event ledger</li>
+    <li>A high-throughput immutable log where consumers manage offsets</li>
+    <li>A background task queue with per-message retries, routing rules, and workers competing for jobs</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> Topic exchanges match routing keys with wildcard patterns. A direct exchange is too exact for this shape. Fanout ignores the routing key and broadcasts everything. Headers exchanges can express attribute-based routing, but they are not the natural or mandatory answer for key patterns.</p>
+    <p><strong>MCQ 2: C.</strong> Without an acknowledgment, RabbitMQ can redeliver the message. It is not removed merely because processing began, it is not tied forever to a dead consumer, and it is not dead-lettered immediately unless rejection or expiration rules say so. The duplicate risk is exactly why idempotency matters.</p>
+    <p><strong>MCQ 3: D.</strong> RabbitMQ is strongest for task distribution, rich routing, acknowledgments, and retry behavior. The other choices describe event streaming and replay, where Kafka is usually the better fit.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 7. Say "next" for Part 8: Snowflake: the analytics warehouse (and a note on Snowflake IDs).</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

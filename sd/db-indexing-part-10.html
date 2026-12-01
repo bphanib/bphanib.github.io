@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DB Indexing - Part 10: Data Modeling and Locking</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Database Indexing &mdash; Part 10</h1>
+<p class="sub">Index discipline for write-heavy systems: partial indexes, covering indexes, HOT updates, and the locking art. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: indexes, the read-write trade-off, and why writes are the hard case</li>
+  <li>Part 2 &mdash; B-Trees Inside Out: pages, fan-out, and the page split problem</li>
+  <li>Part 3 &mdash; LSM-Trees: memtables, SSTables, and compaction</li>
+  <li>Part 4 &mdash; Write Amplification: the hidden tax, measured honestly</li>
+  <li>Part 5 &mdash; Hash Indexes and Append-Only Logs: sparse offsets and their limits</li>
+  <li>Part 6 &mdash; Fractal Trees and B&epsilon;-Trees: the middle ground</li>
+  <li>Part 7 &mdash; The PostgreSQL Zoo: BRIN, GIN, GiST, and SP-GiST</li>
+  <li>Part 8 &mdash; Handling Queries: the planner, selectivity, and when indexes get ignored</li>
+  <li>Part 9 &mdash; Zero-Downtime Indexing: CREATE INDEX CONCURRENTLY on huge tables</li>
+  <li class="now">Part 10 &mdash; Data Modeling and Locking: index discipline for write-heavy systems</li>
+  <li>Part 11 &mdash; Putting It Together: ACID reality, limitations, and production practice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Organizing a busy kitchen</h3>
+<p>Imagine a professional kitchen at dinner rush. Every ingredient has a labeled shelf — and here is what nobody tells you about labels: <strong>every label costs the cooks time when restocking.</strong> A new delivery of salmon must be split, portioned, and filed under the fish label, the tonight-special label, the allergens label. Three labels, three filing jobs, every single delivery. Some labels earn their keep — the cooks reach for them a hundred times a night. Others are consulted once a month, and the chef who insists on them is quietly slowing every delivery for nothing.</p>
+<p>The art of the kitchen is choosing the <em>few</em> labels that pay rent — and arranging ingredients so cooks do not collide in the aisle. That is this part: index discipline for write-heavy systems, and the locking choreography that keeps writers out of each other's way.</p>
+
+<h3>The audit habit: every index must pay rent</h3>
+<p>PostgreSQL tracks how often each index is actually used, in <code>pg_stat_user_indexes</code>. The discipline: quarterly (or monthly, in fast-moving systems), someone queries this view and audits. An index with zero or near-zero scans is not harmless — it is a tax on every insert, update, and delete, plus disk, plus vacuum work, plus backup size.</p>
+
+<pre>SELECT schemaname, relname, indexrelname, idx_scan
+FROM pg_stat_user_indexes
+ORDER BY idx_scan;</pre>
+
+<div class="card warn">
+  <span class="tag">Trap: "unused" is not always unused</span>
+  <p>Before dropping that zero-scan index, ask three questions. Does a <strong>replica</strong> serve the queries that use it — stats on the primary will not show replica usage? Does it serve a <strong>month-end report</strong> or compliance query that runs rarely but must be fast when it runs? And is it backing a <strong>uniqueness constraint</strong> — where its job is correctness, not query speed, and dropping it drops the guarantee? Dropping indexes is profitable; dropping them carelessly is how you meet your first missing-money incident.</p>
+</div>
+
+<p>The flip side of the audit is the art of consolidation: <strong>one index serving multiple query shapes.</strong> A composite index on <code>(merchant_id, created_at)</code> serves lookups by merchant alone <em>and</em> merchant-plus-time-range — because B-Tree column ordering works left to right. Two query shapes, one write tax. Designing column order deliberately is how senior engineers keep index count low on write-heavy tables without sacrificing reads.</p>
+
+<h3>Partial indexes: index only what matters</h3>
+<p>Now the write-heavy engineer's favorite tool. Imagine a jobs table of ten million rows, of which only five thousand at any moment are <code>status = 'pending'</code> — and every worker query asks only about pending jobs. A full index indexes ten million rows to serve queries touching five thousand.</p>
+
+<pre>CREATE INDEX idx_jobs_pending ON jobs (created_at)
+WHERE status = 'pending';</pre>
+
+<p>A <strong>partial index</strong> indexes only rows matching its WHERE clause. The benefits stack: tiny — thousands of entries, not millions — fast, memory-resident. And the write-cost magic: <strong>the maintenance tax applies only to matching rows.</strong> Inserting a completed job costs zero maintenance on this index. For hot-subset patterns — pending queues, unprocessed events, active sessions — partial indexes are close to free lunch.</p>
+<p>One honest caveat: the query's WHERE must imply the index's condition, or the planner cannot use it — rows outside the condition simply are not in there.</p>
+
+<h3>Covering indexes and INCLUDE: never visit the table</h3>
+<p>Recall index-only scans from Part 8. To enable them, every queried column must live in the index — but adding columns to the <em>key</em> enlarges the sorted structure. PostgreSQL's answer: <code>INCLUDE</code> columns ride along in leaf pages as cargo — stored, retrievable, not part of the sort key.</p>
+
+<pre>CREATE INDEX idx_payments_merchant ON payments (merchant_id)
+INCLUDE (amount, status);</pre>
+
+<p>Now <code>SELECT amount, status FROM payments WHERE merchant_id = 42</code> can be a pure index-only scan. The trade, stated honestly as always in this course: included columns still cost write maintenance and space — the index is fatter, every insert writes more. You are buying read speed with write cost. On a write-heavy table, cover only the queries that are hot enough to deserve it.</p>
+
+<h3>HOT updates: the update optimization you must not accidentally break</h3>
+<p>Here is a piece of PostgreSQL internals that directly shapes how you should model write-heavy tables. When you UPDATE a row, PostgreSQL does not overwrite in place — it writes a new row version and marks the old one dead (that is MVCC). Normally this means every index pointing at the row needs a new entry too — an update touching ten indexes writes ten new index entries.</p>
+
+<div class="card callout">
+  <span class="tag">New word: HOT update</span>
+  <p>A <strong>HOT update</strong> — Heap-Only Tuple — is PostgreSQL's clever escape. If two conditions hold: (1) the update does not change any <em>indexed</em> column, and (2) there is free space on the same physical page — then the new version can live on that page, and the indexes can keep pointing at the same place. No index maintenance at all. The update costs a fraction of the cold path. The lever that creates that spare room is <strong>fillfactor</strong>: a table setting (say, 90) that leaves 10% of each page empty at insert time, reserved exactly for these updates. A hotel that keeps a few rooms unbooked so regular guests can always switch rooms without leaving the building.</p>
+</div>
+
+<p>The modeling consequence is sharp: <strong>indexing a volatile, frequently-updated column defeats HOT for every update touching it.</strong> Your <code>status</code> column updated constantly? If indexed, each update is a delete-plus-insert in the index — write amplification, dead entries, bloat. The rules follow: keep volatile columns out of indexes, set fillfactor below 100 on update-heavy tables, prefer designs where updates cluster on the same columns.</p>
+
+<h3>Locking: the choreography of cooks in the aisle</h3>
+<p>Writes do not just cost I/O — they take locks, and locks interact. The essentials for indexing-flavored locking:</p>
+<ul>
+  <li><strong>Index maintenance takes locks too.</strong> Under heavy concurrent insert into the same index region — the right edge of a time-ordered B-Tree — writers contend on the same leaf pages. More indexes, more lock surface.</li>
+  <li><strong>DDL is a lock hazard.</strong> Plain <code>CREATE INDEX</code> blocks writes — Part 9 — and table-rewriting schema changes lock harder. In write-heavy systems every DDL statement is a planned event, not a casual migration.</li>
+  <li><strong>Foreign keys create lock chains.</strong> Inserting a child row lock-checks the parent; long transactions holding row locks cascade into queues of waiting writers — the cooks colliding in the aisle.</li>
+  <li><strong>Deadlocks die by ordering.</strong> The classic prevention — cross-reference your fintech course — is consistent access order: if every transaction touches tables and rows in the same order, circular waits cannot form. In write-heavy systems this is not optional hygiene; it is throughput survival.</li>
+</ul>
+
+<h3>Write-heavy schema patterns that actually help</h3>
+<p>Bringing it together at the modeling level:</p>
+<ul>
+  <li><strong>Narrow hot tables, cold detail tables.</strong> The columns written constantly live in a slim table with few indexes; the bulky read-occasionally details live in a side table keyed by the same id. Updates churn the narrow table — small rows, cheap maintenance — instead of dragging kilobyte-wide rows through every versioned rewrite.</li>
+  <li><strong>Sequential ids over random UUIDs at scale.</strong> Random keys scatter inserts across the whole B-Tree; sequential keys append at the right edge. UUIDv7-style time-ordered schemes give distributed uniqueness with append-friendly ordering. Your key choice is an indexing decision.</li>
+  <li><strong>Batch your inserts.</strong> <code>COPY</code> or multi-row inserts beat row-by-row often by an order of magnitude — per-row overhead (transaction bookkeeping, index descents, WAL) amortizes across the batch.</li>
+  <li><strong>Partitioning as a write and retention tool.</strong> Range-partitioning by time gives you per-partition indexes — smaller, cache-friendlier structures — and the killer feature for retention: dropping old data is <code>DROP TABLE partition</code>, instant and metadata-only, instead of a massive DELETE that generates dead tuples, index churn, and vacuum debt. The caveat is real, though: too many partitions degrade planning time and add operational complexity — dozens, not thousands, is the sane range for most systems.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Key point for interviews</span>
+  <p>Write-heavy index discipline in one breath: audit usage and kill freeloaders with replica/constraint caveats checked; consolidate query shapes into deliberately-ordered composite indexes; use partial indexes for hot subsets; cover hot queries with INCLUDE only when they are truly hot; keep volatile columns out of indexes to preserve HOT updates; batch writes; and partition for retention. That list — with the reasons — is the whole answer.</p>
+</div>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Audit pg_stat_user_indexes regularly</strong> — but check replica usage, rare critical reports, and uniqueness constraints before dropping anything.</li>
+    <li><strong>Partial indexes</strong> index only matching rows: tiny, fast, and write-taxed only on the hot subset. Perfect for pending-queue patterns.</li>
+    <li><strong>INCLUDE columns</strong> enable index-only scans without enlarging the sort key — but still cost write maintenance. Cover only hot queries.</li>
+    <li><strong>HOT updates</strong> skip index maintenance when updates avoid indexed columns and same-page space exists — fillfactor creates that space. Volatile columns do not belong in indexes.</li>
+    <li><strong>Batch inserts, sequential-ish keys, narrow hot tables, partitioning for retention</strong> — modeling choices that beat index tuning.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "On write-heavy tables I treat every index as a tenant that must pay rent — I audit usage, use partial and covering indexes to concentrate cost where reads justify it, and keep volatile columns out of indexes so HOT updates can skip index maintenance entirely. Most write scaling problems are actually modeling problems: key ordering, batching, table shape, and partitioning for retention."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Interview simulation: a colleague proposes adding a sixth index to your write-heavy ledger table. How do you respond?</summary>
+  <div class="answer">
+    <p>You neither accept nor refuse — you run the justification gauntlet, out loud:</p>
+    <ol>
+      <li><strong>What query does it serve, and how hot is that query?</strong> An index serving a query that runs twice a day does not deserve a per-insert tax on a table writing thousands of rows per second. Ask for the query and its frequency first — always.</li>
+      <li><strong>Can an existing index serve it?</strong> Check the five current indexes: would a reordering or a composite extension of an existing one cover this shape? Would bitmap combination of existing indexes handle it? The cheapest new index is the one you do not create.</li>
+      <li><strong>Can it be partial or narrow?</strong> If the query targets a hot subset — pending settlements, today's rows — a partial version costs a fraction of the full one in both space and maintenance.</li>
+      <li><strong>What is the measured write cost?</strong> Estimate honestly: one more B-Tree descent per insert, plus WAL, plus vacuum interaction. On this table's write rate, that is X extra writes per second — say the number out loud. Then decide whether the read benefit clears it.</li>
+    </ol>
+    <p>The senior closer: "I am not anti-index — I am pro-measurement. If the query is hot and nothing existing serves it, we add it, measure write amplification before and after, and revisit at the next audit." You turned a yes/no argument into an evidence process — which is what the interviewer was testing.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Explain exactly how HOT updates work and why fillfactor matters.</summary>
+  <div class="answer">
+    <p>The chain of reasoning, link by link:</p>
+    <ul>
+      <li><strong>Updates are copy-on-write.</strong> PostgreSQL's MVCC never overwrites a row; an UPDATE writes a new version and leaves the old one for vacuum. Normally every index must learn the new version's location — so an update is secretly a per-index insertion too.</li>
+      <li><strong>The escape hatch.</strong> If no indexed column changed, the index entries still point at correct values — only the row version changed. If the new version can fit <em>on the same physical page</em> as the old, PostgreSQL chains them together internally and the indexes need no new entries at all. Heap-only: the name is literal.</li>
+      <li><strong>Where fillfactor enters.</strong> Same-page space does not appear by magic — pages filled to 100% have none. Setting fillfactor to 90 or 80 tells inserts to leave that fraction empty, pre-reserving room for future versions. You are trading disk space for update speed, deliberately.</li>
+      <li><strong>The consequences compound.</strong> HOT updates mean fewer index writes, less WAL, less index bloat, less vacuum work — a cascade of savings. Cold updates mean the reverse cascade. The entire difference is whether the update touches indexed columns and whether the page had room. Two small modeling decisions, one enormous write-amplification swing.</li>
+    </ul>
+    <p>Addendum: this is why "index everything" is actively harmful on update-heavy tables — every indexed column is a HOT-defeating booby trap.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. When does partitioning help a write-heavy table — and when does it hurt?</summary>
+  <div class="answer">
+    <p>Helps:</p>
+    <ul>
+      <li><strong>Retention becomes free.</strong> Dropping a month's data is detaching a partition — instant, no dead tuples, no vacuum marathon. The alternative — mass DELETEs — is one of the great hidden write amplifiers.</li>
+      <li><strong>Smaller per-partition indexes.</strong> Each partition carries its own indexes, so the hot partition's indexes stay small and cache-resident. Insert performance into the current partition is better than into one monolithic tree.</li>
+      <li><strong>Maintenance parallelism.</strong> Vacuum and index builds work partition by partition — smaller units, shorter locks.</li>
+    </ul>
+    <p>Hurts:</p>
+    <ul>
+      <li><strong>Too many partitions.</strong> Hundreds or thousands inflate planning time and memory, and queries touching many partitions pay per-partition overhead. Dozens-to-low-hundreds is the sane range unless measured otherwise.</li>
+      <li><strong>Cross-partition uniqueness.</strong> A unique constraint must include the partition key — for a ledger needing globally unique transaction ids independent of time, that constraint shapes your design.</li>
+      <li><strong>Queries without the partition key.</strong> They scan all partitions — potentially worse than one big table with a good index. Partitioning is a bet that your dominant access patterns align with the partition key, exactly like every other bet in this course.</li>
+    </ul>
+    <p>The summary line: partitioning helps when it matches your data lifecycle — write to the present, query the recent, drop the past — and hurts when your queries ignore the partition key or your partition count runs away.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A jobs table has 50 million rows; at any time only about 20,000 have <code>status = 'pending'</code>. Workers constantly query pending jobs ordered by creation time. The best indexing choice is:</p>
+  <ol>
+    <li>A full B-Tree index on status alone.</li>
+    <li>No index — workers should scan since pending rows are few.</li>
+    <li>A B-Tree on (status, created_at) covering all 50 million rows.</li>
+    <li>A partial index on created_at WHERE status = 'pending' — tiny, memory-resident, and maintained only for the small subset of rows that are actually pending.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A table is updated extremely heavily, and updates never change indexed columns, yet index bloat grows fast and updates are slow. A likely cause:</p>
+  <ol>
+    <li>Fillfactor is 100, so pages have no room for new row versions — HOT updates are impossible and every update writes fresh index entries despite the unchanged keys.</li>
+    <li>The table has too few indexes.</li>
+    <li>PostgreSQL always maintains all indexes on every update regardless of circumstances.</li>
+    <li>The primary key is a B-Tree rather than a hash index.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. pg_stat_user_indexes shows an index with zero scans on the primary for three months. Before dropping it, the most important check is:</p>
+  <ol>
+    <li>Whether the index is aesthetically consistent with naming conventions.</li>
+    <li>Whether dropping it will speed up writes — if yes, drop immediately.</li>
+    <li>Whether it backs a unique constraint or serves queries on read replicas or rare but critical reports — usage stats on the primary do not capture these.</li>
+    <li>Whether it was created with CONCURRENTLY, since such indexes cannot be dropped.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; D.</strong> The partial index is the hot-subset masterpiece: 20,000 entries instead of 50 million, sorted by creation time exactly as workers need, and — the write-cost point — rows in any other status cost zero maintenance on it. Option C indexes fifty million rows to serve twenty thousand, multiplying write cost by orders of magnitude for no benefit. Option A indexes the status column but not the ordering, forcing sorts, and still carries all rows. Option B means scanning fifty million rows per worker query — the fewness of pending rows is exactly why scanning is wasteful.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> HOT requires two things: untouched indexed columns <em>and</em> same-page room. The scenario satisfies the first and fails the second — full pages force every new version onto a different page, which forces fresh index entries, which bloat indexes and slow updates. The fix is a lower fillfactor plus a table rewrite to apply it. Option B is backwards — fewer indexes is not the issue, and adding indexes would worsen everything. Option C is false precisely because of HOT. Option D is irrelevant noise — the index type of the primary key has nothing to do with the update path described.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> Zero scans on the primary proves less than it appears: replicas maintain separate statistics, month-end compliance reports may genuinely need the index four times a year, and a uniqueness-backing index is a correctness mechanism whose scans may legitimately be rare. Options A and D are nonsense — naming conventions are not a correctness concern, and CONCURRENTLY-created indexes drop fine. Option B is the seductive trap: yes, dropping it will speed writes, but that fact answers nothing about whether the reads or constraints matter. Evidence first, deletion second — the discipline is the answer.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 10. Say "next" for Part 11: Putting It Together (ACID reality, limitations, and production practice).</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

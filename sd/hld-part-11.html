@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 11: CAP Theorem</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 11</h1>
+<p class="sub">Partition behavior, CP versus AP, linearizability, quorums, PACELC, and design tradeoffs. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li class="now">Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two branch offices, one ledger</h3>
+<p>Imagine a business with two branch offices in different cities. Each branch keeps a copy of the same ledger: customer balances, orders, appointments, whatever matters. Normally they phone each other constantly to stay synchronized. Then one day the phone line between the cities is cut.</p>
+<p>Now a customer walks into the first branch and asks to withdraw money. You have only two broad choices. You can keep serving customers, knowing the second branch cannot hear about the withdrawal and the ledgers may disagree. Or you can close the counter until the phone line is repaired, so the ledgers never disagree but customers cannot be served. What you cannot do is both remain fully open and guarantee both ledgers always agree while communication is broken.</p>
+<p>That is the heart of the CAP theorem. It is not a mystical rule that distributed systems are doomed. It is a narrow statement about what happens during network partitions.</p>
+
+<h3>The theorem, precisely</h3>
+<p>CAP stands for <strong>Consistency</strong>, <strong>Availability</strong>, and <strong>Partition tolerance</strong>. The theorem says that when a network partition occurs, a distributed system cannot simultaneously provide both full consistency and full availability. During the partition, you must choose behavior leaning toward one or the other.</p>
+<p>The common interview mistake is to treat CAP as a menu where any system permanently picks two out of three. That is too crude. Partition tolerance is not really optional in a distributed system because network failures can happen whether you like them or not. The meaningful question is: <strong>when a partition happens, do you preserve consistency by refusing some operations, or preserve availability by accepting operations that may diverge?</strong></p>
+
+<div class="card warn">
+  <span class="tag">Misconception alert</span>
+  <p>CAP is not a simple "pick any two" product menu. It is specifically about behavior during a partition. In normal operation, systems often provide both good consistency and good availability most of the time. Interviewers use this nuance to separate memorized slogans from real understanding.</p>
+</div>
+
+<h3>Definitions: be careful with the words</h3>
+<p>CAP uses the word <strong>consistency</strong> in a stricter sense than everyday database conversation. It means something like <strong>linearizability</strong>: once a write completes, every subsequent read should see that write or a newer state, as if there were one single up-to-date copy of the data. If two branches disagree during a partition, that property is broken.</p>
+<p><strong>Availability</strong> means every request receives a non-error response. It does not mean the system is fast, pleasant, or correct under all interpretations. It means the system does not simply refuse or hang because some nodes cannot be reached.</p>
+<p>A <strong>partition</strong> is a communication failure between groups of nodes. The machines may all be alive, but they cannot reliably talk to each other. This is important: a partition is not necessarily a machine crash. It is a network split.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Linearizability</span>
+  <p><strong>Linearizability</strong> means operations appear to happen in a single real-time order, as if there were only one copy of the data. Imagine one shared notebook rather than several notebooks that might temporarily disagree.</p>
+</div>
+
+<p>Do not confuse CAP consistency with the C in ACID. ACID consistency generally means the database moves from one valid state to another valid state, preserving constraints. CAP consistency is about how replicated copies behave under concurrency and network failure. Same word, different neighborhood.</p>
+
+<h3>CP systems: refuse rather than disagree</h3>
+<p>A <strong>CP system</strong> favors consistency during a partition. If it cannot guarantee that all copies agree, it may reject writes, block reads, or make part of the system unavailable. Systems in the ZooKeeper, etcd, or HBase family are often discussed in this style, depending on configuration and operation type.</p>
+<p>Think of the bank branch closing the counter when the phone line is cut. The branch is not broken; it is deliberately refusing service because it cannot safely know whether the customer already withdrew the money elsewhere. For some data, that is exactly the right choice. If the cost of disagreement is money loss, double booking, or security failure, refusing work may be better than serving wrong answers.</p>
+
+<div class="card callout">
+  <span class="tag">New word: CP system</span>
+  <p>A <strong>CP system</strong> chooses consistency over availability during a partition. It is like closing the ledger counter rather than risking two conflicting versions of the same account.</p>
+</div>
+
+<h3>AP systems: serve now, reconcile later</h3>
+<p>An <strong>AP system</strong> favors availability during a partition. It keeps accepting reads and writes even if replicas cannot communicate. Copies may diverge, and the system must reconcile them later. Cassandra and Dynamo-style systems are classic examples in the AP family, though real behavior depends heavily on configuration.</p>
+<p>How do you reconcile divergent writes? A simple method is <strong>last-write-wins</strong>, where the write with the latest timestamp survives. It is easy to understand but can lose data if timestamps or ordering are misleading. More sophisticated systems use version metadata such as vector clocks to detect concurrency and expose conflicts. You do not need to implement vector clocks here, but you should know the concept: they help answer "did these writes happen independently?" rather than pretending one clock tells the whole truth.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Vector clock</span>
+  <p>A <strong>vector clock</strong> is version metadata that tracks causal history across replicas. It is like each branch keeping a checklist of which updates it has seen from every other branch, so the system can tell whether two changes are concurrent rather than simply comparing wall-clock times.</p>
+</div>
+
+<h3>CAP in normal life: partitions are rare, tradeoffs are constant</h3>
+<p>Network partitions are real but not constant. Most systems spend most of their time connected. Therefore, modern practitioners often discuss <strong>PACELC</strong>, an extension of CAP. PACELC says: if there is a Partition, choose between Availability and Consistency; Else, in normal operation, choose between Latency and Consistency.</p>
+<p>That "else" part is where daily engineering lives. Even without a partition, strong consistency often costs coordination. If a write must be confirmed by replicas in multiple regions before completing, it is slower. If you allow a closer replica to answer immediately, latency improves but the answer may be stale. This is the real dial you turn in design interviews.</p>
+
+<div class="card callout">
+  <span class="tag">New word: PACELC</span>
+  <p><strong>PACELC</strong> extends CAP: during a Partition, trade Availability against Consistency; Else, trade Latency against Consistency. It reminds you that consistency costs coordination even on healthy days.</p>
+</div>
+
+<h3>Quorums: the simple consistency dial</h3>
+<p>Many distributed databases expose consistency through quorum settings. Suppose data is replicated to <strong>N</strong> nodes. A write must be acknowledged by <strong>W</strong> nodes before it is considered successful. A read must contact <strong>R</strong> nodes before answering. The intuitive rule is that if <strong>R + W &gt; N</strong>, the read set and write set overlap, so a read is more likely to see the latest write.</p>
+<p>Why overlap matters: imagine three copies. If a write reaches two copies, and a read asks two copies, they cannot choose completely disjoint sets. At least one copy must overlap. That overlapping copy can reveal the newer value, depending on reconciliation rules. This is a neat piece of interview math, but do not overclaim: quorum settings give consistency guarantees only within the system's specific protocol and failure model.</p>
+
+<pre>
+N = 3 replicas
+W = 2 write acknowledgments
+R = 2 read replicas
+
+write set:   replica 1, replica 2
+read set:              replica 2, replica 3
+overlap:               replica 2
+</pre>
+
+<h3>Applying CAP to design choices</h3>
+<p>The best interview answers are concrete. If you design bank balances, you lean CP. A wrong or duplicated balance can create financial loss, so refusing a withdrawal during uncertain conditions may be acceptable. Users dislike errors, but they dislike incorrect money movement more.</p>
+<p>If you design a social media likes counter, you lean AP. If one replica temporarily misses a few likes, the product still works. The count can converge later. Availability and user experience are worth more than perfect immediate agreement.</p>
+<p>Shopping carts are interesting because they sit in between. You usually want the cart available even during failures, but you also do not want items to vanish. Dynamo-style designs famously favored highly available carts and accepted merge complexity. That example teaches the real lesson: consistency requirements come from business consequences, not from engineering fashion.</p>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>Do not say "we choose CP because consistency is good" or "we choose AP because availability is good." Say what business damage happens if the answer is stale or conflicting, and what business damage happens if the request is rejected. CAP is a business tradeoff expressed as distributed systems behavior.</p>
+</div>
+
+<h3>How partitions actually appear in designs</h3>
+<p>In a multi-region system, a partition might be a broken network path between regions. In a single data center, it might be a rack or network segment isolated from the rest. During that period, nodes on one side may continue receiving client traffic. Now every design decision becomes visible: can both sides accept writes? Can one side elect a leader? Is a majority quorum available? Are clients routed away from the minority side?</p>
+<p>This is why consensus systems often require a majority. In a three-node group, two nodes can form a majority and continue. If the network splits into two versus one, the single-node side cannot independently elect itself leader. That is CP behavior: preserve a single authoritative sequence by refusing progress where a majority cannot be formed. In contrast, AP systems may allow writes on both sides and reconcile later.</p>
+
+<h3>The answer style that impresses</h3>
+<p>A strong CAP answer follows a repeatable shape. First correct the misconception politely: CAP is about behavior during partitions. Second define terms precisely: consistency means linearizability, availability means non-error responses. Third identify the data's tolerance for staleness or conflict. Fourth discuss normal-operation latency versus consistency using PACELC. Fifth mention mechanisms: leader election, quorum reads and writes, conflict resolution, or reconciliation.</p>
+<p>That structure keeps you away from slogan-level answers. It also naturally connects CAP to real systems: relational databases, consensus systems, Cassandra-like stores, caches, shopping carts, financial ledgers, and multi-region architectures.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>CAP is about behavior during network partitions</strong>, not a simplistic permanent pick-two-of-three menu.</li>
+    <li><strong>Consistency means linearizability</strong>: every read should see the latest successful write as if there were one copy.</li>
+    <li><strong>Availability means every request gets a non-error response</strong>, even if the answer may be stale.</li>
+    <li><strong>CP systems refuse or block rather than disagree</strong>; AP systems accept divergence and reconcile later.</li>
+    <li><strong>Quorums use overlap</strong>: when R + W &gt; N, reads and writes intersect in at least one replica under the intended model.</li>
+  </ul>
+  <div class="script">Say this out loud: "CAP says that during a network partition a system must choose between remaining available and preserving linearizable consistency. In normal operation the practical tradeoff continues as latency versus consistency, which is why quorum settings and business tolerance for staleness matter so much."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How do you correct the common pick-two-of-three misunderstanding without sounding pedantic?</summary>
+  <div class="answer">
+    <p>I would say: "CAP is often summarized as pick two, but the useful version is narrower. Partition tolerance is a reality for distributed systems, so the design question is what happens when a partition occurs."</p>
+    <p>Then I give the branch-office example. If communication is cut, either we keep serving and risk divergence, or we stop serving to avoid divergence. Outside partitions, systems can often appear both consistent and available, which is why the permanent menu interpretation is misleading.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Suppose N is 5. What quorum combinations give overlap, and what is the tradeoff?</summary>
+  <div class="answer">
+    <p>The simple overlap condition is R + W &gt; N, so with N = 5, combinations such as W = 3 and R = 3, or W = 4 and R = 2, overlap. W = 3 and R = 2 gives overlap too because 3 + 2 = 5, not greater than 5, so strictly it does not satisfy the condition. That boundary detail matters.</p>
+    <p>Higher W makes writes slower or less available because more replicas must respond. Higher R makes reads slower because more replicas must be contacted. Lower values improve latency and availability but increase staleness risk. You tune according to which operation needs stronger guarantees.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Where does PACELC apply in a real design?</summary>
+  <div class="answer">
+    <p>Imagine a globally replicated user profile system. During a partition, you decide whether both regions can accept conflicting writes or whether one region rejects writes. That is the CAP part.</p>
+    <p>Even when the network is healthy, synchronous cross-region replication adds latency before a write can be acknowledged. Asynchronous replication is faster but permits stale reads. PACELC captures this normal-operation choice: else, trade latency versus consistency. It is often the more useful everyday design conversation.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. During a network partition, a system rejects writes on the minority side so replicas cannot diverge. Which behavior is this closest to?</p>
+  <ol>
+    <li>AP behavior</li>
+    <li>CP behavior</li>
+    <li>Cache-aside behavior</li>
+    <li>Micro-batch behavior</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. In the simple quorum model, what condition helps a read overlap with the latest write?</p>
+  <ol>
+    <li>R + W &lt; N</li>
+    <li>R = W always</li>
+    <li>R + W &gt; N</li>
+    <li>N must be an even number</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Two sides of a partition keep accepting writes independently and reconcile them later. What is the most accurate description?</p>
+  <ol>
+    <li>It is favoring availability and accepting possible temporary inconsistency.</li>
+    <li>It is guaranteeing linearizability during the partition.</li>
+    <li>It proves no partition exists.</li>
+    <li>It is impossible in any distributed system.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> Refusing writes to avoid divergence is CP-leaning behavior. AP behavior would continue serving both sides and reconcile later. Cache-aside and micro-batching are unrelated terms here.</p>
+    <p><strong>MCQ 2: C.</strong> When R + W &gt; N, the read and write replica sets must overlap. Equality is not enough for strict overlap, and parity of N is not the core rule.</p>
+    <p><strong>MCQ 3: A.</strong> Accepting writes on both sides favors availability while allowing replicas to diverge. It cannot guarantee linearizability during that partition, and such behavior is absolutely possible; it is the AP design choice.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 11. Say "next" for Part 12: Sharding: cutting one big database into many small ones.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

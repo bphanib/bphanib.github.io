@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DB Indexing - Part 9: Zero-Downtime Indexing</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Database Indexing &mdash; Part 9</h1>
+<p class="sub">CREATE INDEX CONCURRENTLY on huge live tables: how it works, what can go wrong, and the operational playbook. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: indexes, the read-write trade-off, and why writes are the hard case</li>
+  <li>Part 2 &mdash; B-Trees Inside Out: pages, fan-out, and the page split problem</li>
+  <li>Part 3 &mdash; LSM-Trees: memtables, SSTables, and compaction</li>
+  <li>Part 4 &mdash; Write Amplification: the hidden tax, measured honestly</li>
+  <li>Part 5 &mdash; Hash Indexes and Append-Only Logs: sparse offsets and their limits</li>
+  <li>Part 6 &mdash; Fractal Trees and B&epsilon;-Trees: the middle ground</li>
+  <li>Part 7 &mdash; The PostgreSQL Zoo: BRIN, GIN, GiST, and SP-GiST</li>
+  <li>Part 8 &mdash; Handling Queries: the planner, selectivity, and when indexes get ignored</li>
+  <li class="now">Part 9 &mdash; Zero-Downtime Indexing: CREATE INDEX CONCURRENTLY on huge tables</li>
+  <li>Part 10 &mdash; Data Modeling and Locking: index discipline for write-heavy systems</li>
+  <li>Part 11 &mdash; Putting It Together: ACID reality, limitations, and production practice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Adding a wing to a hospital that never closes</h3>
+<p>Imagine a hospital that must add a new wing. The catch: the hospital cannot close. Not for an hour, not for a minute — patients keep arriving, doctors keep working. You cannot roped-off the entire building, so construction happens in a strange choreography. Workers build the wing's frame during the day while everyone watches their step. Because the hospital keeps changing while they build — rooms repurposed, corridors rerouted — they keep a careful log of every change and, before finishing, walk the site reconciling anything that changed since they started. Only at the very end, a ribbon-cutting moment: seconds of closure to connect the doors.</p>
+<p>That is <code>CREATE INDEX CONCURRENTLY</code>. And to understand why it exists, you first have to feel the pain of the alternative: locking the whole hospital for weeks.</p>
+
+<h3>The problem: a plain CREATE INDEX blocks writes</h3>
+<p>When you run an ordinary <code>CREATE INDEX</code> on PostgreSQL, the database takes a strong lock on the table — strong enough that <strong>writes are blocked for the entire duration of the build</strong>. Reads generally continue, but every insert, update, and delete queues up and waits.</p>
+<p>Now the arithmetic that matters: scanning and sorting 500 million rows takes minutes on good hardware, sometimes an hour or more on a loaded system. For a fintech ledger writing thousands of rows per second, an hour of blocked writes is not an inconvenience — it is an outage. You have closed the hospital.</p>
+
+<pre>-- the dangerous version on a huge live table:
+CREATE INDEX idx_payments_created ON payments (created_at);
+-- writes to payments are now blocked. Every second of build is a second of outage.</pre>
+
+<div class="card warn">
+  <span class="tag">Trap: "we'll just do it at night"</span>
+  <p>The classic plan — run it at 3 AM — fails in two ways. First, fintech systems are often global; there is no night. Second, even at the quietest hour, blocked writes mean blocked batch jobs, blocked reconciliation, blocked everything that touches the table. Any build long enough to notice is long enough to hurt. The correct frame is not "when can we afford the lock" but "how do we build without the lock at all."</p>
+</div>
+
+<h3>How CREATE INDEX CONCURRENTLY actually works</h3>
+<p>The concurrent build removes the write-blocking lock — the table stays fully writable throughout — at the price of a more elaborate multi-pass dance:</p>
+<ol>
+  <li><strong>First pass — build the frame.</strong> PostgreSQL scans the table and builds the initial index, while writes continue. Crucially, the index is not yet valid — it reflects only the rows seen in this pass.</li>
+  <li><strong>Change tracking.</strong> While pass one runs, other transactions keep inserting and updating rows. The system tracks these changes so nothing is lost — the log of everything that changed in the hospital while the builders worked.</li>
+  <li><strong>Second pass — the reconciliation.</strong> A catch-up scan walks the table again and applies everything that changed during the first pass into the index. For very active tables this pass does real work.</li>
+  <li><strong>Waiting for the elders.</strong> Before the index can be marked valid, PostgreSQL must wait for old transactions — any transaction whose snapshot of the world predates the index — to finish. Why? A transaction that started before the index existed must never see half-indexed reality. Long-running transactions can stall this wait for a long time, with the index sitting nearly-finished.</li>
+  <li><strong>The ribbon-cutting.</strong> Finally, a brief lock — moments, not minutes — to update the catalog and mark the index valid and open for business.</li>
+</ol>
+
+<pre>CREATE INDEX CONCURRENTLY idx_payments_created ON payments (created_at);
+-- writes continue throughout. total elapsed time is longer,
+-- but there is no outage window.</pre>
+
+<div class="card callout">
+  <span class="tag">New word: Snapshot</span>
+  <p>A <strong>snapshot</strong> is a transaction's fixed point-in-time view of the database — imagine a photograph of the hospital taken the moment your shift started; you keep working from that photograph so your decisions stay consistent even as the real building changes. The concurrent build must respect everyone's photographs: any transaction still using a pre-index photograph has to finish before the index can go live, or reality and photographs would disagree. This is why one long-running transaction — an abandoned analytics query, a forgotten open session — can freeze your index build at 99%.</p>
+</div>
+
+<h3>The costs and the gotchas</h3>
+<p>Concurrent is not free — it is a deliberate trade, and the interview answer includes naming the costs:</p>
+<ul>
+  <li><strong>It takes longer overall.</strong> Two passes over the table instead of one, plus reconciliation. You trade total machine time for zero downtime — almost always the right trade on a live system.</li>
+  <li><strong>It can leave an invalid index.</strong> If the build fails — out of disk, interrupted, certain errors during reconciliation — it does not clean up after itself (it cannot, safely). What remains is an <strong>invalid index</strong>: present in the catalog, consuming space, maintained on every write, but never used for queries. The worst of all worlds.</li>
+  <li><strong>It cannot run inside a transaction block.</strong> The multi-pass design needs to commit intermediate states, so <code>BEGIN; CREATE INDEX CONCURRENTLY ...</code> errors out. Migrations must run it as a standalone statement — a real constraint on migration tooling.</li>
+  <li><strong>It still hammers I/O.</strong> Scanning 500 million rows twice is heavy work that competes with your production traffic for disk bandwidth, and on write-heavy tables, bloat accumulates in the table during the long build.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Trap: the invalid index — interview gold</span>
+  <p>Interviewers adore this one. After a failed concurrent build, check <code>pg_index.indisvalid</code> (or <code>\d table_name</code> shows the index as INVALID). The fix is exact: <code>DROP INDEX CONCURRENTLY idx_name;</code> then rebuild with <code>CREATE INDEX CONCURRENTLY</code> again. You cannot simply retry — the broken husk must be removed first, and dropping it concurrently avoids another locking incident. Knowing the precise recovery sequence — detect via indisvalid, drop concurrently, rebuild — signals you have actually done this in production.</p>
+</div>
+
+<h3>The operational playbook</h3>
+<p>How a careful team actually adds an index to a huge live table:</p>
+<ul>
+  <li><strong>Pick your window anyway.</strong> Not for locking — there is none — but because the build is I/O-heavy. Off-peak execution is kindness to your latency tails.</li>
+  <li><strong>Tune for the build.</strong> A larger <code>maintenance_work_mem</code> speeds sorting. Some teams throttle by running during lower traffic rather than trying to rate-limit the build itself.</li>
+  <li><strong>Watch replication lag.</strong> The build generates WAL — write-ahead log records — that replicas must replay. A big index build can produce a lag spike on read replicas, which matters enormously if you serve reads or failover targets from them. Monitor lag during the build, not just after.</li>
+  <li><strong>Hunt the long transactions first.</strong> Before starting, check for ancient open transactions that will stall the final validation. Kill or wait them out deliberately rather than discovering them at 99%.</li>
+  <li><strong>Monitor progress.</strong> PostgreSQL 12 and later expose <code>pg_stat_progress_create_index</code>, showing which phase the build is in and how many blocks are done — invaluable for a multi-hour build on a huge table.</li>
+  <li><strong>Plan the failure path.</strong> Know the invalid-index detection and drop-rebuild sequence before you need them at 4 AM.</li>
+</ul>
+
+<h3>The MySQL comparison, briefly</h3>
+<p>MySQL's InnoDB solves the same problem differently: online DDL with <code>ALGORITHM=INPLACE, LOCK=NONE</code> builds the index alongside ongoing writes using an online change log applied at the end — different mechanism, same spirit. For heavier rebuilds the ecosystem produced <code>pt-online-schema-change</code> and GitHub's <code>gh-ost</code>, which copy the table shadow-style and swap at the end. The pattern recognition: <strong>every mature database converges on change-log-and-reconcile as the only sane way to restructure live data.</strong></p>
+
+<h3>When even concurrent is too heavy</h3>
+<p>Sometimes the honest answer is that even a concurrent build is too much for this table right now — the I/O competition with a write-heavy workload is intolerable, or the table is so large the build would take a day. Escape hatches worth naming: build the index on a replica-like copy and use a failover or switchover strategy so the heavy work happens off the critical path; or, if the table is partitioned, build indexes partition-by-partition — smaller units of work, spread over time, each one cheap. The meta-lesson: zero-downtime indexing is not one feature but a discipline with escalation levels.</p>
+
+<div class="card warn">
+  <span class="tag">Key point for interviews</span>
+  <p>The complete answer structure: plain CREATE INDEX blocks writes and is an outage on big tables; CONCURRENTLY trades longer total time and complexity for a writable table throughout; it works in passes with change tracking and a snapshot wait; its signature failure is the invalid index with a precise recovery; and operations still matter — replication lag, long transactions, I/O timing. Cover those five beats and you sound like someone who has done this for real.</p>
+</div>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Plain CREATE INDEX blocks writes</strong> for the whole build — minutes to hours of outage on a huge table.</li>
+    <li><strong>CONCURRENTLY keeps the table writable</strong> via multiple passes: build, track changes, reconcile, wait for old snapshots, brief final lock.</li>
+    <li><strong>Costs:</strong> longer total time, heavy I/O, cannot run in a transaction block, and long-running transactions can stall it at the finish line.</li>
+    <li><strong>The signature failure:</strong> an invalid index — wasting space and write cost but never serving queries. Detect via <code>pg_index.indisvalid</code>; fix by DROP INDEX CONCURRENTLY then rebuild.</li>
+    <li><strong>Ops matter:</strong> watch replication lag from the WAL flood, pre-hunt long transactions, monitor pg_stat_progress_create_index, run off-peak.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "On a large live table I would never run plain CREATE INDEX — it blocks writes for the entire build. CREATE INDEX CONCURRENTLY keeps the table writable through a multi-pass build with change tracking and reconciliation, and the trade-offs are longer total time, heavy I/O and replication lag, plus the invalid-index failure mode that you detect through pg_index and recover by dropping concurrently and rebuilding."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk me through exactly how CREATE INDEX CONCURRENTLY stays correct while writes continue.</summary>
+  <div class="answer">
+    <p>The correctness puzzle: rows are changing while you scan. How can the index ever be complete?</p>
+    <ul>
+      <li><strong>Pass one builds from a snapshot.</strong> PostgreSQL scans the table and indexes what it sees — knowing full well this is already incomplete, because writes continue during the scan.</li>
+      <li><strong>Meanwhile, changes are tracked.</strong> Every insert, update, and delete during the build is captured — the index is already registered in the catalog in a not-yet-valid state, so the system maintains it as writes happen even while it is being built.</li>
+      <li><strong>Pass two reconciles.</strong> A second scan catches up on whatever changed during pass one, filling the gaps into the structure. Now the index reflects the current table — but one danger remains.</li>
+      <li><strong>The snapshot wait closes the last hole.</strong> Transactions that started before the index existed must never have it affect their view. PostgreSQL waits for all such old transactions to end before marking the index valid. Only then — with a brief catalog lock — is the index open for business, correct for every transaction old and new.</li>
+    </ul>
+    <p>The one-sentence essence: <strong>build a draft from a snapshot, then repair the draft with everything that changed during construction, then wait until nobody is looking at the pre-index world anymore.</strong> That pattern — draft, reconcile, wait — recurs everywhere in live system changes, from schema migrations to cache rebuilds.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Your concurrent build died halfway. What exactly do you do, and why?</summary>
+  <div class="answer">
+    <p>First, what you are looking at. The failed build leaves behind an <strong>invalid index</strong> — and it is worse than nothing:</p>
+    <ul>
+      <li><strong>It costs writes.</strong> Because it exists, inserts and updates maintain it. You pay the tax.</li>
+      <li><strong>It serves no reads.</strong> Because it is not valid, the planner ignores it. You get zero benefit.</li>
+      <li><strong>It eats disk.</strong> A partially built structure on a huge table can be gigabytes of pure waste.</li>
+    </ul>
+    <p>The recovery sequence, exactly: first confirm — query <code>SELECT indexrelid::regclass, indisvalid, indisready FROM pg_index WHERE indexrelid = 'idx_name'::regclass;</code> or simply inspect with <code>\d</code>, where invalid indexes are flagged. Then <code>DROP INDEX CONCURRENTLY idx_name;</code> — concurrently, because a plain drop takes a strong lock and you are trying to avoid lock incidents, remember. Then rerun the <code>CREATE INDEX CONCURRENTLY</code>, ideally after diagnosing why the first attempt died — disk space, interruption, or an error during validation.</p>
+    <p>One refinement that impresses: some teams automate this detection — a monitoring query that alerts on any invalid index in the system, because failed builds are silent and the husk otherwise goes unnoticed for months, quietly taxing every write.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Why can one long-running transaction freeze your index build at the very end?</summary>
+  <div class="answer">
+    <p>This is the snapshot-correctness story, and it is worth getting precise because it generalizes.</p>
+    <ul>
+      <li><strong>The setup.</strong> Suppose an analytics query started an hour ago and still holds a snapshot — its private point-in-time view — from before your index build began. Meanwhile your build finishes both passes and is ready to go valid.</li>
+      <li><strong>The danger.</strong> If the index went valid now, that old transaction's world becomes inconsistent: its snapshot says certain row versions are the current truth, but the index — built from newer snapshots — would navigate it to a different reality. PostgreSQL's entire consistency model forbids this. Correctness beats availability of the index.</li>
+      <li><strong>The wait.</strong> So the build waits — holding only light locks, not blocking writes — for every pre-existing snapshot to retire. One forgotten session with an open transaction can hold this up indefinitely. Worse, the waiting build can itself interfere with later DDL wanting stronger locks, creating confusing lock queues.</li>
+      <li><strong>The operational answer.</strong> Before building, check <code>pg_stat_activity</code> for old transactions — backend_xmin age is the precise tell — and either wait for them, or coordinate killing them, or schedule the build knowing they exist. In incident reviews, "the index build hung" is almost always "an old snapshot existed."</li>
+    </ul>
+    <p>The generalized lesson for interviews: <strong>in systems with snapshot isolation, old snapshots pin the past, and the past blocks structural change.</strong> The same mechanism explains vacuum bloat from long transactions — one concept, many symptoms.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. On a 400-million-row live table, what distinguishes CREATE INDEX CONCURRENTLY from plain CREATE INDEX?</p>
+  <ol>
+    <li>Plain CREATE INDEX blocks reads but not writes; CONCURRENTLY blocks neither.</li>
+    <li>They behave identically; CONCURRENTLY is just a stylistic option.</li>
+    <li>CONCURRENTLY is faster because it skips the sorting phase.</li>
+    <li>Plain CREATE INDEX blocks writes for the whole build; CONCURRENTLY keeps the table writable, at the cost of longer total time and extra complexity.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. After an interrupted CREATE INDEX CONCURRENTLY, you find the index present but flagged invalid. The correct action is:</p>
+  <ol>
+    <li>Nothing — PostgreSQL will automatically repair it within a day.</li>
+    <li>REINDEX it in place, which is always lock-free.</li>
+    <li>Drop it with DROP INDEX CONCURRENTLY and recreate it with CREATE INDEX CONCURRENTLY — an invalid index is never used for queries yet still costs write maintenance and disk.</li>
+    <li>Wait for autovacuum to validate it during the next maintenance window.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. During a large concurrent index build, your read replicas suddenly show lag spikes. The most likely explanation is:</p>
+  <ol>
+    <li>The index build generates a large volume of WAL that replicas must replay, and replay throughput cannot keep up momentarily.</li>
+    <li>Replicas automatically pause replication during any index build.</li>
+    <li>The build locks the replicas' tables directly.</li>
+    <li>Replication lag during index builds indicates disk corruption on the primary.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; D.</strong> The lock behavior is the whole point. Plain CREATE INDEX holds a lock that blocks writes for the full duration — an outage on a big table. Option B is dangerous ignorance. Option C inverts reality — concurrent builds are slower overall, doing multiple passes. Option A has the plain behavior backwards: reads largely proceed under plain CREATE INDEX; it is <em>writes</em> that block, which is exactly why the problem is so acute for write-heavy systems.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> An invalid index is pure cost: maintained on every write, never used for reads, consuming disk. There is no automatic healing — options A and D invent repair mechanisms that do not exist; PostgreSQL deliberately never silently rebuilds anything. Option B fails twice: REINDEX is not the recovery path for this state, and it is certainly not lock-free. The precise sequence — detect via indisvalid, drop concurrently, rebuild concurrently — is the production-correct answer and the one that signals real experience.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Everything PostgreSQL does is journaled in the write-ahead log, and a multi-hundred-million-row index build is an enormous amount of journal. Replicas replay WAL to stay current, and a sudden flood can outrun replay throughput — especially single-threaded replay of heavy I/O operations. Option B invents pausing behavior. Option C misunderstands replication entirely — the build never touches replicas directly; lag arrives through the WAL stream. Option D jumps to catastrophe without evidence. The operational lesson: index builds are a replication event, not just a primary event, and lag monitoring belongs in the build runbook.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 9. Say "next" for Part 10: Data Modeling and Locking (index discipline for write-heavy systems).</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

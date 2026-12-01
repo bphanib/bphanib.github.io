@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 12: Sharding</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 12</h1>
+<p class="sub">Shard keys, range versus hash, hotspots, cross-shard pain, resharding, and why sharding is a last resort. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li class="now">Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: a city library that outgrows one building</h3>
+<p>Imagine a city library system that has become too large for one building. You split the collection across neighborhood branches. Each branch holds only its slice, so no single building is overwhelmed. At first this feels like a clean victory.</p>
+<p>Then the complications arrive. A resident requests a series whose volumes are stored in different neighborhoods. Someone moves house, and now their borrowed books belong to a different branch workflow. A celebrity author becomes so popular that one branch's shelf overflows while other branches sit half-empty. And when the city wants a report across all neighborhoods, someone has to contact every branch and combine the answers.</p>
+<p>That is sharding. It solves a real scaling problem by dividing data across machines, but it introduces coordination, migration, hotspot, and cross-shard pain. Good interview answers embrace both sides honestly.</p>
+
+<h3>Why shard at all?</h3>
+<p>You shard when one machine can no longer handle the data size or write throughput, even after reasonable optimization. Vertical scaling means buying a bigger machine: more CPU, memory, disk, network. It is simple and often underrated. But it has a ceiling. Eventually the biggest machine is still not big enough, or it becomes too expensive, or a single failure domain is unacceptable.</p>
+<p>Sharding, also called horizontal partitioning, splits data across multiple database machines. Each machine owns only part of the data. Writes and storage spread out. In theory, capacity grows as you add machines. In practice, the complexity tax is large, which is why sharding should usually be a last-resort commitment.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Shard</span>
+  <p>A <strong>shard</strong> is one horizontal slice of a dataset stored on a particular machine or cluster. It is like one branch library holding only the books assigned to its neighborhood.</p>
+</div>
+
+<h3>Before sharding: the disciplined checklist</h3>
+<p>Interviewers reward candidates who try simpler fixes first. If reads are the bottleneck, use replicas: copies of the database can serve read traffic. If hot data is repeatedly requested, add caching. If queries are slow because they scan too much, improve indexing or query shape. If storage is large but traffic is moderate, archive old data or move analytics elsewhere. If writes are heavy due to inefficient batching, tune the application before redesigning the storage architecture.</p>
+<p>Only when those answers are insufficient do you accept sharding. The reason is simple: sharding is not just a database feature. It changes application queries, transactions, operational runbooks, backups, monitoring, schema migrations, and failure analysis.</p>
+
+<div class="card warn">
+  <span class="tag">Interview gold</span>
+  <p>Saying "I would shard because scale" is weak. Saying "I would first rule out replication, caching, indexing, archiving, and vertical scaling; if write throughput or data size still exceeds one node, then I would shard" sounds mature and cost-aware.</p>
+</div>
+
+<h3>The shard key is the decision</h3>
+<p>The <strong>shard key</strong> is the field or combination of fields used to decide which shard owns a row. If you shard users by user ID, then user ID determines the home machine. If you shard orders by customer ID, all orders for one customer may live together.</p>
+<p>A good shard key has two properties. First, it distributes data and traffic evenly, avoiding hotspots. Second, it matches common query patterns, so most requests can be answered by one shard. A bad shard key creates hot shards or forces almost every query to fan out across the whole system.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Shard key</span>
+  <p>A <strong>shard key</strong> is the value used as the routing address for data. It is like deciding that a book's branch depends on the borrower's neighborhood. Once chosen, every request must know or discover that address.</p>
+</div>
+
+<h3>Range sharding</h3>
+<p><strong>Range sharding</strong> assigns contiguous key ranges to shards. User IDs 1 to 1 million go to shard A, 1 million plus one to 2 million go to shard B, and so on. The big advantage is range scans: if you need users 100 to 200, they are likely together. It is also easy to understand and debug.</p>
+<p>The disadvantage is hotspots. Time-series data is the classic example: if every new event is appended using timestamp order, the newest range receives almost all writes. It is like opening a new library branch only after the current one is completely crowded; every new arrival still goes to the current crowded branch until the split happens.</p>
+
+<pre>
+Range sharding:
+
+user_id 1        - 1,000,000  &rarr; shard A
+user_id 1,000,001 - 2,000,000  &rarr; shard B
+user_id 2,000,001 - 3,000,000  &rarr; shard C
+</pre>
+
+<h3>Hash sharding</h3>
+<p><strong>Hash sharding</strong> passes the key through a hash function and uses the result to choose a shard. This usually spreads keys evenly, even if the original keys are sequential. It is excellent at avoiding simple insertion hotspots.</p>
+<p>The cost is that range scans become painful. Users 100 to 200 are scattered across shards because hashing deliberately destroys ordering. If your common query is "give me this user's data," hashing by user ID is fine. If your common query is "give me all events in this exact time order," hashing by event ID may be terrible.</p>
+
+<pre>
+Hash sharding:
+
+hash(user_id) mod number_of_shards &rarr; shard
+
+Even distribution: yes
+Nearby keys stay together: no
+</pre>
+
+<h3>Directory-based sharding and tenant sharding</h3>
+<p><strong>Directory-based sharding</strong> uses a lookup service that records where each key or tenant lives. This adds flexibility: you can move a tenant without changing a hash formula. But the directory itself becomes critical infrastructure and must be cached, replicated, and protected.</p>
+<p>A common SaaS pattern is <strong>shard-per-tenant</strong> or tenant-aware sharding. Large customers may receive dedicated shards, while smaller customers share shards. This provides isolation, simpler per-customer operations, and sometimes regulatory benefits. But tenant sizes are uneven, so you must manage oversized tenants and rebalancing carefully.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Scatter-gather</span>
+  <p><strong>Scatter-gather</strong> means sending one logical query to many shards and combining their partial answers. It is like asking every branch library for its count, then adding the counts at headquarters.</p>
+</div>
+
+<h3>The pain points, honestly</h3>
+<p>The first pain is cross-shard queries. If all data needed for a query is on one shard, life is good. If the query spans shards, the application or coordinator must scatter the query, gather results, merge them, handle partial failures, and pay latency equal to the slowest important shard. Joins are particularly painful because related rows may live on different machines. Common answers are denormalization, duplicating reference data, or designing keys so related entities colocate. Sometimes you simply accept the expensive path for rare queries.</p>
+<p>The second pain is distributed transactions. Within one database node, a transaction can update multiple rows atomically. Across shards, atomic commitment requires coordination such as <strong>two-phase commit</strong>, often abbreviated 2PC. In 2PC, a coordinator asks participants to prepare, then asks them to commit. It can preserve atomicity, but it adds latency, failure complexity, and blocking risk. Many high-scale systems avoid cross-shard transactions by design rather than paying this cost everywhere.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Two-phase commit</span>
+  <p><strong>Two-phase commit</strong> is a distributed transaction protocol: first everyone promises they can commit, then everyone is told to commit. It is like asking every branch to reserve the books before confirming a city-wide transfer. Correct, but slow and painful if someone stops answering.</p>
+</div>
+
+<p>The third pain is resharding. Data grows. Traffic shifts. A shard becomes too large. You must split or move data while the system is live. This is where consistent hashing from Part 1 returns: it reduces the amount of data that must move when nodes are added or removed, compared with naive modulo hashing. But even with better hashing, real databases must handle copying, catching up writes, cutover, rollback, and verification.</p>
+<p>The fourth pain is hotspots and the celebrity problem. If one key becomes extremely popular, even perfect average distribution does not save you. Imagine a post by a global celebrity, a flash-sale product, or one huge tenant. Their traffic concentrates on the shard owning that key. Mitigations include splitting hot keys into subkeys, caching reads aggressively, replicating hot data, or isolating large tenants. There is no universal free fix.</p>
+
+<h3>Routing: who knows where data lives?</h3>
+<p>Clients need to reach the correct shard. There are two broad approaches. In a <strong>routing layer</strong> design, applications talk to a shard-aware proxy or service. The proxy computes or looks up the shard and forwards the request. This centralizes routing logic and simplifies application code, but the proxy becomes another layer to scale and operate.</p>
+<p>In <strong>client-side routing</strong>, the application or database client knows the shard map and connects directly. This avoids an extra network hop but spreads routing logic across clients, making upgrades and consistency harder. Some systems use a hybrid: clients cache directory information but refresh it from a control service.</p>
+
+<h3>Choosing a shard key: the chat message example</h3>
+<p>This is the kind of exercise interviewers love. Suppose you design a chat application. Should messages be sharded by user ID or conversation ID?</p>
+<p>If you shard by user ID, all messages involving one user may be easy to find for that user's inbox. But a conversation between two users can span two shards, so reading the conversation may require gathering messages from both. Also, writes to a group conversation may fan out to many user shards.</p>
+<p>If you shard by conversation ID, the full conversation is colocated, which makes reading a conversation efficient. That is probably the dominant access pattern. But a user's inbox across many conversations now spans shards, and one extremely active conversation can become a hotspot. You might accept that because most conversations are small, then add special handling for huge group chats.</p>
+<p>The winning answer is not "conversation ID is correct." The winning answer is: identify dominant queries, compare colocation and hotspot behavior, choose a default, and explain exceptions. Shard-key design is applied product reasoning.</p>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>Do not choose a shard key only because it is unique. Uniqueness helps distribution, but query locality matters just as much. A perfectly evenly distributed system that makes every common query scatter across all shards can be worse than a slightly uneven system that keeps hot access paths local.</p>
+</div>
+
+<h3>Resharding strategies</h3>
+<p>When a shard must split, the high-level migration pattern is careful and boring. First create the new shard mapping. Then copy existing data while continuing to serve traffic. Track writes that happen during copying, either through dual writes, change logs, or replication. Once the new shard catches up, cut over routing. Keep rollback ability until verification passes. Finally clean up old data.</p>
+<p>Naive modulo hashing makes this painful because changing the number of shards changes the destination of most keys. Consistent hashing reduces movement because only a portion of the ring is reassigned when capacity changes. In a real interview, you do not need to pretend migration is easy. Explaining why it is hard is often what earns trust.</p>
+
+<h3>The operational reality</h3>
+<p>Once sharded, everything multiplies. Backups must be coordinated across shards. Schema migrations must roll out safely. Monitoring must detect per-shard skew. Capacity planning must account for uneven growth. Rebalancing itself consumes network and disk. Cross-shard debugging requires tracing because one user request may touch many machines.</p>
+<p>This is why sharding is a commitment, not a casual optimization. It absolutely enables scale, and many famous systems depend on it. But the mature answer is reluctant, precise, and operationally aware.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Sharding splits data horizontally across machines</strong> when data size or write throughput exceeds what one node can reasonably handle.</li>
+    <li><strong>The shard key is the central decision</strong>: it should distribute load evenly and match dominant query patterns.</li>
+    <li><strong>Range sharding preserves range scans but risks hotspots</strong>; hash sharding spreads load but destroys ordering.</li>
+    <li><strong>Cross-shard joins, transactions, aggregation, and resharding are expensive</strong>, so data should be colocated or denormalized where possible.</li>
+    <li><strong>Shard only after simpler options fail</strong>: replicas for reads, caching, indexing, archiving, batching, and vertical scaling.</li>
+  </ul>
+  <div class="script">Say this out loud: "Sharding solves storage and write-throughput limits by splitting data across machines, but the shard key determines whether the system scales cleanly or collapses into hotspots and scatter-gather queries. I would treat sharding as a last resort because it complicates joins, transactions, operations, and live data migration."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How would you choose a shard key for chat messages: user ID or conversation ID?</summary>
+  <div class="answer">
+    <p>I would start with dominant access patterns. Reading a conversation is usually a core path, so sharding by conversation ID colocates the messages and makes that read efficient. Writes also target one conversation shard rather than every participant shard.</p>
+    <p>The cost is inbox aggregation across conversations and potential hotspots for huge group chats. Sharding by user ID helps user-centric inbox reads but fragments conversations. I would probably choose conversation ID as the primary key for message storage, then maintain separate user-inbox indexes or denormalized metadata, with special treatment for extremely large conversations.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How do you handle resharding when a shard becomes too large?</summary>
+  <div class="answer">
+    <p>I use a careful online migration. Create the new shard mapping, bulk-copy existing data, and capture ongoing writes using replication, a change log, or temporary dual writes. When the destination catches up, flip routing in a controlled cutover and keep rollback until validation succeeds.</p>
+    <p>The harder design question is minimizing how much data must move. Naive modulo hashing reshuffles most keys when shard count changes. Consistent hashing or directory-based placement reduces or controls movement. But even then, correctness during the transition matters more than elegance.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you handle a cross-shard aggregation such as total revenue across all users?</summary>
+  <div class="answer">
+    <p>The direct answer is scatter-gather: run partial aggregation on each shard and combine the results. This works but can be slow, expensive, and sensitive to stragglers or partial failures.</p>
+    <p>If the query is common, I would avoid doing it synchronously on the request path. Use asynchronous rollups, materialized aggregate tables, an analytics pipeline, or periodic batch computation into a warehouse. In other words, recognize that not every query belongs on the sharded operational path.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. You need even write distribution for user records, and most lookups are by exact user ID. Which approach is a reasonable default?</p>
+  <ol>
+    <li>Hash sharding on user ID</li>
+    <li>Range sharding on creation timestamp</li>
+    <li>Randomly choosing a shard without recording the choice</li>
+    <li>Sharding by the first letter of the user's name</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A time-series workload writes almost every new event into the newest range shard. What is this?</p>
+  <ol>
+    <li>A cache stampede</li>
+    <li>A dead-letter flow</li>
+    <li>A broadcast join</li>
+    <li>A range-sharding hotspot</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. When is sharding least justified?</p>
+  <ol>
+    <li>When one machine cannot store the data even after archiving and cleanup</li>
+    <li>When write throughput exceeds a single node after batching and tuning</li>
+    <li>When reads are slow but replicas, indexes, or caching have not yet been tried</li>
+    <li>When dominant queries are naturally colocated under a good shard key and growth is massive</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: A.</strong> Hashing user ID spreads exact-key lookups evenly. Timestamp ranges create hot write tails, random unrecorded placement makes lookup impossible, and first-letter distribution is famously skewed.</p>
+    <p><strong>MCQ 2: D.</strong> This is the classic hot shard created by range sharding monotonically increasing time keys. It is not a messaging retry flow, cache failure pattern, or Spark join optimization.</p>
+    <p><strong>MCQ 3: C.</strong> If the problem is read latency and simpler fixes have not been tried, sharding is premature. The other options describe genuine scale pressure or a deliberate key-locality design.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 12. Say "next" for Part 13: Load Balancing: hardware, software, and HAProxy.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 8: Snowflake</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 8</h1>
+<p class="sub">OLAP versus OLTP, storage-compute separation, micro-partitions, and the other Snowflake IDs. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li class="now">Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the giant analysis library</h3>
+<p>Imagine a giant library used by hundreds of analysts. In an old library, the reading room and the book storage are tightly connected. There is only one narrow door between them, so when one research team asks for a huge stack of books, everyone else waits. If another team wants a quiet corner for a different project, too bad: they all share the same room, the same librarians, and the same door.</p>
+<p>Now imagine a modern library designed differently. The books live in compact storage that can grow almost endlessly. Reading rooms are separate: the finance team can open its own room, the marketing team can open another, and each room can be small or large. When a team finishes, it closes its room and stops paying for it. The storage remains shared, but the reading capacity is independent. That is the core architectural idea of the Snowflake data warehouse: separate storage from compute.</p>
+<p>There is a naming trap, though. "Snowflake" means two things in interviews. Most often it means the cloud data warehouse. Sometimes it means Twitter's Snowflake ID format, a way to generate time-ordered distributed IDs. We will cover both, with the warehouse as the main course.</p>
+
+<h3>First, OLTP versus OLAP</h3>
+<p>Before Snowflake makes sense, you need the difference between transactional and analytical workloads. <strong>OLTP</strong>, online transaction processing, is the workload of your application database: many small reads and writes, often one row at a time. Think of Postgres updating one user's cart, inserting one order, or checking one balance. It must be fast, consistent, and reliable for many concurrent users.</p>
+<p><strong>OLAP</strong>, online analytical processing, is different. An analyst asks, "What were sales by region by month for the last two years?" That query may scan millions or billions of rows but only a few columns. It is not updating one cart; it is aggregating a huge slice of history.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Columnar storage</span>
+  <p><strong>Columnar storage</strong> stores values column by column rather than row by row. Imagine a spreadsheet where all the values in the "price" column are packed together. For analytics, this is wonderful: if the query only needs price and region, the system does not waste time reading names, addresses, and notes for every row.</p>
+</div>
+
+<p>Your application Postgres database is usually row-oriented and busy serving transactions. If analysts run enormous scans there, they can slow down the product itself. It is like letting researchers drag half the library into the checkout line while customers are trying to borrow one book. That is why companies copy data into an analytics system instead of running heavy analysis on the production transactional database.</p>
+
+<h3>Snowflake's three layers</h3>
+<p>Snowflake is a cloud data warehouse with three major layers. The names are worth saying cleanly in an interview.</p>
+
+<pre>
++--------------------------------------------------------------+
+| Services layer: metadata, authentication, query optimization |
++--------------------------------------------------------------+
+| Compute layer: independent virtual warehouses                |
+|   warehouse A    warehouse B    warehouse C                  |
++--------------------------------------------------------------+
+| Storage layer: compressed columnar micro-partitions          |
+|   in cloud object storage                                    |
++--------------------------------------------------------------+
+</pre>
+
+<p>The <strong>storage layer</strong> holds tables in cloud object storage, such as S3-like storage. Snowflake organizes data internally into compressed columnar chunks called <strong>micro-partitions</strong>. You do not manually place files or manage disks. Snowflake handles compression, organization, metadata, and durability.</p>
+<p>The <strong>compute layer</strong> is made of <strong>virtual warehouses</strong>. Despite the confusing name, a virtual warehouse is compute power, not stored data. It is a cluster of compute resources used to execute queries. You can resize it, suspend it, resume it, or run several warehouses independently.</p>
+<p>The <strong>services layer</strong> is the brain stem: it handles authentication, access control, metadata, query parsing and optimization, transaction coordination, and infrastructure management. Users interact with it, but they generally do not think about it until they discuss governance or optimization.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Virtual warehouse</span>
+  <p>A <strong>virtual warehouse</strong> in Snowflake is a compute cluster used to run queries. It is like a reading room you can open, resize, and close. It is not a separate copy of the books; multiple reading rooms can query the same underlying storage.</p>
+</div>
+
+<h3>Why separating storage and compute matters</h3>
+<p>In older data warehouses, storage and compute were often tied together. If you needed more query power, you added machines that also stored data. If you needed more storage, you paid for compute you might not use. Scaling was coarse, slow, and politically painful because teams competed for the same resources.</p>
+<p>Snowflake's separation changes the story in three ways. First, <strong>elastic scaling</strong>: storage can grow cheaply in object storage while compute scales up or down independently. Second, <strong>workload isolation</strong>: the data science team can run heavy experiments on one virtual warehouse while finance runs month-end reporting on another. They read the same data but do not fight over the same compute. Third, <strong>pay-per-use behavior</strong>: a warehouse can auto-suspend when idle and auto-resume when a query arrives. You pay for compute while it is actually working, though you still pay for storage continuously.</p>
+<p>This also enables features such as <strong>zero-copy cloning</strong> and <strong>time travel</strong>. Zero-copy cloning means creating a logical copy of a table or database without immediately duplicating all the underlying data, because the clone initially shares micro-partitions. Time travel means querying data as it existed at an earlier point, within a retention window. You do not need to deep-dive their internals here, but mentioning them makes you sound like you understand what micro-partition metadata enables.</p>
+
+<div class="card warn">
+  <span class="tag">Cost honesty</span>
+  <p>Snowflake is elastic, not magically cheap. A large warehouse left running, badly written queries scanning too much data, or many teams running heavy workloads can produce a serious bill. In interviews, praise the architecture but also say you would monitor credit usage, warehouse sizes, auto-suspend settings, and query patterns.</p>
+</div>
+
+<h3>Micro-partitions and pruning</h3>
+<p>The performance trick is not traditional indexing in the Postgres sense. Snowflake stores each table in many micro-partitions. Each micro-partition is compressed, columnar, and typically tens or hundreds of megabytes uncompressed, though you should not cling to exact numbers. For every micro-partition, Snowflake tracks metadata such as minimum and maximum values for columns.</p>
+<p>When a query says <code>WHERE order_date &gt;= '2025-01-01'</code>, Snowflake can inspect the metadata and skip micro-partitions whose date ranges cannot match. This is called <strong>pruning</strong>. It is like a librarian looking at box labels: "this box only contains 2018 receipts, so I do not open it for a 2025 query." Most analytical speed comes from reading less data, not from reading data heroically fast.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Pruning</span>
+  <p><strong>Pruning</strong> means skipping chunks of data that cannot possibly satisfy the query. It is like ignoring every box labeled "2018" when the question is about 2025. The less data scanned, the faster and cheaper the query.</p>
+</div>
+
+<p>Natural data loading order often creates useful clustering. If data arrives roughly in date order, each micro-partition tends to contain a narrow date range, so date filters prune well. If not, Snowflake offers <strong>clustering keys</strong> to organize data around selected columns. This is useful when queries repeatedly filter on the same high-selectivity fields. But clustering is not a free index; reclustering has cost, and overusing it can hurt rather than help.</p>
+<p>That is the contrast with the indexing mindset from relational databases. In a row-store OLTP database, indexes help find a few rows quickly. In a columnar analytical warehouse, the big win is scanning only a small subset of compressed columnar chunks. You think less about B-tree lookup paths and more about partition elimination, scan size, and warehouse compute.</p>
+
+<h3>Warehouse, lake, and lakehouse</h3>
+<p>In interviews, position Snowflake carefully. A <strong>data warehouse</strong> stores curated, structured data optimized for SQL analytics. A <strong>data lake</strong> stores large amounts of raw or semi-raw files cheaply in object storage. A <strong>lakehouse</strong> tries to combine lake-style open storage with warehouse-style management and performance.</p>
+<p>Snowflake began as a cloud warehouse, but modern Snowflake can also query external data and work with open table formats in some architectures. Still, if the interviewer asks for a simple answer: Snowflake is strongest when you want managed SQL analytics, workload isolation, governance, and separation of storage and compute without operating the underlying cluster yourself.</p>
+<p>For loading and unloading, typical patterns include batch ingestion from files in cloud storage, continuous ingestion through managed pipelines or connectors, transformation using SQL, and unloading results back to cloud storage for sharing or downstream systems. The important design instinct is that object storage is the natural meeting point between systems.</p>
+
+<h3>The other Snowflake: distributed IDs</h3>
+<p>Sometimes an interviewer says "Snowflake" and means Twitter Snowflake IDs. Completely different topic. The problem: how do you generate unique IDs across many machines without asking a central database for every ID? A database auto-increment is simple but can become a bottleneck or a single point of coordination. Random UUIDs are unique enough, but they are not naturally time-ordered, which can be awkward for database indexing and sorting.</p>
+<p>Twitter's Snowflake-style answer is a 64-bit ID made from parts: a timestamp, a machine or worker ID, and a sequence number. The timestamp gives rough ordering. The machine ID prevents collisions between workers. The sequence handles multiple IDs generated by the same machine in the same millisecond.</p>
+
+<pre>
+64-bit Snowflake-style ID, conceptually:
+
+| timestamp bits       | worker/machine bits | sequence bits |
+| milliseconds since   | which generator     | counter within |
+| custom epoch         | produced this ID    | same millisecond|
+</pre>
+
+<div class="card callout">
+  <span class="tag">New word: Time-ordered ID</span>
+  <p>A <strong>time-ordered ID</strong> generally increases as time increases. It is like numbering tickets with the date embedded, so newer tickets usually sort after older ones. This can make database insertion and scanning friendlier than completely random IDs.</p>
+</div>
+
+<p>The design details are the interview meat. You must choose bit widths based on how long the timestamp must last, how many machines you need, and how many IDs each machine can generate per millisecond. You must handle clock rollback, worker ID assignment, and sequence overflow. A strong answer mentions those failure modes instead of reciting only the bit layout.</p>
+
+<h3>How to sound senior on Snowflake</h3>
+<p>For the warehouse, the senior answer is not "Snowflake is fast because it is columnar." That is only part of it. Say that the architectural breakthrough is decoupling compute from storage, then explain what that unlocks: independent scaling, workload isolation, elastic cost control, pruning over micro-partitions, and managed operational simplicity. Then add cost honesty: elasticity can save money, but only if warehouses are sized and suspended properly and queries prune well.</p>
+<p>For the ID generator, the senior answer is bit budgeting plus failure handling. Many candidates know timestamp-machine-sequence. Fewer remember clock skew, worker coordination, rollover, and why time ordering helps storage locality.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>OLTP</strong> serves many small transactional reads and writes; <strong>OLAP</strong> scans large histories to aggregate and analyze.</li>
+    <li><strong>Snowflake separates storage, compute, and services</strong>, so warehouses scale compute independently of shared cloud storage.</li>
+    <li><strong>Virtual warehouses isolate workloads</strong> and can auto-suspend or resume for pay-per-use compute.</li>
+    <li><strong>Micro-partitions are compressed and columnar</strong>, and metadata enables pruning instead of traditional index-centric lookup.</li>
+    <li><strong>Twitter Snowflake IDs</strong> are 64-bit time-ordered IDs composed of timestamp, machine ID, and sequence bits.</li>
+  </ul>
+  <div class="script">Say this out loud: "Snowflake's big idea is separating compute from storage: shared compressed columnar data sits in cloud object storage while independent virtual warehouses provide isolated, elastic query compute. The other Snowflake is a distributed ID scheme that combines timestamp, worker ID, and sequence bits to create roughly time-ordered unique IDs without central coordination for every ID."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How do you quickly test whether a workload belongs in OLTP or OLAP?</summary>
+  <div class="answer">
+    <p>Ask what a typical operation looks like. If it is "read or update one order, one user, one payment, with strict correctness and low latency," that is OLTP. If it is "scan millions of rows and aggregate by region, month, product, or cohort," that is OLAP.</p>
+    <p>Also ask who is hurt by the query. A transactional query is on the user-facing critical path. An analytical query can often run in minutes or seconds for dashboards and batch reporting. Mixing heavy OLAP scans into the OLTP database risks slowing the product, so you replicate or load data into a warehouse.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why is separating storage and compute considered the big innovation?</summary>
+  <div class="answer">
+    <p>Because data volume and query demand do not grow at the same rate. If they are coupled, you must scale both together and every team fights over the same cluster. Separation lets storage grow cheaply and durably while compute scales independently for each workload.</p>
+    <p>This also changes operations. Finance can run reports on one warehouse, data science can experiment on another, and both can use the same underlying data without copying it first. Warehouses can suspend when idle. The tradeoff is that cost becomes an active management concern: elastic compute is only economical if you control sizing, concurrency, and suspension behavior.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How would you answer an interview question asking you to design Snowflake-style IDs?</summary>
+  <div class="answer">
+    <p>I would first clarify requirements: unique across machines, roughly ordered by time, high generation rate, and no central database call per ID. Then I would propose a 64-bit layout with timestamp bits, worker bits, and sequence bits. The timestamp uses a custom epoch to stretch the lifetime. Worker IDs identify generator machines. The sequence distinguishes multiple IDs in the same millisecond.</p>
+    <p>Then I would discuss failures: what if the clock moves backwards, what if two machines receive the same worker ID, and what if the sequence overflows within one millisecond. Solutions include waiting for the clock to catch up, failing loudly on rollback, assigning worker IDs through configuration or coordination, and sizing bits from actual throughput requirements. That failure discussion is what makes the answer credible.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. In Snowflake, which layer primarily provides isolated compute resources for running queries?</p>
+  <ol>
+    <li>The storage layer</li>
+    <li>The virtual warehouse layer</li>
+    <li>The micro-partition metadata inside each row</li>
+    <li>The cloud object storage bucket policy</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. What is the main workload-isolation benefit of multiple virtual warehouses?</p>
+  <ol>
+    <li>Each warehouse must copy the full table privately.</li>
+    <li>Only one warehouse can ever access one table.</li>
+    <li>They eliminate the need for authentication.</li>
+    <li>Queries can use separate compute while sharing the same underlying storage.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A Twitter Snowflake-style ID is mainly composed of which parts?</p>
+  <ol>
+    <li>Random bytes, database shard name, and checksum only</li>
+    <li>User ID, table ID, and row number</li>
+    <li>Timestamp, machine or worker ID, and sequence number</li>
+    <li>Region name, DNS name, and query ID</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> Virtual warehouses are compute clusters used to execute queries. The storage layer holds data, micro-partition metadata helps pruning but is not a compute layer, and bucket policies are infrastructure details rather than Snowflake's query compute abstraction.</p>
+    <p><strong>MCQ 2: D.</strong> Multiple warehouses can provide separate compute while reading shared storage. They do not need private copies for ordinary querying, and they do not replace authentication. This separation is what lets teams avoid interfering with each other.</p>
+    <p><strong>MCQ 3: C.</strong> Snowflake-style IDs combine time, generator identity, and a per-millisecond sequence. That composition gives uniqueness across machines and rough time ordering without asking a central database for every identifier.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Say "next" for Part 9: Spark: distributed computation across a cluster.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

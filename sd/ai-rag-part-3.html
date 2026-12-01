@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI RAG - Part 3: Chunking Strategies</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Agentic AI &amp; RAG Systems &mdash; Part 3</h1>
+<p class="sub">Fixed windows, recursive splitting, structure-aware chunks, semantic boundaries, and the retrieval-quality trade. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Tokens, Context Windows, and Cost</li>
+  <li>Part 2 &mdash; Vector Databases and ANN Search: embeddings, HNSW, similarity metrics</li>
+  <li class="now">Part 3 &mdash; Chunking Strategies: fixed, recursive, structural, and semantic splitting</li>
+  <li>Part 4 &mdash; HyDE and Query Transformation: fake answers that find real ones</li>
+  <li>Part 5 &mdash; Multilingual and Cross-Language RAG</li>
+  <li>Part 6 &mdash; Multimodal RAG and ColPali: tables, scans, charts, and visual retrieval</li>
+  <li>Part 7 &mdash; GraphRAG and Vectorless Retrieval: multi-hop reasoning without vectors</li>
+  <li>Part 8 &mdash; Scaling RAG: 10 million documents, 2-second answers, small storage bills</li>
+  <li>Part 9 &mdash; Debugging RAG: wrong answers and slow answers</li>
+  <li>Part 10 &mdash; RAG Evaluation and the Demo-to-Production Gap</li>
+  <li>Part 11 &mdash; Workflows vs Agents and Multi-Agent Design</li>
+  <li>Part 12 &mdash; Agentic RAG and Agent Memory</li>
+  <li>Part 13 &mdash; The AI Harness: Design Principles, MCP, Skills, and A2A</li>
+  <li>Part 14 &mdash; Multi-Agent Conflict Resolution</li>
+  <li>Part 15 &mdash; Security: Prompt Injection, Guardrails, and Multi-Tenant Isolation</li>
+  <li>Part 16 &mdash; Governance, Observability, Deployment, and Frameworks</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: photocopying a rulebook for a colleague</h3>
+<p>Imagine your colleague needs the company leave rules, but the rulebook is too large to carry. You decide to tear out pages and photocopy only the relevant pieces. If you tear at chapter boundaries, every piece is understandable: one piece explains eligibility, another explains exceptions, another explains the approval process.</p>
+<p>Now imagine tearing the pages blindly every 500 characters. One piece ends with &quot;Employees may carry forward unused leave only if&quot; and the next piece begins somewhere else with &quot;the manager approves the exception&quot;. Worse, the sentence containing the exception lands in a different fragment from the sentence containing the rule. Your colleague now owns paper, but not meaning.</p>
+<p>That is chunking in RAG. You are cutting documents into pieces small enough to embed, retrieve, and fit into the context window, while trying not to destroy the meaning that made the document useful. Every RAG system makes this bargain whether it admits it or not.</p>
+
+<h3>Why chunking exists at all</h3>
+<p>You rarely embed an entire 200-page PDF as one vector. A vector that large has to represent every topic in the document at once, so the signal becomes diluted. A question about parental leave might retrieve the whole handbook because somewhere inside it there is one relevant paragraph, but then you pay enormous token cost and bury the model in unrelated text.</p>
+<p>Chunks solve the retrieval and context-budget problem from Part 1. They create small units that can be matched precisely and placed on the model's desk only when needed. The trade-off triangle is unavoidable:</p>
+<ul>
+  <li><strong>Small chunks</strong> are focused and cheap. They retrieve precise facts but may lack surrounding context, definitions, or exceptions.</li>
+  <li><strong>Large chunks</strong> preserve context but contain more noise, cost more tokens, and embed multiple meanings into one compromise vector.</li>
+  <li><strong>Retrieval count interacts with size.</strong> Five chunks of 800 tokens are not equivalent to five chunks of 150 tokens. Chunking is retrieval precision and context budgeting at the same time.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Trap: treating chunking as a preprocessing detail</span>
+  <p>Chunking determines what retrieval can ever find. If a rule is split away from its exception, no clever prompt can repair evidence that was never retrieved together. It is a product-quality decision disguised as a text-splitting utility.</p>
+</div>
+
+<h3>Strategy 1: fixed-size windows with overlap</h3>
+<p>The simplest method is fixed-size chunking: count tokens, cut every 512 tokens, and perhaps overlap neighboring chunks by 64 tokens. It is easy to implement, predictable in cost, and works surprisingly well as a baseline.</p>
+<p>The overlap is the important part. Suppose a chunk ends just before an exception. With overlap, the next chunk repeats some of the rule before continuing into the exception, so at least one retrieved piece is more likely to contain enough context. Overlap is insurance against bad cut points.</p>
+<pre>
+chunk 1: tokens 1    -> 512
+chunk 2: tokens 449  -> 960
+chunk 3: tokens 897  -> 1408
+
+The repeated 64-token regions keep sentences, rules,
+and exceptions from being permanently separated.
+</pre>
+<p>But fixed-size splitting is blind. It does not know where paragraphs end, where headings begin, or whether it just sliced a table in half. It is the paper shredder with a measuring tape: consistent, but unaware of meaning. Use it for quick prototypes, homogeneous plain text, or as a baseline against which smarter methods must prove themselves.</p>
+
+<h3>Strategy 2: recursive character or token splitting</h3>
+<p>A recursive splitter is the practical default in many frameworks. Instead of cutting at exactly 512 tokens no matter what, it tries natural separators in order. First split by paragraphs. If a piece is still too large, split by newlines. Then sentences. Then words. Only as a last resort does it cut arbitrarily.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Recursive splitter</span>
+  <p>A <strong>recursive splitter</strong> tries increasingly desperate natural boundaries, like a careful person packing a suitcase. First keep whole outfits together, then separate shirts, then fold sleeves, and only cut fabric if nothing else works. It is still mechanical, but it respects the shape of language better than a fixed blade.</p>
+</div>
+
+<p>The token length function matters. Do not measure characters if the model charges by tokens. Five hundred characters of English, Hindi, code, or a dense table can become very different token counts. Production implementations normally use the embedding model's or LLM's tokenizer to enforce the real budget.</p>
+<p>This strategy is the best general default because it is cheap, deterministic, explainable, and reasonably respectful of prose. It still does not understand document meaning. It merely avoids the most obvious butchery.</p>
+
+<h3>Strategy 3: document-structure-based chunking</h3>
+<p>Many enterprise documents already contain structure. Markdown has headings. HTML has sections. Source code has functions and classes. API documentation has endpoints. A structure-aware chunker uses those boundaries instead of pretending the document is a featureless ribbon of text.</p>
+<p>The key production trick is preserving the heading path as metadata. Imagine a chunk from an employee handbook. The raw text might say only:</p>
+<pre>
+&quot;This exception requires vice-president approval.&quot;
+</pre>
+<p>By itself, that sentence is nearly useless. Which exception? Which policy? Now attach the heading path:</p>
+<pre>
+metadata.heading_path = &quot;Employee Handbook &gt; Leave Policy &gt; Exceptions&quot;
+chunk.text = &quot;This exception requires vice-president approval.&quot;
+</pre>
+<p>Suddenly the chunk carries context even though the sentence is short. You can prepend that path during embedding or include it when presenting evidence to the LLM. For code, the equivalent might be repository, file path, class name, and function name.</p>
+<p>Structure-based chunking is often the best choice for Markdown handbooks, HTML documentation, legal documents with numbered clauses, and source code. Its weakness is that structure is not always clean. Real PDFs may look structured to humans but arrive as loose text coordinates, and headings alone do not guarantee coherent sections.</p>
+
+<h3>Strategy 4: semantic chunking</h3>
+<p>Semantic chunking tries to cut where the topic changes. A simple version embeds consecutive sentences or small sentence groups, compares neighboring embeddings with cosine similarity, and starts a new chunk when similarity drops sharply. It is like listening to a meeting and noticing, &quot;we have stopped talking about pricing and started talking about hiring&quot;.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Semantic chunking</span>
+  <p><strong>Semantic chunking</strong> splits text when the meaning changes rather than when a token counter reaches a limit. Imagine changing television channels only when the story changes, not every thirty seconds regardless of the scene.</p>
+</div>
+
+<p>This is the most meaning-preserving of the four strategies. It can keep an explanation, example, and exception together because they belong to the same topic. It can also produce uneven chunk sizes: one chunk may be 120 tokens, the next 900. That variability complicates cost control and retrieval behavior.</p>
+<p>It is computationally expensive because you must embed many small pieces before you even know where the chunks are. It also depends on thresholds, and thresholds behave differently across document types. Use it where meaning quality matters enough to justify preprocessing cost, or in offline pipelines where latency is not critical.</p>
+
+<h3>Practical rules that save you later</h3>
+<p>First, keep sentences atomic whenever possible. A sentence is usually the smallest complete unit of thought. Cutting one in half creates fragments that are individually misleading.</p>
+<p>Second, be very careful with tables. A table row often means nothing without its header, and a header means little without units or footnotes. Flattening tables into arbitrary prose can destroy them. Part 6 goes deeper because tables, scans, and visual documents need special handling.</p>
+<p>Third, attach metadata from the beginning: document ID, chunk ID, version, source URL, character offsets, timestamps, permissions, and heading path. Offsets let you point back to the exact original passage for citations in Part 8. Access-control metadata is much harder to retrofit after millions of chunks are embedded.</p>
+<p>Fourth, remember overlap is not free. If every chunk overlaps 15 percent, you store and embed more text, your index grows, and retrieval can return near-duplicate neighbors. The answer is not zero overlap or huge overlap. It is deliberate overlap chosen by measurement.</p>
+
+<h3>Choosing chunk size empirically</h3>
+<p>The correct answer in an interview is not &quot;512 tokens&quot;. It is &quot;start with a reasonable default, then evaluate&quot;. Chunk size depends on document type, embedding model, query style, re-ranking, and how much context the final LLM needs. A policy question may need a whole clause. A fact lookup may need one sentence.</p>
+<p>Build a small golden set of questions and known evidence. Compare retrieval recall, answer quality, token cost, and latency for several chunking configurations. Part 10 turns this into a full evaluation discipline. The mature instinct is that chunking is a product experiment, not a constant copied from a tutorial.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Chunking balances focus against context</strong>: small pieces are precise but incomplete, large pieces are contextual but noisy and expensive.</li>
+    <li><strong>Fixed-size windows with overlap</strong> are simple baselines; overlap reduces damage from arbitrary boundaries but costs extra storage and index size.</li>
+    <li><strong>Recursive splitting</strong> tries paragraphs, lines, sentences, then words, making it the strongest general-purpose default.</li>
+    <li><strong>Structure-aware chunking</strong> uses headings, sections, code boundaries, and heading paths so chunks carry context.</li>
+    <li><strong>Semantic chunking</strong> splits at topic shifts and preserves meaning best, but costs more and needs evaluation.</li>
+  </ul>
+  <div class="script">Say this out loud: "Chunking is a trade between retrieval precision and context preservation, and overlap exists because important rules and exceptions should not be separated by arbitrary boundaries. I would default to recursive or structure-aware splitting, attach rich metadata, and choose chunk size through retrieval and answer-quality evaluation rather than copying a fixed number."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why is overlap not just wasted duplicated text?</summary>
+  <div class="answer">
+    <p>Because meaning often lives across a boundary. A chunk may contain the statement of a rule while the next chunk contains the exception. Without overlap, retrieval can find either piece but not the relationship between them. Overlap increases the chance that at least one chunk contains enough surrounding text to be interpreted correctly.</p>
+    <p>It also helps exact user questions that quote text near a boundary. The embedding of a fragment that begins mid-thought is weaker than the embedding of a fragment containing the complete thought.</p>
+    <p>But overlap really does cost money: more chunks, more embedding calls, more vector storage, and more duplicate retrieval results. So treat it like insurance. Buy enough to cover boundary risk, not so much that the policy costs more than the accident.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How would you choose a chunk size in a real project?</summary>
+  <div class="answer">
+    <p>I would begin with document type and query type, not with a magic number. Dense legal clauses, chat transcripts, API documentation, and source code have different natural units. Then I would create a golden evaluation set with questions and known supporting passages.</p>
+    <p>For each candidate configuration, measure whether retrieval finds the evidence, whether the final answer improves after re-ranking, how many tokens are placed in context, and what the latency and cost become. A large chunk can look better in isolation yet waste budget when ten are retrieved.</p>
+    <p>This is the honest answer: chunk size is empirical. Part 10 is entirely about building the evaluation loop that prevents you from arguing about 384 versus 512 tokens with no evidence.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What exactly breaks when you split every 500 characters regardless of content?</summary>
+  <div class="answer">
+    <p>You cut in the middle of sentences, clauses, table rows, code blocks, and logical dependencies. The result is not merely ugly text. It changes retrieval semantics because embeddings represent incomplete thoughts, and it changes answer correctness because the LLM receives fragments without the conditions that make them true.</p>
+    <p>The classic case is a rule separated from its exception. One fragment says employees can carry leave forward; another says only with manager approval and only up to five days. Retrieve the first without the second and the system confidently answers the wrong policy.</p>
+    <p>Character counts are also not token counts. A 500-character limit may be unpredictable in non-English text, code, or tables. If you must use a simple splitter, use tokens and natural separators rather than raw character positions.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A policy rule is consistently retrieved without its exception because the two sentences fall in adjacent chunks. What is the most direct chunking mitigation?</p>
+  <ol>
+    <li>Remove all metadata.</li>
+    <li>Use overlap or a structure-aware boundary so rule and exception are more likely to stay together.</li>
+    <li>Use a larger embedding model only.</li>
+    <li>Disable re-ranking.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. You are indexing a Markdown employee handbook with nested sections. Which strategy is the strongest first choice?</p>
+  <ol>
+    <li>Fixed 500-character splitting.</li>
+    <li>Random splitting.</li>
+    <li>Document-structure-based chunking that preserves the heading path.</li>
+    <li>Embedding the whole handbook as one vector.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which statement best describes overlap?</p>
+  <ol>
+    <li>It improves boundary robustness but increases storage, embedding work, and duplicate retrieval risk.</li>
+    <li>It is always free because repeated tokens compress perfectly.</li>
+    <li>It guarantees exact retrieval.</li>
+    <li>It removes the need for metadata.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> Overlap or better semantic and structural boundaries can keep dependent statements together. Removing metadata or disabling re-ranking makes the system worse, and changing only the embedding model does not repair text that was physically split apart.</p>
+    <p><strong>MCQ 2: C.</strong> Markdown already exposes the author's structure, so use it and preserve paths such as Handbook &gt; Leave Policy &gt; Exceptions. Fixed character splitting ignores structure, random splitting is destructive, and one huge vector dilutes every topic into a single averaged meaning.</p>
+    <p><strong>MCQ 3: A.</strong> Overlap is a deliberate trade: it protects boundary-spanning meaning while increasing ingestion cost, index size, and the chance of near-duplicate results. It neither guarantees correctness nor replaces metadata.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 3. Say "next" for Part 4: HyDE and Query Transformation: fake answers that find real ones.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

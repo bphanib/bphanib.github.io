@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 15: Design: Multi-Region Gateways</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 15</h1>
+<p class="sub">Latency physics, regional authority, and the data problem: how global systems survive distance and cut cables. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li class="now">Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the global bank's branch problem</h3>
+<p>Imagine a bank with customers in Tokyo, London, and New York — but one headquarters in New York that must approve everything. A Tokyo customer withdraws cash and the teller says: "Please wait while I phone New York." Every withdrawal, every balance check — a trans-Pacific phone call. Even if the line never fails, the call takes time, and the bank feels permanently sluggish in Tokyo. Then a cable is cut, and the Tokyo branch can do nothing at all.</p>
+<p>A sensible global bank instead gives each branch <strong>local authority for common operations</strong>, keeps strict rules for the few things that must be globally consistent, and has a written plan for the day the cable is cut. That is multi-region architecture in one story — and notice the hard part is never the branches. It is deciding <em>which decisions require a phone call to New York</em>. The hard part is the data, not the gateways.</p>
+
+<h3>Why go multi-region at all — three honest reasons</h3>
+<ol>
+  <li><strong>Latency, and the speed of light does not negotiate.</strong> Round trips across oceans are physics, not engineering: trans-Pacific runs roughly 150-200ms, transcontinental US 70-100ms. Three sequential round trips and a Tokyo user of a US-only service eats half a second before your code does anything clever. Serving from a nearby region turns 200ms into 20ms — no code optimization competes with that.</li>
+  <li><strong>Availability.</strong> Entire cloud regions do fail — not often, but a few times a decade each, and when yours fails, "rarely" is no comfort. Multi-region is the only architecture that survives a region going fully dark.</li>
+  <li><strong>Compliance and data residency.</strong> The law increasingly has opinions about where data lives: European user data in Europe, some countries demanding in-country storage. Not a preference — a hard constraint that forces regional architecture whether you like it or not.</li>
+</ol>
+
+<h3>The architecture shapes, honestly compared</h3>
+<table>
+  <tr><th>Shape</th><th>How it works</th><th>Cost of honesty</th></tr>
+  <tr><td><strong>Active-passive</strong></td><td>One region serves everything; a second region replicates data and stays warm/hot but idle, ready for failover.</td><td>Simple and consistent — but you pay double for insurance, failover is an event with minutes of downtime, and distant users still eat latency.</td></tr>
+  <tr><td><strong>Active-active</strong></td><td>All regions serve all traffic; writes happen everywhere and replicate both ways.</td><td>Best latency, no failover event — but two regions can write the same record simultaneously, and conflict resolution becomes your permanent roommate.</td></tr>
+  <tr><td><strong>Active-active with home region</strong></td><td>All regions serve traffic, but each record has a home region owning its writes; other regions read replicas or forward.</td><td>The practical middle: most conflicts vanish because each record has exactly one writer — but traveling users still pay write latency, and routing must know where everything lives.</td></tr>
+</table>
+<p>Most real systems evolve toward the third shape — it buys most of active-active's benefit while sidestepping most of its conflict pain.</p>
+
+<h3>The gateway layer: regional authority made concrete</h3>
+<p>Users must first reach the <em>right</em> region — before any gateway logic, at the network layer: <strong>GeoDNS</strong> resolves your domain to different IPs by where the resolver sits, or <strong>Anycast</strong> announces the same IP from all regions and lets internet routing carry users to the nearest one. Either way, the user lands at their nearest region's front door: the regional gateway.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Control plane vs data plane</span>
+  <p>Two ideas interviewers love. The <strong>data plane</strong> is the path user requests flow through — gateways, routing, auth checks — and must be fast and local in every region. The <strong>control plane</strong> configures everything — routing rules, API keys, policies — and can be slower and globally consistent because it is not in the user's critical path. Tellers must be local and fast; the policy manual can be printed in New York and shipped overnight.</p>
+</div>
+
+<p>The regional gateway is the enforcement point, and the design question is what state it needs. Token validation must happen locally — a Tokyo request cannot phone New York to check a token, or you have reintroduced the latency this architecture exists to kill. So verification keys replicate everywhere via the control plane; they change rarely. Rate limiting can be regional and approximate — a user hitting exactly the limit across three continents is not worth global synchronization. Routing needs just enough global knowledge — which region owns this user's data — a small, cacheable, mostly-static mapping, not a per-request global lookup.</p>
+
+<h3>The data problem is the real problem</h3>
+<p>Here is where you slow down in an interview, because it is where designs live or die. Synchronous cross-region replication — waiting for all regions to confirm each write — reintroduces the speed-of-light cost into every write, destroying the latency you built regions for. So replication is asynchronous, and asynchrony means <strong>conflicts</strong>: a user edits a profile in London on hotel wifi, edits it again in New York hours later. What wins?</p>
+<ul>
+  <li><strong>Last-write-wins:</strong> highest timestamp takes the record. Simple, sometimes correct enough — but "simple" hides data loss: one edit is silently discarded. Fine for a preferences cache, alarming for a bank balance.</li>
+  <li><strong>CRDTs:</strong> conflict-free replicated data types — structures mathematically designed so concurrent updates merge without loss. Counters and sets have beautiful CRDTs. Know the name and one example (a counter merging by summing increments); few interviewers expect depth, but the mention signals range.</li>
+  <li><strong>Single-writer-per-record (the home region pattern):</strong> each record is owned by one region; writes route there, conflicts cannot occur because there is only one writer. Costs: routing complexity and cross-region write latency for traveling users. And here <strong>session stickiness</strong> reappears: once a user lands in their home region, keep them there — flipping regions mid-session invites exactly the conflicts you architected to avoid.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Trap: split-brain failover</span>
+  <p>The nightmare: the link between regions fails, but both regions are alive. Each concludes the other is dead. The passive region promotes itself. Now TWO regions believe they own the same writes — split brain — and both accept conflicting writes for hours. When the link heals you do not have a success story; you have an unreconcilable database. The defenses have names: <strong>fencing</strong> (before promoting yourself, positively confirm the old primary cannot write — revoke credentials, block network access, verify through an independent channel), <strong>quorum-based promotion</strong> (a majority of independent observers must agree, so a lone isolated region cannot crown itself), and honest acceptance that failover automation is where careful beats clever.</p>
+</div>
+
+<h3>Failover honesty: DNS TTL means minutes</h3>
+<p>When a region truly dies, how fast do users move? Worse than you hope. DNS TTL controls how long resolvers cache the old answer — a 5-minute TTL means up to 5 minutes of users sent to a dead region, and some resolvers ignore TTLs entirely. Anycast reroutes faster but is not instant. The honest interview number: <strong>regional failover is minutes-scale, not milliseconds-scale</strong> — exactly why active-active is worth its complexity: when all regions already serve, no failover "event" exists; survivors simply absorb the traffic. And untested failover machinery fails when needed: game days — deliberately killing a region in a controlled test — reveal that your failover takes 40 minutes instead of 5, before your users do.</p>
+
+<h3>The interview walkthrough: global API gateway for a SaaS</h3>
+<pre>
+         user in Tokyo                    user in London
+              |                                |
+        [GeoDNS / Anycast routing to nearest region]
+              |                                |
+     +--------v---------+             +--------v---------+
+     | Regional gateway |             | Regional gateway |
+     | - TLS, auth      |             | - TLS, auth      |
+     | - rate limits    |             | - rate limits    |
+     | - route to owner |             | - route to owner |
+     +--------+---------+             +--------+---------+
+              |                                |
+     regional services                 regional services
+              |                                |
+     +--------v---------+   async     +--------v---------+
+     | regional data    &lt;--replicate--&gt; regional data    |
+     | (owns its users) |             | (owns its users) |
+     +------------------+             +------------------+
+
+   Control plane (global, slow, consistent): keys, routing
+   rules, home-region mapping  ---pushed out to--&gt;  all regions
+</pre>
+<p>Walk the flow: a Tokyo user lands at the Tokyo gateway via GeoDNS, TLS terminates, the token validates locally, the gateway checks where her data lives — home-Tokyo, so the request stays local end to end. Then spend your remaining minutes on failures: region death (users re-resolve, minutes-scale, survivors absorb), the link cut (each region keeps serving home users — the deep reason home-region shines: a partition degrades travelers, not residents), conflicts handled by single-writer ownership. Close by naming what you did NOT solve: global strong consistency, because physics priced it out.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Three reasons for multi-region:</strong> latency (speed of light: transcontinental round trips are 70-200ms of physics), availability (regions do fail), and compliance (data residency is law, not preference).</li>
+    <li><strong>Shapes:</strong> active-passive (simple, failover is an event), active-active (no failover event but conflicts forever), home-region/active-active-with-affinity (one writer per record — the practical middle).</li>
+    <li><strong>Gateways are the regional enforcement point:</strong> auth and routing must be local; the control plane is global and slow, the data plane is regional and fast.</li>
+    <li><strong>The data problem is the real problem:</strong> synchronous cross-region replication re-imports the latency you built regions to remove — so async replication, conflicts, and resolution strategies (last-write-wins, CRDTs, single-writer).</li>
+    <li><strong>Failover is minutes-scale</strong> (DNS TTL reality), split-brain is the nightmare (fence, use quorum), and untested failover does not exist — run game days.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Multi-region exists for latency physics, availability, and compliance, and the core design tension is that the data layer — not the gateway layer — is the hard part. I'd use home-region active-active so each record has a single writer, keep gateway enforcement local with a globally distributed control plane, and be honest that failover is minutes-scale, split-brain is the danger, and untested failover is no failover at all."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Give me a concrete active-active conflict scenario and walk through the resolution choices.</summary>
+  <div class="answer">
+    <p>Concrete: a document service, active-active in Dublin and Virginia. A user on flaky wifi saves an edit; the request times out client-side but succeeds in Dublin. The client retries — and this time lands in Virginia, which accepts a conflicting edit to the same document based on the pre-edit version. Both regions now hold divergent states of the same document, and replication is about to collide.</p>
+    <p>The resolution menu, honest version. <strong>Last-write-wins:</strong> highest timestamp survives; one edit silently vanishes. Fine for an avatar field, unacceptable for a document. <strong>Application-level merge:</strong> detect divergence and merge semantically — genuinely how collaborative editors work, and expensive engineering, not a config flag. <strong>CRDT structures:</strong> represent operations so concurrent edits merge mathematically — the principled version, with real complexity cost. <strong>Architectural avoidance:</strong> home-region — Dublin owns the document, Virginia forwards writes there, and the conflict cannot arise because there is one writer. The senior answer observes that <strong>conflict resolution is a product decision wearing a database costume</strong>: what should the user see when two edits collide? Then it picks the cheapest mechanism honoring that expectation — which is usually why home-region wins: avoiding conflicts beats resolving them.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What stays global versus what becomes regional in a multi-region design?</summary>
+  <div class="answer">
+    <p>This is the control-plane/data-plane split, and drawing it cleanly is a strong interview move. The <strong>data plane</strong> — everything in the per-request critical path — must be regional: TLS termination, token verification with replicated keys, rate limiting, routing, service execution. Anything here needing a cross-region round trip has re-imported the latency the architecture exists to eliminate.</p>
+    <p>The <strong>control plane</strong> — configuration, policies, key distribution, the home-region mapping, deploy coordination — can be global, centralized, even strongly consistent, because it is not in the hot path. It changes rarely, its latency is invisible to users, and consistency matters more than speed: you want exactly one version of the routing policy propagating outward, even if propagation takes a minute. The insight that completes the answer: regions must keep operating when the control plane is unreachable — the data plane must not depend on it per-request. In the bank analogy: tellers keep serving customers from the last printed policy manual when the phone line to headquarters dies. The planes are independent failure domains — that is the entire point of separating them.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How fast is regional failover really, and what can you do about the gaps?</summary>
+  <div class="answer">
+    <p>Honest numbers first. DNS-based failover is bounded by TTL: a 60-second TTL means most users re-resolve in a minute or two — but "most" hides a tail of resolvers that ignore TTLs. Anycast depends on routing convergence, tens of seconds to minutes, not fully in your control. And detection itself takes time: acting fast on flaky signals causes the Part 13 oscillation problems — at continental scale.</p>
+    <p>So the honest statement is: <strong>minutes, with a tail.</strong> The mitigations, in order of leverage. First, need failover less: active-active means no failover event for most failures — capacity is already serving, and users of a dead region error only until clients retry elsewhere, which good clients do in seconds. Second, shrink detection and propagation: short TTLs on the records that matter, pre-provisioned capacity in surviving regions so absorption is instant rather than an autoscaling scramble. Third — the one nobody wants to say — practice: game days where you actually kill a region, because documented failover time and real failover time are strangers until you measure. And the design-level acceptance: for genuine zero-interruption needs, sophisticated systems ship client SDKs that retry across regions themselves rather than trusting the network layer.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. How do users typically get directed to their nearest region in a multi-region system?</p>
+  <ol>
+    <li>The application server checks the user's GPS coordinates on first request.</li>
+    <li>GeoDNS resolves the domain to different IPs by user location, or Anycast lets internet routing carry users to the nearest announcement of the same IP.</li>
+    <li>The browser automatically picks the closest server using latency measurement.</li>
+    <li>A central global load balancer proxies all traffic to the nearest region.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A bank-like workload needs strong per-record correctness but multi-region latency for reads. Which conflict strategy fits best?</p>
+  <ol>
+    <li>Last-write-wins, since it is the simplest and correctness is the bank's problem.</li>
+    <li>Full synchronous cross-region replication on every write.</li>
+    <li>Single-writer-per-record via home regions: one region owns each record's writes, others serve reads from replicas.</li>
+    <li>CRDTs for every data type in the system.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. The inter-region link fails but both regions are healthy. What prevents split-brain double-promotion?</p>
+  <ol>
+    <li>Nothing — this scenario is theoretically impossible in cloud environments.</li>
+    <li>DNS TTL expiry automatically resolves which region should lead.</li>
+    <li>Faster health checks, so both regions detect the failure quickly.</li>
+    <li>Fencing plus quorum-based promotion: a region must positively neutralize the old primary and get majority agreement before taking over.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The routing decision happens at the network layer before any application code runs — that is the whole point. Option A fails immediately: the first request already had to reach some server, and applications cannot fix where it landed. C describes something browsers do not do. D is the subtle trap: a "central global balancer" is a contradiction — if all traffic funnels through one point, you have re-centralized everything and added the latency back.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> Last-write-wins (A) silently discards writes — the one thing a correctness-critical workload cannot accept. Synchronous replication (B) re-imposes cross-region latency on every write, defeating the architecture, and is exactly what real systems refuse to pay. CRDTs (D) are beautiful for the data types that support them — counters, sets — but bank balances and general records do not decompose into CRDT-friendly operations, and "use CRDTs for everything" is not engineering, it is wishful thinking. Single-writer ownership eliminates conflicts structurally: correctness comes from there being nothing to resolve.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> A is backwards — partitions are what networks do occasionally, and both regions healthy is precisely the dangerous case. TTL (B) controls client routing, not leadership. Faster health checks (C) make it worse: both regions detect the other dead faster and self-promote faster. Fencing stops the old primary writing even when alive-but-unreachable; quorum stops a lone isolated region crowning itself. This is Part 11's CAP tension in operational clothes: during a partition you cannot be both write-available and consistent — someone must refuse to write.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 15. Say "next" for Part 16: Design: a Service Discovery System.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

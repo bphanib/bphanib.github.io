@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 5: Kafka</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 5</h1>
+<p class="sub">The durable distributed log behind modern event-driven systems. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li class="now">Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the courthouse records office</h3>
+<p>Imagine a courthouse records office. Every important event is written as a permanent numbered entry in a ledger book. Entry 1001 is a property transfer. Entry 1002 is a marriage record. Entry 1003 is a business registration.</p>
+<p>The entries do not disappear when one person reads them. The tax department can read the book at its own pace. The licensing department can read the same entries independently. A new department can start from the beginning and reconstruct history. The book itself is the source of truth.</p>
+<p>That is the mental model for <strong>Kafka</strong>. It is not primarily a letter passed hand to hand and thrown away after delivery. It is a durable, append-only log that many consumers can read independently.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Commit log</span>
+  <p>A <strong>commit log</strong> is an append-only sequence of records. New entries go at the end, and existing entries are not casually edited. Think of a ledger book where mistakes are corrected by writing a new entry, not by erasing history.</p>
+</div>
+
+<h3>What Kafka is, and what it is not</h3>
+<p>Kafka is a distributed event streaming platform built around replicated logs. Producers write records to topics. Consumers read records and keep track of how far they have progressed. Records are retained for a configured period, which may be hours, days, or effectively forever for some use cases.</p>
+<p>This makes Kafka different from a traditional queue in spirit. In a classic queue, a message is often removed once consumed. In Kafka, consumption is more like moving a bookmark through a durable book. Your bookmark does not stop another group from reading the same entry.</p>
+<p>That distinction is the whole design. Kafka is ideal when multiple systems need the same event stream, when replay matters, and when events themselves form an important historical record.</p>
+
+<h3>Core anatomy: topics and partitions</h3>
+<p>A <strong>topic</strong> is a named stream of related records, such as <code>orders</code> or <code>payments</code>. Each topic is divided into <strong>partitions</strong>. A partition is an ordered, append-only log stored on brokers.</p>
+
+<pre>
+Topic: orders
+
+partition 0:  offset 0  offset 1  offset 2  offset 3 ...
+partition 1:  offset 0  offset 1  offset 2 ...
+partition 2:  offset 0  offset 1  offset 2  offset 3  offset 4 ...
+</pre>
+
+<p>An <strong>offset</strong> is the position of a record inside one partition. It is not globally unique across the whole topic; it is meaningful for a particular partition.</p>
+<p>Partitions matter for two huge reasons. First, they are the unit of parallelism: different partitions can be read and written concurrently. Second, they are the boundary of ordering. Kafka guarantees order within a partition, not across the entire topic.</p>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Do not say &ldquo;Kafka preserves message ordering&rdquo; without qualification. Kafka preserves ordering <strong>within a partition</strong>. If related events are spread across partitions, a consumer can observe them out of order relative to each other.</p>
+</div>
+
+<h3>Keying: how you choose the partition</h3>
+<p>A producer can attach a key to each record. Kafka hashes the key to choose the partition. Because the same key hashes to the same partition, all events for that key land in one ordered stream.</p>
+<p>This is why key choice is a design decision, not a detail. If you key order events by <code>orderId</code>, then <code>created</code>, <code>paid</code>, and <code>shipped</code> for the same order stay ordered. If you key them randomly, they may scatter across partitions and lose that relative ordering.</p>
+
+<pre>
+orderId = A-123  --&gt; partition 0
+orderId = B-456  --&gt; partition 2
+orderId = A-123  --&gt; partition 0 again
+
+All A-123 events stay ordered within partition 0.
+</pre>
+
+<p>There is a tradeoff. A hot key can overload one partition. If one celebrity user or one giant tenant produces most events, hashing preserves their order but concentrates load. Partition count and key distribution belong in the design discussion.</p>
+
+<h3>Brokers and replication</h3>
+<p>A Kafka cluster consists of servers called <strong>brokers</strong>. Each partition has replicas on multiple brokers. One replica is the leader for that partition; followers copy the leader's log. Producers and consumers normally interact with the leader, while replication protects against broker failure.</p>
+<p>You do not need to drown the interviewer in protocol detail. The point is that the log is distributed and replicated, so one machine does not become a single point of loss. Durability depends on configuration: replication factor, acknowledgment settings, and how many replicas are in sync.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Broker</span>
+  <p>A <strong>broker</strong> is one Kafka server that stores partition replicas and serves producer or consumer traffic. Think of a branch office of the courthouse records system. It holds some ledger books, but important books have copies in other branches too.</p>
+</div>
+
+<h3>Consumer groups: independent readers, shared work</h3>
+<p>A <strong>consumer group</strong> is a set of consumers cooperating to read a topic. Kafka assigns partitions among the group's members. Each partition is consumed by only one member of that group at a time.</p>
+<p>If a topic has six partitions and the group has three consumers, each consumer might handle two partitions. If the group grows to six consumers, each can handle one. If it grows to eight, two consumers sit idle because there are only six partitions. More consumers than partitions do not create more partition-level parallelism.</p>
+<p>Different groups are independent. A billing group and an analytics group can both read the same order events at different speeds. One group falling behind does not erase data for the other. This is one of Kafka's superpowers.</p>
+
+<pre>
+Consumer group: billing
+
+partition 0 --&gt; consumer B1
+partition 1 --&gt; consumer B1
+partition 2 --&gt; consumer B2
+partition 3 --&gt; consumer B2
+
+Consumer group: analytics  (independent offsets)
+partition 0 --&gt; consumer A1
+partition 1 --&gt; consumer A2
+</pre>
+
+<h3>Rebalancing: the awkward room rearrangement</h3>
+<p>When consumers join, leave, crash, or when partition assignments change, the group goes through a <strong>rebalance</strong>. Partitions are reassigned so the group can keep working. During parts of this process, consumption may pause.</p>
+<p>Rebalancing is necessary, but it can create operational pain. If a consumer processed records but failed before committing its offsets, another consumer may receive those records again. That is not a bug in the universe; it is a consequence of uncertain completion. Your processing logic must be prepared.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Offset commit</span>
+  <p>An <strong>offset commit</strong> is the consumer saying, &ldquo;I have safely processed up to this position.&rdquo; It is like placing a bookmark in the ledger after finishing the entries. If you fall asleep before moving the bookmark, someone may reread the last page.</p>
+</div>
+
+<h3>Delivery semantics, honestly</h3>
+<p>Distributed messaging systems love the phrase exactly-once, so treat it carefully.</p>
+<ul>
+  <li><strong>At-most-once:</strong> commit or acknowledge before processing. If processing fails, the record may never be handled. No duplicates, but possible loss from the application's point of view.</li>
+  <li><strong>At-least-once:</strong> process first, commit after. If you crash before committing, the record can be redelivered. No loss, but duplicates are possible.</li>
+  <li><strong>Exactly-once semantics:</strong> Kafka provides transactional and idempotent producer mechanisms that can make certain Kafka-to-Kafka write chains effectively exactly-once within defined boundaries.</li>
+</ul>
+<p>The honest sentence is: Kafka's exactly-once machinery is real, but it does not magically make every external side effect exactly-once. If your consumer sends email, charges a card, or writes to another database, that external system participates in the semantics. You still design idempotency, deduplication, or transactional outbox patterns.</p>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Saying &ldquo;we enable exactly-once, so duplicates are impossible&rdquo; is too broad. A consumer that performs side effects outside Kafka can still repeat them after a failure unless the whole end-to-end workflow is designed for atomicity or idempotence.</p>
+</div>
+
+<h3>Retention and replay: the killer feature</h3>
+<p>Because Kafka retains records, consumers can replay history. A new service can read from the beginning and build its own view. A corrupted downstream database can be rebuilt by replaying events. A bug fix can reprocess records that the old logic mishandled.</p>
+<p>This is very different from a queue that deletes a message after delivery. If your analytics service is born six months late, a traditional queue cannot hand it the six-month-old messages it never saw. Kafka can, if retention covers that period.</p>
+<p>Replay also affects architecture. You can treat the log as the shared event history and let each consumer maintain its own projection: one builds search indexes, one updates analytics, one sends notifications. This is powerful, but it also means schemas and event meanings must be managed carefully over time.</p>
+
+<h3>Why Kafka is fast</h3>
+<p>Kafka's design favors large sequential writes and reads rather than tiny random disk operations. Appending to the end of a log is friendly to storage. Consumers often read contiguous ranges. Batching reduces per-record overhead.</p>
+<p>Kafka also uses operating-system mechanisms such as the page cache and zero-copy transfer in common paths. You do not need to perform kernel karaoke in an interview. Just understand the principle: it moves large chunks efficiently, avoids unnecessary copying, and amortizes work across batches.</p>
+
+<pre>
+Naive dream:      tiny write, tiny write, tiny write, tiny write
+Kafka tendency:   batch records &rarr; sequential append &rarr; batch read
+
+Less seeking, fewer network round trips, better throughput.
+</pre>
+
+<h3>When Kafka is not the right tool</h3>
+<p>Kafka is not a universal message-shaped hammer. It is a poor fit when you need complex per-message routing rules, very low-latency RPC-style request-response, or simple task distribution at small scale where operations matter more than throughput.</p>
+<p>If you need a worker queue with smart routing, delayed delivery tricks, or simpler semantics, RabbitMQ may fit better; that comparison gets its own moment in Part 7. If you need synchronous answers, use a service call or an explicitly designed request-reply pattern, not wishful thinking.</p>
+
+<h3>How to use Kafka in an interview design</h3>
+<p>Start with the event stream. What events exist? What key preserves required ordering? How many partitions are needed for throughput and parallelism? Which consumer groups read them, and what does each build? What retention is required for replay? What happens to duplicates?</p>
+<p>Then talk operations: replication factor, monitoring consumer lag, schema evolution, poison messages, and replay procedures. That sounds like someone who has met Kafka outside a slide deck.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Kafka is a durable distributed log</strong>, not merely a disappearing-message queue.</li>
+    <li><strong>Ordering is guaranteed only within a partition</strong>; keying decides which partition related events share.</li>
+    <li><strong>Consumer groups divide partitions</strong>; extra consumers beyond partition count do not add parallelism.</li>
+    <li><strong>Retention and replay let new or repaired consumers rebuild state</strong> from event history.</li>
+    <li><strong>At-least-once is common in practice</strong>, so consumers must tolerate duplicates even when Kafka EOS features are used.</li>
+  </ul>
+  <div class="script">Say this out loud: "Kafka stores events in replicated append-only partitions, and consumers track offsets through a retained log rather than deleting messages after delivery. I choose keys and partition counts based on ordering and parallelism needs, then design consumers for duplicates, rebalancing, and replay."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. State Kafka's ordering guarantee precisely.</summary>
+  <div class="answer">
+    <p>Kafka guarantees order within a single partition. If record A is appended before record B in partition 0, consumers reading that partition normally observe A before B.</p>
+    <p>There is no ordering guarantee across partitions. Events for the same business entity should therefore share a key, such as <code>orderId</code>, so they map to the same partition.</p>
+    <p>The nuance is that one key concentrates ordering and load together. A single entity cannot generally be processed in parallel while preserving strict per-entity order.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What happens during a consumer-group rebalance?</summary>
+  <div class="answer">
+    <p>Assignments of partitions to consumers are recalculated because membership or metadata changed. Depending on the rebalance protocol, consumers may stop fetching or pause processing while assignments move.</p>
+    <p>If a consumer processed records but did not commit the corresponding offsets before losing the partition, the new owner can read those records again. That is why rebalances can expose duplicate processing even when your normal path looks safe.</p>
+    <p>Operationally, you watch rebalance frequency and duration. Very unstable consumers can cause repeated pauses and growing lag, so the fix may be session configuration, memory stability, faster processing, or better deployment behavior.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How is Kafka similar to, and different from, a database write-ahead log?</summary>
+  <div class="answer">
+    <p>Both are append-only sequences of changes. A database write-ahead log records mutations so the database can recover and replicate state. Kafka exposes a similar log idea as a first-class application integration mechanism.</p>
+    <p>The difference is purpose and interface. A database log is usually an internal implementation detail supporting one database. Kafka is designed for many independent producers and consumer groups, long retention, horizontal partition scaling, and replayable event streams.</p>
+    <p>The comparison is useful because it explains Kafka's durability and replay mindset. But do not claim Kafka is a database replacement; querying, indexing, and transactional semantics are different concerns.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Which statement about Kafka ordering is correct?</p>
+  <ol>
+    <li>Kafka guarantees global ordering across all partitions in a topic</li>
+    <li>Kafka never preserves any ordering</li>
+    <li>Kafka guarantees ordering within each partition, and keying can place related events together</li>
+    <li>Kafka orders messages by consumer group name</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A topic has four partitions. One consumer group has six active consumers. What happens?</p>
+  <ol>
+    <li>Four consumers receive partitions and two remain idle for that group's assignment</li>
+    <li>All six consumers share every partition simultaneously</li>
+    <li>Kafka automatically creates two extra partitions instantly</li>
+    <li>The group becomes unable to consume anything</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. If your consumer uses at-least-once processing, what must downstream logic expect?</p>
+  <ol>
+    <li>Messages may be silently lost after being processed</li>
+    <li>Messages can be delivered more than once, so side effects should be idempotent or deduplicated</li>
+    <li>No crash can ever happen after processing</li>
+    <li>Ordering across all partitions becomes guaranteed</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: C.</strong> Partition-local ordering is the real guarantee, and keys are the tool for keeping related records in one partition. Option A overstates the guarantee. Option B ignores partition ordering. Option D is meaningless because consumer group names do not order records.</p>
+    <p><strong>MCQ 2: A.</strong> Within one group, a partition is assigned to one consumer at a time, so partition count caps active parallelism. Option B would break the group ownership model. Option C confuses administrative partition increases with automatic consumer scaling. Option D is too pessimistic; four consumers can still work.</p>
+    <p><strong>MCQ 3: B.</strong> At-least-once favors redelivery over loss, so duplicates are the price. Option A describes at-most-once risk. Option C is impossible in distributed systems. Option D mixes delivery semantics with the unrelated topic of cross-partition ordering.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 5. Say "next" for Part 6: Redis: the Swiss Army knife of in-memory data.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

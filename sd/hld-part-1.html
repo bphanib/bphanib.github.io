@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 1: Consistent Hashing</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 1</h1>
+<p class="sub">The ring that prevents server changes from reshuffling your entire keyspace. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li class="now">Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the circular office building</h3>
+<p>Imagine a circular office building with one long corridor looping all the way around. Every department owns a stretch of that corridor. If you are looking for the marketing files, you walk clockwise until you reach the first department responsible for that stretch.</p>
+<p>Now one department moves out. In a badly designed building, every department would have to change rooms and every file cabinet would need to be relabeled. But in this building, only the neighboring departments absorb the empty stretch. The rest of the corridor stays exactly as it was.</p>
+<p>That is the emotional core of <strong>consistent hashing</strong>. When your server layout changes, you want only a small, predictable slice of keys to move &mdash; not the whole system reshuffling in panic.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Hashing</span>
+  <p><strong>Hashing</strong> means feeding a value, such as a user ID, into a function that turns it into a number. Think of a library assistant who converts the title of every book into a shelf number using the same rule every time. The title is long and messy; the shelf number is convenient.</p>
+</div>
+
+<h3>The naive approach: mod-N hashing</h3>
+<p>Suppose you have three cache servers. The easiest design in the world is this: compute <code>hash(key) % N</code>, where <code>N</code> is the number of servers, and send the key to that server.</p>
+
+<pre>
+hash("user:42") = 98123
+98123 % 3 = 2       &rarr; server 2
+
+hash("user:99") = 44710
+44710 % 3 = 1       &rarr; server 1
+</pre>
+
+<p>This works beautifully as long as <code>N</code> never changes. Unfortunately, real systems change constantly. You add a cache server because traffic grows. You remove one because it dies. And the moment <code>N</code> changes, the meaning of almost every remainder changes too.</p>
+<p>Imagine a restaurant where each waiter covers tables by taking the table number modulo three. Then the restaurant hires a fourth waiter and switches to modulo four. Almost every table suddenly belongs to a different waiter. Nobody remembers who ordered what, and the dining room turns into confusion.</p>
+<p>In cache terms, this is a massacre. The key still exists somewhere in memory, but your client now asks a different server, misses the cache, and hammers the database to rebuild it. Add one server to relieve pressure, and you briefly create more pressure than you removed.</p>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Do not say &ldquo;consistent hashing distributes keys evenly&rdquo; as the main benefit. Plain modulo also distributes keys evenly. The point of consistent hashing is <strong>minimal movement when the server set changes</strong>.</p>
+</div>
+
+<h3>The ring: put servers and keys on the same circle</h3>
+<p>Consistent hashing replaces the remainder trick with a circle. You take a hash output space, say the numbers from 0 to 2<sup>32</sup> minus 1, and glue the ends together so it forms a ring.</p>
+<p>Now hash each server name onto the ring. Hash each key onto the same ring. To decide which server owns a key, walk clockwise from the key until you meet the first server.</p>
+
+<pre>
+                       hash space wraps around here
+                                      |
+                                      v
+              +------------------------------------------------+
+              |                                                |
+          server C                                         server A
+              |                                                |
+              |        key k1 ----&gt; owner is server A          |
+              |                                                |
+              +------------------------+-----------------------+
+                                       |
+                                   server B
+</pre>
+
+<p>Think of the office corridor again. Each server owns the arc behind it, and every key walking clockwise meets the server responsible for that stretch.</p>
+<p>Why is this better? If server B disappears, only the keys in B's arc move, and they move to the next server clockwise. Keys owned by A and C do not care. If a new server D joins, it takes over one slice from one neighbor; everyone else keeps their keys. The expected fraction that moves is about <code>1/N</code>, rather than nearly everything.</p>
+<p>That one sentence is interview gold: <strong>consistent hashing changes server membership from a global reshuffle into a local boundary adjustment.</strong></p>
+
+<div class="card callout">
+  <span class="tag">New word: Key</span>
+  <p>A <strong>key</strong> is the identifier you use to find data, like <code>user:42</code> or <code>order:9182</code>. It is the library call number of your system. The actual value might be a session, profile, or cached query result.</p>
+</div>
+
+<h3>The unevenness problem: random points are lumpy</h3>
+<p>There is still a catch. Hashing three physical servers onto a huge circle does not place them at perfect 120-degree intervals. Random placement is lumpy. One server might receive half the ring while another receives a tiny slice, just by chance.</p>
+<p>Imagine cutting a pizza blindfolded. Sometimes you get three equal pieces, but often one person gets half the pizza and another gets a sad little triangle. That is what raw consistent hashing can do with a small number of servers.</p>
+<p>The standard fix is <strong>virtual nodes</strong>, often shortened to vnodes. Instead of hashing <code>server-A</code> once, you hash many names derived from it: <code>server-A#1</code>, <code>server-A#2</code>, and so on, perhaps 100 or 200 points. Each physical server now owns many small arcs scattered around the ring.</p>
+
+<pre>
+Physical server A:  A#17   A#52   A#91   A#133  ... many small arcs
+Physical server B:  B#4    B#36   B#88   B#149  ... many small arcs
+Physical server C:  C#9    C#44   C#103  C#171  ... many small arcs
+</pre>
+
+<p>The law of averages starts helping you. One server may win a large arc here, but it loses a small arc there. Ownership becomes smoother without coordinating or manually dividing the ring.</p>
+<p>Vnodes also let you express capacity. A server with twice the memory can receive twice as many virtual points. It is like giving the stronger waiter more tables, but spreading those tables around the restaurant rather than making one huge section.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Virtual node</span>
+  <p>A <strong>virtual node</strong> is one of many ring positions representing the same physical server. Think of a department putting several small reception desks around the circular corridor instead of one large desk. Visitors still reach the same department, but space is divided more evenly.</p>
+</div>
+
+<h3>How much data moves?</h3>
+<p>Let us make the comparison concrete. With mod-N hashing, moving from three servers to four changes the divisor for every key. A key that used <code>% 3</code> now uses <code>% 4</code>. Unless the two remainders happen to agree, the key moves. In the usual simplified analysis, only roughly one quarter of old placements can remain valid because the new result must land on the same server it had before. So about three quarters remap.</p>
+<p>With consistent hashing, the new fourth server inserts itself onto the ring and steals one contiguous slice of ownership, or several small vnode slices. In expectation it owns about one quarter of the keyspace after joining, and only those keys move. The old three quarters stay put.</p>
+<p>Notice the subtle difference in language. Both approaches end up giving the new server roughly one quarter of the keys. The difference is how violently the old assignments churn to get there.</p>
+
+<h3>Where you see this in real systems</h3>
+<ul>
+  <li><strong>DynamoDB and Cassandra-style partitioning:</strong> data is placed across partitions using ring-like ownership so nodes can join or leave without rebuilding the whole dataset.</li>
+  <li><strong>memcached clients:</strong> client libraries often use consistent hashing so a cache pool can grow while limiting the number of keys that suddenly miss.</li>
+  <li><strong>CDN cache routing:</strong> some caching layers use hash rings to decide which cache machine should store an object, reducing duplicate copies and keeping lookups predictable.</li>
+  <li><strong>Sharding frameworks:</strong> ring ideas appear whenever ownership must be spread across machines and revised as machines come and go.</li>
+</ul>
+<p>Not every modern system uses the exact textbook ring. Some use variants with stricter load bounds, and some use completely different algorithms. But interviewers use consistent hashing as a test of whether you understand controlled rebalancing.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Rendezvous hashing</span>
+  <p><strong>Rendezvous hashing</strong>, also called highest random weight hashing, chooses the server with the largest hash score for that specific key. Imagine every server secretly rolling a dice for the key, and the highest roll wins. When a server leaves, only keys it would have won move.</p>
+</div>
+
+<h3>Variants worth mentioning, briefly</h3>
+<p>Two names can make you sound well-read without derailing the answer. <strong>Bounded-load consistent hashing</strong> adds rules to prevent one server from becoming too overloaded when distribution gets unlucky. <strong>Jump consistent hash</strong> is a compact algorithm from Google that maps keys to buckets without storing a ring, useful when the bucket count is controlled differently.</p>
+<p>You usually do not need to implement either in an interview. Mentioning them tells the interviewer, &ldquo;I know the classic ring is a concept, not the only production implementation.&rdquo;</p>
+
+<h3>How to use it in a design answer</h3>
+<p>If you are designing a cache, do not merely say, &ldquo;I will use consistent hashing.&rdquo; Say why. Explain that cache nodes will be added as traffic grows and removed during failures, and you want key movement bounded. Mention vnodes for balanced load. Then discuss what happens on a miss: the application reads the database, writes the cache entry, and continues.</p>
+<p>If data is durable rather than disposable, mention replication. A ring position identifies ownership, but production systems often replicate each arc to multiple neighboring nodes so one machine dying does not lose the data. Consistent hashing answers <em>where</em> data goes; it does not by itself answer <em>how safely</em> it is stored.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Mod-N hashing</strong> breaks when N changes because every remainder is defined relative to the old server count.</li>
+    <li><strong>Consistent hashing</strong> maps servers and keys onto the same ring; a key belongs to the first server clockwise.</li>
+    <li><strong>Adding or removing one server moves roughly 1/N of keys</strong>, not nearly the whole keyspace.</li>
+    <li><strong>Virtual nodes</strong> place each physical server at many points, smoothing random imbalance and allowing capacity weights.</li>
+    <li><strong>Ring ownership is not durability</strong>; replicated systems still need replication, failure detection, and repair.</li>
+  </ul>
+  <div class="script">Say this out loud: "Consistent hashing puts servers and keys on the same circular hash space, so membership changes only move the keys in the affected arcs rather than reshuffling the whole system. Virtual nodes add many points per machine to smooth accidental imbalance and to represent different machine capacities."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk through what happens to mod-N assignments when you grow from three cache servers to four.</summary>
+  <div class="answer">
+    <p>Start with the formula: server equals <code>hash(key) % 3</code>. Every key lands in bucket 0, 1, or 2. After adding a server, the formula becomes <code>hash(key) % 4</code>, so every key is reinterpreted in a completely different arithmetic world.</p>
+    <p>Take hash value 11. Before, <code>11 % 3 = 2</code>. After, <code>11 % 4 = 3</code>. It moves. Take hash value 12. Before, <code>12 % 3 = 0</code>. After, <code>12 % 4 = 0</code>. It happens to stay. But those lucky coincidences are the minority.</p>
+    <p>In the simplified interview calculation, a key remains on the same server only when the new modulo-four result matches its old server identity, which happens for roughly one quarter of keys. So roughly three quarters remap. For a cache, that means a huge miss storm just when you were trying to reduce load.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why do we need virtual nodes if the hash function is supposed to distribute values uniformly?</summary>
+  <div class="answer">
+    <p>Uniform in expectation is not uniform in every small sample. If you throw three random darts at a huge circle, they will rarely land at perfectly equal distances. With only one point per physical server, chance can create one enormous arc and one tiny arc.</p>
+    <p>Virtual nodes increase the number of samples. Each physical server receives many small arcs scattered around the ring. The good luck and bad luck average out, so ownership becomes closer to even. It is the difference between guessing a person's height from one random sample and estimating the average from one hundred samples.</p>
+    <p>Vnodes also make operational changes smoother. When a server leaves, its many small slices are absorbed by multiple neighbors rather than a single neighbor inheriting one giant region.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How is consistent hashing different from rendezvous hashing?</summary>
+  <div class="answer">
+    <p>Both solve the same emotional problem: minimize reassignment when servers join or leave. They differ in mechanics.</p>
+    <p>Consistent hashing creates a shared ring. Servers and keys occupy positions, and ownership is determined by clockwise order. Rendezvous hashing does not need ring positions. For each key, it computes a score for every server, often by hashing the key together with the server name, and chooses the highest score.</p>
+    <p>Rendezvous hashing is conceptually simple and naturally balanced when enough keys are involved, but choosing a server can require computing scores for all candidates. Consistent hashing can find the next ring point efficiently once the ring is stored in a sorted structure. In interviews, explain the shared goal first; then contrast ring lookup with per-key server scoring.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. You use <code>hash(key) % 3</code> and add a fourth cache server. Under the usual simplified estimate, roughly what fraction of keys remaps?</p>
+  <ol>
+    <li>About one quarter</li>
+    <li>About three quarters</li>
+    <li>Exactly one third</li>
+    <li>Almost none, because hashes are stable</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. What is the primary reason for adding virtual nodes to a consistent-hash ring?</p>
+  <ol>
+    <li>To make hashing cryptographically secure</li>
+    <li>To guarantee strict ordering of keys inside each server</li>
+    <li>To eliminate the need for replication</li>
+    <li>To smooth uneven ownership and allow weighted capacity</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which system family is most directly associated with ring-style partitioning and ownership?</p>
+  <ol>
+    <li>DynamoDB or Cassandra-style distributed stores</li>
+    <li>Browser rendering engines</li>
+    <li>Single-process relational databases</li>
+    <li>TCP congestion-control implementations</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> Changing the modulus changes the meaning of every remainder. Some keys coincidentally stay, but a large majority move; the simplified estimate is about three quarters when moving from three to four servers. Option A confuses the final share of the new server with the amount of churn. Option C assumes only the old server's share moves, which is the ring behavior rather than mod-N behavior. Option D mistakes stable hash values for stable server assignments.</p>
+    <p><strong>MCQ 2: D.</strong> Vnodes create many scattered positions for each physical server, reducing variance and making it possible to assign more points to stronger machines. Option A is unrelated because these hashes are for placement, not security. Option B confuses partitioning with sorting. Option C is dangerous: replication is still needed when data must survive machine failures.</p>
+    <p><strong>MCQ 3: A.</strong> Dynamo-inspired distributed databases popularized ring or vnode-style partitioning. Browser engines, single-process relational databases, and TCP congestion control solve entirely different problems, even though they may use hash tables internally.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 1. Say "next" for Part 2: Bloom Filters: fast answers about what is definitely not there.</p>
+</main>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

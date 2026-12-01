@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 4: CDNs</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 4</h1>
+<p class="sub">Edge caching, invalidation, and putting content near users. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li class="now">Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: coffee shops near every neighborhood</h3>
+<p>Imagine a coffee company with exactly one roastery in the middle of the country. If you live nearby, great. If you live across an ocean, every cup of coffee begins with a long journey before you even take a sip.</p>
+<p>Now imagine the company opens neighborhood shops everywhere. Each shop keeps the popular beans in stock. Most customers walk around the corner and leave happy. Only unusual requests travel all the way back to the central roastery.</p>
+<p>That is what a <strong>CDN</strong>, or content delivery network, does for your application. It places copies of content, or at least network access points, close to users so fewer requests have to cross the planet.</p>
+
+<div class="card callout">
+  <span class="tag">New word: CDN</span>
+  <p>A <strong>CDN</strong> is a geographically distributed network of servers that serves content from locations near users. Think of a chain of coffee shops holding popular inventory locally instead of forcing every customer to visit the central roastery.</p>
+</div>
+
+<h3>The problem: physics is not negotiable</h3>
+<p>Network latency is partly a physics problem. Light in fiber is fast, but not instantaneous. A user in Sydney talking to a server in Virginia can easily pay 200 milliseconds or more of round-trip time before meaningful application work happens.</p>
+<p>And modern web requests rarely cost just one round trip. There is DNS resolution, TCP connection setup, TLS negotiation, and only then the HTTP request. Secure connections are worth it, but setup round trips compound distance.</p>
+
+<pre>
+Sydney user                                 Virginia origin
+     |                                             |
+     |  DNS lookup                                 |
+     |  TCP handshake                              |
+     |  TLS handshake                              |
+     |  HTTP request                              |
+     |                                             | database/work
+     |  response travels all the way back          |
+     v                                             v
+
+Each crossing of the Pacific adds delay. Several crossings feel terrible.
+</pre>
+
+<p>Even a highly optimized backend cannot erase distance. This is why system design interviews care about geography. You can have beautiful microservices in one region and still deliver a sluggish experience to users half a world away.</p>
+
+<h3>How a CDN works</h3>
+<p>A CDN operates many <strong>edge locations</strong>, often called points of presence or PoPs. These are clusters of servers in cities and network hubs around the world. When a user asks for your content, routing machinery directs the request to a nearby edge.</p>
+<p>If the edge already has a fresh copy, that is a <strong>cache hit</strong>, and it responds locally. If not, that is a <strong>cache miss</strong>. The edge fetches the object from your origin server, stores a copy according to caching rules, and returns it to the user. The next nearby user may hit the cached copy.</p>
+
+<pre>
+User in Sydney  --&gt;  Sydney edge  --cache hit--&gt;  answer immediately
+                         |
+                     cache miss
+                         v
+                    origin in Virginia
+</pre>
+
+<p>Some CDNs also use <strong>shielding</strong>: instead of every edge location independently hammering the origin on a miss, requests go through a smaller number of shield locations. It is like neighborhood shops ordering through regional warehouses rather than every shop driving to the central roastery.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Edge location</span>
+  <p>An <strong>edge location</strong> is a CDN point close to end users. &ldquo;Edge&rdquo; means the edge of the network, where customers connect, rather than your centralized backend. It is the neighborhood shop in the coffee analogy.</p>
+</div>
+
+<h3>How does the user reach the nearest edge?</h3>
+<p>There are two common explanations, and interviews often ask for one of them.</p>
+<p>With <strong>DNS-based routing</strong>, the CDN's authoritative DNS server looks at information such as the resolver's location or network and returns an IP address for a suitable edge. The user simply asked for a domain name; the answer was geography-aware.</p>
+<p>With <strong>Anycast</strong>, the same IP address is announced from many edge locations. Internet routing tends to carry the user's packets to a topologically nearby announcement. Think of many shops all using the same phone number, and the phone network connects you to the closest branch.</p>
+<p>Both methods are approximations. Internet topology does not always match physical geography, and users often use DNS resolvers far from their actual location. You do not need perfection; you need a much shorter path most of the time.</p>
+
+<h3>What belongs in a CDN?</h3>
+<p>The obvious answer is static assets: images, JavaScript, CSS, fonts, and downloadable files. But that is only the beginning.</p>
+<ul>
+  <li><strong>Video segments:</strong> streaming video is often chopped into small segments that cache extremely well because many viewers request the same pieces.</li>
+  <li><strong>Cacheable API responses:</strong> public catalog data, configuration, or moderately changing reference data may be cacheable for seconds or minutes.</li>
+  <li><strong>Rendered pages:</strong> anonymous marketing pages or news articles can sometimes be cached if personalization is handled carefully.</li>
+  <li><strong>Uncacheable dynamic traffic:</strong> even this can benefit from network acceleration, as we will see shortly.</li>
+</ul>
+<p>The CDN decides what to store using a <strong>cache key</strong> and freshness rules. The cache key is the identity of the cached object. It may include the URL path, query string, selected headers, or cookies. If your key accidentally includes a per-user header, you can end up storing one useless copy per user. If it omits a header that changes the response, you can serve the wrong variant.</p>
+
+<div class="card callout">
+  <span class="tag">New word: TTL</span>
+  <p>A <strong>TTL</strong>, or time to live, is how long a cached object may be treated as fresh. Think of a bakery label saying bread is good until 4 PM. After that, the shop does not necessarily throw it away immediately, but it can no longer sell it as fresh without checking.</p>
+</div>
+
+<h3>Cache-control headers are the contract</h3>
+<p>Your origin tells the CDN what is allowed through headers such as <code>Cache-Control</code>. Common directives include <code>max-age</code>, <code>public</code>, <code>private</code>, and <code>no-store</code>.</p>
+<p>The important interview point is not memorizing every directive. It is understanding that caching is a contract. The CDN is not psychic. It follows the instructions your application and platform configuration provide. Bad instructions create either stale data or pointless cache misses.</p>
+<p>For personalized or sensitive data, be conservative. A cached private response leaking to another user is not a performance bug; it is a security incident.</p>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Do not say &ldquo;put everything in the CDN.&rdquo; Correct caching depends on who may see the response, how quickly it changes, what varies the response, and how you invalidate it. Performance and correctness meet right here.</p>
+</div>
+
+<h3>Invalidation: the hard part</h3>
+<p>There is an old joke that the two hard things in computer science are cache invalidation, naming things, and off-by-one errors. CDN interviews lean heavily on the first one.</p>
+<p>Three common strategies are:</p>
+<ol>
+  <li><strong>TTL expiry:</strong> let objects become stale after a fixed time. Simple and robust, but users may see old content until expiry.</li>
+  <li><strong>Explicit purge:</strong> when content changes, call the CDN API to invalidate affected URLs. Faster updates, but operationally fragile if you miss a dependency or the purge lags.</li>
+  <li><strong>Versioned URLs:</strong> change the URL when content changes, such as <code>app.4f82c1.js</code>. This is usually the cleanest answer for static assets.</li>
+</ol>
+<p>Versioned URLs are powerful because they avoid invalidating the old object at all. The HTML references a new filename, so users fetch the new object. The old object can sit harmlessly in caches until it expires. You can give fingerprinted assets extremely long TTLs because any change produces a different name.</p>
+
+<pre>
+style.css?v=123        &lt;-- weaker if query strings are not in the cache key
+style.9ac3f1.css       &lt;-- better: content fingerprint in filename
+
+Deploy changes content &rarr; fingerprint changes &rarr; HTML points to new URL
+</pre>
+
+<p>Some systems also use <strong>stale-while-revalidate</strong>: serve the slightly stale copy immediately while fetching a fresh copy in the background. That favors speed, but only where temporary staleness is acceptable.</p>
+
+<h3>Dynamic acceleration: even uncacheable content can benefit</h3>
+<p>Here is the part juniors often miss. A CDN can help even when the response itself cannot be cached.</p>
+<p>Why? Because the edge can terminate the user's TCP and TLS connection nearby. The user pays short round trips for connection setup. The CDN then communicates with your origin over optimized network paths, often using persistent warm connections, better peering, and congestion management.</p>
+<p>Imagine a courier company with a branch in your neighborhood. Your package contents are custom and cannot be stocked locally, but the branch handles the local paperwork and uses a dedicated high-speed transport network back to the central office. The long journey still exists, but it is engineered better.</p>
+
+<h3>Cache hit ratio and traffic math</h3>
+<p>A key operational metric is <strong>cache hit ratio</strong>: the fraction of requests or bytes served from edge cache without going to origin. Byte hit ratio matters because one huge video file can dominate traffic even if small requests are numerous.</p>
+<p>Suppose your origin serves 100 TB per month without a CDN. With a 90% byte hit ratio, only about 10 TB must come from origin, ignoring replication and miss behavior. That can reduce origin bandwidth, infrastructure size, and load spikes dramatically.</p>
+<p>But the CDN itself costs money. The design question is not &ldquo;is a CDN good?&rdquo; It is &ldquo;which traffic has enough repetition and geographic spread to justify caching, and what consistency risk are we accepting?&rdquo;</p>
+
+<h3>Failure modes and the Fastly-style lesson</h3>
+<p>A CDN is another dependency. If it fails, users may not reach you at all, even if your origin is perfectly healthy. Large CDN outages have taken down major portions of the internet because so many companies share the same front door.</p>
+<p>There is a second failure mode: failover misconfiguration. If the CDN stops shielding or absorbing traffic, the full crowd can suddenly hit the origin. Systems sized for 10% origin traffic can melt when they receive 100%. This is sometimes called origin exposure.</p>
+<p>Advanced designs may use multi-CDN, but do not throw that in casually. Multi-CDN introduces DNS complexity, inconsistent cache behavior, operational cost, and harder debugging. Mention it as a tradeoff, not as a fashionable sticker.</p>
+
+<h3>How to use this in an interview</h3>
+<p>A strong answer sounds like this: identify geographically distant users, place static or cacheable content at edge locations, use explicit cache-control and carefully chosen cache keys, prefer versioned URLs for static assets, and monitor hit ratio plus origin load. Then mention dynamic acceleration and failure modes. That is a real design discussion, not a definition recital.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>CDNs reduce latency by shortening network distance</strong> and by serving repeated content near users.</li>
+    <li><strong>Cache hit means local answer; cache miss means fetch from origin</strong>, often through shielding.</li>
+    <li><strong>Cache keys and cache-control headers define correctness</strong>; wrong variation rules can leak or serve stale data.</li>
+    <li><strong>Versioned URLs are the cleanest static-asset invalidation strategy</strong> because new content receives a new name.</li>
+    <li><strong>Even uncacheable traffic can improve</strong> through nearby TLS termination and optimized backbone paths.</li>
+  </ul>
+  <div class="script">Say this out loud: "A CDN places edge locations near users so cache hits avoid long network round trips, while misses are fetched from the origin under explicit caching rules. The hard design problems are correctness, invalidation, cache-key selection, and planning for CDN failure without exposing the origin to unsized traffic."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How does a user get routed to the nearest CDN edge?</summary>
+  <div class="answer">
+    <p>Two common mechanisms are DNS-based routing and Anycast. In DNS-based routing, the CDN returns an edge IP chosen using network or location information associated with the user's DNS resolver. In Anycast, many edges announce the same IP address, and internet routing carries traffic to a topologically nearby location.</p>
+    <p>Neither is perfect geography. DNS resolvers can be far from the actual user, and internet routing sometimes chooses paths that look odd on a map. But both usually reduce distance enough to improve connection setup and cache serving.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How would you design cache invalidation for a high-traffic news site?</summary>
+  <div class="answer">
+    <p>I would separate content types. Static assets like JavaScript, CSS, and images get content-fingerprinted filenames and very long TTLs. Article pages get short but meaningful TTLs because they are heavily repeated and tolerate seconds of staleness.</p>
+    <p>For breaking-news corrections, I would support targeted purges of the article URL and critical index pages. I would also consider stale-while-revalidate for article pages, so users receive fast responses while the edge refreshes in the background.</p>
+    <p>The important point is layered consistency: fingerprints for assets, short TTLs for ordinary article freshness, explicit purge for exceptional updates, and monitoring of purge lag. No single mechanism has to solve every case.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What percentage of traffic offload would justify CDN cost?</summary>
+  <div class="answer">
+    <p>There is no universal percentage. The calculation compares CDN cost against reduced origin bandwidth, reduced infrastructure capacity, improved conversion or retention from lower latency, and operational risk.</p>
+    <p>That said, a high byte hit ratio can be very compelling. If 90% of bytes are served at the edge, origin egress and capacity needs can fall dramatically. For APIs with low cacheability, a lower offload may still be worthwhile if the CDN provides meaningful latency or security benefits.</p>
+    <p>In an interview, avoid inventing a magic threshold. State the cost model, measure hit ratio by bytes and requests, and tie the decision to user experience plus infrastructure savings.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Why are versioned or fingerprinted asset URLs preferred for static files?</p>
+  <ol>
+    <li>They make files compress better</li>
+    <li>They prevent browsers from using TLS</li>
+    <li>They make cache keys include cookies</li>
+    <li>A content change creates a new URL, so old cached copies do not need urgent invalidation</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Which mechanism explains most of a CDN's latency benefit for cacheable content?</p>
+  <ol>
+    <li>It increases the speed of light inside fiber</li>
+    <li>It serves the response from a geographically or topologically nearer edge, avoiding long round trips</li>
+    <li>It removes the need for DNS entirely</li>
+    <li>It guarantees that all database queries become local</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A news article must usually be fresh within seconds but is extremely popular. Which strategy is the best first design?</p>
+  <ol>
+    <li>Short TTL plus targeted purge for urgent corrections, possibly stale-while-revalidate</li>
+    <li>No caching under any circumstances</li>
+    <li>One-year TTL with the same URL forever</li>
+    <li>Include every user cookie in the cache key</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: D.</strong> A fingerprinted filename changes when content changes, so the HTML naturally points clients and caches to a different object. Option A confuses naming with compression. Option B is unrelated and undesirable. Option C usually fragments the cache and can create privacy or hit-ratio problems.</p>
+    <p><strong>MCQ 2: B.</strong> The main benefit is shortening the network path for connection setup and content delivery. Option A is impossible; the CDN works around physics rather than changing it. Option C is false because DNS often participates in routing. Option D is false because dynamic database work still happens at the origin unless separately distributed.</p>
+    <p><strong>MCQ 3: A.</strong> A short TTL exploits repeated demand while bounding staleness, and purges handle exceptional corrections. Option B gives up major scaling benefits. Option C creates unacceptable staleness. Option D fragments the cache and can personalize shared content incorrectly.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 4. Say "next" for Part 5: Kafka: the durable log everything passes through.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

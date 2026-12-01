@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI RAG - Part 2: Vector Databases and ANN Search</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Agentic AI &amp; RAG Systems &mdash; Part 2</h1>
+<p class="sub">Embeddings, similarity metrics, approximate nearest neighbor indexes, and the speed-versus-recall bargain. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Tokens, Context Windows, and Cost</li>
+  <li class="now">Part 2 &mdash; Vector Databases and ANN Search: embeddings, HNSW, similarity metrics</li>
+  <li>Part 3 &mdash; Chunking Strategies: fixed, recursive, structural, and semantic splitting</li>
+  <li>Part 4 &mdash; HyDE and Query Transformation: fake answers that find real ones</li>
+  <li>Part 5 &mdash; Multilingual and Cross-Language RAG</li>
+  <li>Part 6 &mdash; Multimodal RAG and ColPali: tables, scans, charts, and visual retrieval</li>
+  <li>Part 7 &mdash; GraphRAG and Vectorless Retrieval: multi-hop reasoning without vectors</li>
+  <li>Part 8 &mdash; Scaling RAG: 10 million documents, 2-second answers, small storage bills</li>
+  <li>Part 9 &mdash; Debugging RAG: wrong answers and slow answers</li>
+  <li>Part 10 &mdash; RAG Evaluation and the Demo-to-Production Gap</li>
+  <li>Part 11 &mdash; Workflows vs Agents and Multi-Agent Design</li>
+  <li>Part 12 &mdash; Agentic RAG and Agent Memory</li>
+  <li>Part 13 &mdash; The AI Harness: Design Principles, MCP, Skills, and A2A</li>
+  <li>Part 14 &mdash; Multi-Agent Conflict Resolution</li>
+  <li>Part 15 &mdash; Security: Prompt Injection, Guardrails, and Multi-Tenant Isolation</li>
+  <li>Part 16 &mdash; Governance, Observability, Deployment, and Frameworks</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: finding the most similar face in a crowd</h3>
+<p>Imagine someone hands you a photograph and says, &quot;Find the person in this city who looks most like this.&quot; You could compare the photograph with every face in the city, one person at a time. If the city has ten million people, that is ten million comparisons for one search, and the next search starts again from zero.</p>
+<p>Now imagine the city is organized differently. Similar-looking people tend to live in the same neighborhoods. Within each neighborhood, similar families live on the same streets. You do not inspect everyone. You first walk to the right neighborhood, then the right street, and only then compare a few dozen faces. You might very rarely miss someone unusual, but you are faster by a factor of hundreds or thousands.</p>
+<p>That is the entire point of a vector database. Plain databases are wonderful when you know exactly what you are looking for. Vector databases exist when the question is softer: <strong>&quot;what is closest in meaning?&quot;</strong></p>
+
+<h3>Embeddings come first: meaning as coordinates</h3>
+<p>Before a vector database can search anything, text must be converted into an <strong>embedding</strong>: a list of numbers produced by an embedding model. You can think of it as giving every piece of text coordinates in a very large map of meaning. Texts with similar meanings get nearby coordinates, even if they use different words.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Embedding</span>
+  <p>An <strong>embedding</strong> is a list of numbers that represents meaning. Imagine describing restaurants with only three numbers: how spicy, how expensive, and how formal they are. Two restaurants with numbers close together are probably similar, even if one review says &quot;cheap and casual&quot; and another says &quot;inexpensive and relaxed&quot;. Real embeddings use hundreds or thousands of dimensions instead of three.</p>
+</div>
+
+<p>A tiny fake example makes the idea concrete:</p>
+<pre>
+&quot;refund policy&quot;              -> [0.91, 0.10, 0.22, ...]
+&quot;money-back rules&quot;           -> [0.89, 0.12, 0.25, ...]
+&quot;office holiday calendar&quot;    -> [0.05, 0.83, 0.61, ...]
+
+The first two vectors are close together.
+The third is far away in meaning-space.
+</pre>
+<p>Real vectors often have 768, 1,024, or 1,536 dimensions. Retrieval becomes &quot;find the nearest coordinates&quot;.</p>
+
+<h3>Cosine, Euclidean, dot product: three ways to say close</h3>
+<p>Once everything is coordinates, you need a distance rule. Imagine every vector as an arrow starting at the origin and pointing into meaning-space.</p>
+<ul>
+  <li><strong>Euclidean distance</strong> measures the straight-line distance between the endpoints. It cares about both direction and length. This is like measuring how far apart two houses are as the crow flies.</li>
+  <li><strong>Cosine similarity</strong> measures the angle between two arrows. If they point the same way, they are similar, even if one arrow is longer. A long arrow is like someone shouting an opinion; a short arrow is someone whispering the same opinion. Cosine cares about direction, not loudness.</li>
+  <li><strong>Dot product</strong> combines direction and magnitude. Same direction helps, but longer vectors score higher too. Sometimes that is useful; sometimes it accidentally rewards documents merely because they embed with larger magnitude.</li>
+</ul>
+<p>For text retrieval, cosine similarity is the usual default because you normally care whether two pieces of text are about the same thing, not whether one produced a larger embedding magnitude. But this is not theology: some embedding models are trained and benchmarked with dot product, so follow the model documentation.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Cosine similarity</span>
+  <p><strong>Cosine similarity</strong> compares the angle between two meaning-arrows. Two arrows pointing almost the same way are similar even if one is longer. It is like judging two hikers by the direction they are walking, not by how loudly they are talking.</p>
+</div>
+
+<h3>Why PostgreSQL starts to struggle</h3>
+<p>A normal database index is brilliant at questions like <code>WHERE employee_id = 'E102'</code> or <code>WHERE created_at &gt; now() - interval '7 days'</code>. Those are exact or ordered comparisons. A B-tree can jump directly to the matching rows because equality and ranges have a clean order.</p>
+<p>&quot;Find the nearest meaning in 768-dimensional space&quot; is different. There is no single alphabet-like ordering of vectors that lets a traditional index jump straight to the answer. The naive method is <strong>brute force</strong>: take the query vector and compare it with every stored vector. If you have 10 million vectors, every user query performs 10 million distance calculations. Each calculation touches 768 numbers. That is billions of arithmetic operations per question before you have even called the LLM.</p>
+<p>Be fair to PostgreSQL. <strong>pgvector exists</strong>, and for many small and medium systems it is a completely reasonable choice. If you have 50,000 chunks, already run PostgreSQL, and care more about operational simplicity than squeezing out the last millisecond, pgvector can be the right answer. Purpose-built vector databases earn their complexity when you have millions or billions of high-dimensional vectors, high query traffic, specialized filtering needs, replication requirements, or strict latency targets.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: exact-match thinking</span>
+  <p>A normal database answers &quot;is this exactly equal?&quot; Vector search answers &quot;what is nearest?&quot; Using the wrong mental model makes you propose the wrong index, the wrong capacity plan, and the wrong cost estimate in an interview.</p>
+</div>
+
+<h3>The ANN bargain: almost right, dramatically faster</h3>
+<p>The central trick is <strong>approximate nearest neighbor</strong> search, usually shortened to ANN. Instead of promising, &quot;I will compare everything and mathematically guarantee the exact nearest vectors,&quot; the index promises, &quot;I will inspect a tiny fraction of the data and almost always return neighbors that are the same or practically indistinguishable.&quot;</p>
+<p>This is not sloppy engineering. It is the same bargain you make when looking for a face in organized neighborhoods. You accept a tiny chance of missing the perfect person because the alternative is impossible at city scale. In retrieval, the exact 11th-nearest chunk and the approximate 11th-nearest chunk often contain the same information anyway.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Approximate nearest neighbor</span>
+  <p><strong>ANN</strong> means approximate nearest neighbor search. It sacrifices a little accuracy for enormous speed. Imagine searching only the few neighborhoods where similar faces usually live instead of knocking on every door in the country.</p>
+</div>
+
+<h3>HNSW: a layered highway system</h3>
+<p><strong>HNSW</strong>, or hierarchical navigable small world, is the index type you will hear most often. Ignore the intimidating name and picture a road system.</p>
+<p>At the top layer are expressways with very few exits. They let you jump across the whole country quickly. Lower layers become arterial roads, then local streets. A search starts high, moves greedily toward vectors that seem closer to the query, drops down a layer, and repeats. By the bottom layer, it is driving around the right neighborhood comparing nearby houses.</p>
+<pre>
+Layer 2:  A ---------------------- Z        expressway: big jumps
+Layer 1:  A ----- K ----- P ----- Z        arterial roads
+Layer 0:  A-B-C-D-E-F ... K ... P ... Z    local streets: many neighbors
+
+Query enters near the top, descends toward the target,
+then explores a small local neighborhood.
+</pre>
+<p>HNSW usually gives excellent recall and very fast queries, which is why it is the modern default in many systems. The cost is memory. The graph stores many connections between vectors, so the index can be significantly larger than the raw vectors themselves. You are paying RAM to buy latency and accuracy.</p>
+
+<h3>IVF: first choose the right buckets</h3>
+<p><strong>IVF</strong>, or inverted file index, uses clustering. Imagine a library that first sorts books into 1,000 topical rooms. During indexing, a clustering algorithm such as k-means divides vector space into buckets called Voronoi cells. Each vector belongs to the bucket whose center is nearest.</p>
+<p>At query time you do not search every room. You compare the query with the bucket centers, pick the closest few, and search only inside them. The important knob is <code>nprobe</code>: how many buckets you inspect. Small <code>nprobe</code> is fast but risky because the true neighbor may sit just across a bucket boundary. Large <code>nprobe</code> improves recall but approaches brute-force cost.</p>
+<pre>
+              vector space
+        +----------+----------+
+        | bucket 1 | bucket 2 |
+        |          |     q x  |
++-------+----------+----------+-------+
+| bucket 3        | bucket 4          |
+|                 |                   |
++-------------------------------------+
+
+If q is searched only in bucket 2, a nearby point in bucket 3
+just across the boundary can be missed. Increase nprobe to search
+more neighboring buckets.
+</pre>
+<p>IVF can use less memory than HNSW and works well in some large-scale or disk-oriented systems, but tuning is more visible: cluster count, training data, and <code>nprobe</code> all affect the speed-recall balance.</p>
+
+<h3>DiskANN: when RAM becomes the wall</h3>
+<p><strong>DiskANN</strong> is designed for scales where keeping the full graph in RAM is too expensive. It arranges a graph so queries can follow a short path using mostly SSD reads. An SSD is slower than RAM but vastly cheaper per gigabyte. The design tries to make each disk read count, like a detective who plans a route so every archive visit reveals several useful clues rather than one random page.</p>
+<p>You do not need to implement DiskANN in an interview. You do need the intuition: at very large scale, the storage medium becomes part of the algorithm.</p>
+
+<h3>Recall@K: how you measure approximation honestly</h3>
+<p>ANN systems need an accuracy metric. The common one is <strong>recall@K</strong>. Take a query, compute the exact top K neighbors by brute force on a test set, and ask what fraction of those true neighbors appear in the approximate index's top K.</p>
+<pre>
+Exact top 10:      A B C D E F G H I J
+ANN top 10:        A B C D E F G H X Y
+
+8 of the true 10 were found, so recall@10 = 0.8 or 80%.
+</pre>
+<p>This metric exposes the trade-off clearly. Searching more HNSW neighbors, increasing IVF <code>nprobe</code>, or keeping more graph connections usually raises recall but costs latency or memory. Production tuning is choosing the knee of that curve: perhaps recall@10 of 0.95 at 25 ms is acceptable, while chasing 0.99 costs 120 ms and adds little answer quality because the re-ranker already fixes small ordering mistakes.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Recall@K</span>
+  <p><strong>Recall@K</strong> means: of the true best K neighbors, how many did the approximate search return? It is like asking a security guard to find the ten most similar faces and checking how many of the real ten he caught.</p>
+</div>
+
+<h3>Metadata filtering changes the shape of search</h3>
+<p>Real enterprise search rarely means &quot;find the nearest chunk anywhere&quot;. It means &quot;find the nearest chunk <em>in this tenant</em>, visible to <em>this user</em>, from the <em>current policy version</em>&quot;. That creates the pre-filter versus post-filter problem.</p>
+<p>If you post-filter, you first ask ANN for the nearest chunks and then throw away results the user cannot access. But if 95 percent are thrown away, too few useful chunks remain. If you pre-filter strictly, you may make the index tiny or fragment the search into many partial indexes. Modern vector databases support filtered ANN in different ways, but there is no magic: permissions and metadata change both correctness and performance. Part 8 returns to this because it becomes central at ten-million-document scale.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Embeddings</strong> turn meaning into coordinates; similar meanings land close together even when the words differ.</li>
+    <li><strong>Cosine similarity</strong> compares direction rather than magnitude, while Euclidean distance compares endpoint distance and dot product mixes both direction and length.</li>
+    <li><strong>Brute force is O(N) per query</strong>, so millions of high-dimensional vectors make exact search expensive at traffic scale.</li>
+    <li><strong>ANN indexes inspect a tiny fraction of vectors</strong> and trade a little recall for large speedups; HNSW is a layered graph, IVF is clustered buckets, and DiskANN is SSD-friendly.</li>
+    <li><strong>Recall@K and latency are tuned together</strong>, and metadata filtering can break naive nearest-neighbor assumptions.</li>
+  </ul>
+  <div class="script">Say this out loud: "Vector search converts text into embeddings so semantic similarity becomes geometric closeness, and approximate nearest neighbor indexes such as HNSW or IVF avoid comparing every vector on every query. The engineering trade is recall@K against latency and memory, with metadata filtering adding a second correctness dimension."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why not simply perform exact search over one million 768-dimensional vectors?</summary>
+  <div class="answer">
+    <p>You can, but the math explains why teams look for alternatives. Each query compares one query vector with one million stored vectors. Each comparison touches roughly 768 dimensions, so that is around 768 million multiply-add-style operations per user query before counting memory movement, index overhead, filtering, and concurrency.</p>
+    <p>One offline query may be fine. One thousand concurrent user queries means roughly a trillion dimensional operations in flight. Exact search also has to read a large fraction of the vector data, so memory bandwidth becomes a bottleneck even when the arithmetic is parallelized.</p>
+    <p>The balanced answer is not &quot;exact is always impossible&quot;. It is &quot;exact search may be acceptable at small scale or low traffic, but ANN exists because cost grows linearly with corpus size for every query&quot;. If a small accuracy sacrifice buys one or two orders of magnitude in throughput, that is usually the correct production bargain.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How would you choose between HNSW and IVF?</summary>
+  <div class="answer">
+    <p>I would start with workload and infrastructure rather than fashion. HNSW is my default when I need strong recall, low latency, frequent updates, and I can afford RAM for the graph. It is operationally attractive because its recall-speed behavior is often excellent without elaborate retraining.</p>
+    <p>IVF becomes interesting when memory is tighter, the corpus is huge and relatively stable, or the surrounding system already uses clustered or disk-oriented indexes. But I must tune the number of clusters and <code>nprobe</code>, and boundary effects mean low <code>nprobe</code> can miss neighbors.</p>
+    <p>The interview answer ends with measurement: build a representative query set, compute exact ground truth on a sample, then compare recall@K, p95 latency, memory, update cost, and filtered-search behavior. The index is not chosen by name; it is chosen by the curve it produces under your data.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Do higher-dimensional embeddings necessarily hurt search?</summary>
+  <div class="answer">
+    <p>They usually increase cost, but not always in a simple linear way. More dimensions mean more storage per vector, more arithmetic per comparison, larger network payloads, and often larger index memory. Moving from 384 to 1,536 dimensions quadruples raw vector size before any graph overhead.</p>
+    <p>There is also a subtler issue: in very high-dimensional spaces, distances can become less intuitive, and naive indexing assumptions weaken. Still, modern embedding models and ANN indexes are built for hundreds or thousands of dimensions, so you should not treat high dimensionality as automatically broken.</p>
+    <p>The useful comparison is quality per dollar and per millisecond. If a 1,536-dimensional model improves retrieval enough that the LLM needs fewer chunks or makes fewer mistakes, it may reduce total system cost despite more expensive vector search. Measure end to end rather than optimizing one component in isolation.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Two FAQ entries express the same policy, but one is longer and produces a larger embedding magnitude. You care about whether they point to the same meaning rather than how strong the vector is. Which similarity metric best matches that intent?</p>
+  <ol>
+    <li>Euclidean distance, because it includes vector length.</li>
+    <li>Cosine similarity, because it compares the angle between vectors.</li>
+    <li>Hamming distance, because text is binary.</li>
+    <li>Exact equality, because embeddings are deterministic.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. An ANN index returns 9 of the exact top 10 neighbors for a benchmark query. What is its recall@10 for that query?</p>
+  <ol>
+    <li>10 percent.</li>
+    <li>50 percent.</li>
+    <li>90 percent.</li>
+    <li>It cannot be calculated without latency.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. You have 5 million vectors with 768 dimensions and no index. Approximately how many dimensional comparisons must brute force examine for one query?</p>
+  <ol>
+    <li>About 3.84 billion.</li>
+    <li>5 million.</li>
+    <li>768.</li>
+    <li>Exactly 10 because K is usually 10.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> Cosine similarity measures the angle or direction of the vectors and ignores magnitude. Euclidean distance includes length as well as direction, Hamming distance is for bit-like strings, and exact equality would almost never happen because semantically similar texts do not need identical embeddings.</p>
+    <p><strong>MCQ 2: C.</strong> Recall@10 is the fraction of the true top 10 that appears in the approximate top 10, so 9 out of 10 is 90 percent. Latency is a separate performance measurement, not part of the recall fraction.</p>
+    <p><strong>MCQ 3: A.</strong> Brute force compares all 5 million vectors, and each vector has 768 dimensions, so the work is 5 million times 768, or 3.84 billion dimensional operations. The final top K does not reduce the scan because you must inspect candidates before you know which are nearest.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 2. Say "next" for Part 3: Chunking Strategies: fixed, recursive, structural, and semantic splitting.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

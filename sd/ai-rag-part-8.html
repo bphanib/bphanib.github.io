@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI RAG - Part 8: Scaling RAG</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Agentic AI &amp; RAG Systems &mdash; Part 8</h1>
+<p class="sub">A production funnel for 10 million documents, sub-two-second retrieval, citations, and a smaller storage bill. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Tokens, Context Windows, and Cost</li>
+  <li>Part 2 &mdash; Vector Databases and ANN Search: embeddings, HNSW, similarity metrics</li>
+  <li>Part 3 &mdash; Chunking Strategies: fixed, recursive, structural, and semantic splitting</li>
+  <li>Part 4 &mdash; HyDE and Query Transformation: fake answers that find real ones</li>
+  <li>Part 5 &mdash; Multilingual and Cross-Language RAG</li>
+  <li>Part 6 &mdash; Multimodal RAG and ColPali: tables, scans, charts, and visual retrieval</li>
+  <li>Part 7 &mdash; GraphRAG and Vectorless Retrieval: multi-hop reasoning without vectors</li>
+  <li class="now">Part 8 &mdash; Scaling RAG: 10 million documents, 2-second answers, small storage bills</li>
+  <li>Part 9 &mdash; Debugging RAG: wrong answers and slow answers</li>
+  <li>Part 10 &mdash; RAG Evaluation and the Demo-to-Production Gap</li>
+  <li>Part 11 &mdash; Workflows vs Agents and Multi-Agent Design</li>
+  <li>Part 12 &mdash; Agentic RAG and Agent Memory</li>
+  <li>Part 13 &mdash; The AI Harness: Design Principles, MCP, Skills, and A2A</li>
+  <li>Part 14 &mdash; Multi-Agent Conflict Resolution</li>
+  <li>Part 15 &mdash; Security: Prompt Injection, Guardrails, and Multi-Tenant Isolation</li>
+  <li>Part 16 &mdash; Governance, Observability, Deployment, and Frameworks</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the national library reference desk</h3>
+<p>Imagine running the reference desk of a national library. Millions of books sit in the building. A visitor asks a question and expects an answer in seconds. You cannot photocopy the entire library for every question. You cannot even walk through every shelf.</p>
+<p>Instead, the library has a system. A card catalog narrows the search. Subject indexes point to likely sections. Librarians know which collections are restricted. A fast assistant pulls a small stack of candidate books, and only then does a specialist read the relevant pages carefully.</p>
+<p>Scaling RAG is the same discipline. At ten million documents, success does not come from one magical vector index. It comes from a pipeline where cheap stages eliminate almost everything and expensive stages touch only a few candidates.</p>
+
+<h3>First scale the ingestion pipeline</h3>
+<p>Before query speed, you need a sane ingestion path. Documents enter from wikis, ticket systems, file shares, PDFs, and SaaS tools. The pipeline has to convert chaos into searchable, permission-aware evidence.</p>
+<pre>
+source connectors
+      |
+      v
+deduplication and normalization
+      |
+      v
+chunking, sometimes semantic or structure-aware
+      |
+      v
+metadata enrichment
+ACLs, tenant, timestamps, doc IDs, chunk IDs, offsets
+      |
+      v
+batch embedding
+      |
+      v
+ANN index plus keyword index plus document store
+</pre>
+<p><strong>Deduplication</strong> matters more than people expect. Large enterprises store the same policy in email, PDF, wiki export, and shared-drive copies. Embedding duplicates wastes money and makes retrieval return near-identical chunks. Worse, versions disagree, so the answer depends on which duplicate won the similarity race.</p>
+<p><strong>Metadata is not decoration.</strong> Access-control lists, tenant IDs, document type, timestamps, source URL, doc ID, chunk ID, and character offsets are operational necessities. ACL metadata enforces security. Timestamps let you prefer current policies. IDs and offsets let citations point back to the exact original passage. Retrofitting this after millions of chunks are embedded is painful.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Access-control list</span>
+  <p>An <strong>access-control list</strong>, or ACL, says who is allowed to see a piece of data. It is like the badge rule on a library room: a book may exist, but not every visitor is allowed to pull it from the shelf.</p>
+</div>
+
+<h3>The query funnel for ten million documents</h3>
+<p>Now imagine the user asks a question and expects an answer in under two seconds. The architecture is a funnel:</p>
+<ol>
+  <li><strong>Metadata pre-filters:</strong> tenant, permissions, date range, source type, language, product line.</li>
+  <li><strong>Hybrid retrieval:</strong> BM25 or keyword search plus dense vector search.</li>
+  <li><strong>Candidate merge:</strong> combine evidence, remove duplicates, perhaps fetch a few hundred candidates.</li>
+  <li><strong>Re-ranking:</strong> score only the small top candidate set with a stronger model.</li>
+  <li><strong>Context assembly:</strong> choose the best few chunks that fit the token budget.</li>
+  <li><strong>LLM generation:</strong> produce the grounded answer with citations.</li>
+  <li><strong>Cache:</strong> reuse frequent query results, embeddings, and hot document data where appropriate.</li>
+</ol>
+
+<p>Metadata pre-filtering is both a security control and a speed optimization. If a user belongs to tenant A, there is no reason to search tenant B's million documents. If the question explicitly concerns the 2025 policy, the 2018 archive should not compete. Every document excluded early is work avoided later.</p>
+
+<h3>Why hybrid retrieval survives at scale</h3>
+<p>Dense vectors are good at semantic paraphrase. BM25 is good at exact lexical match. At enterprise scale, both matter because users mix natural language with exact identifiers.</p>
+<p>A question like &quot;why does payment timeout INC-4821 keep recurring?&quot; contains a semantic part, &quot;why does payment timeout recur&quot;, and an exact anchor, <code>INC-4821</code>. Vector search may understand the symptom but blur the ID into unrelated incidents. BM25 finds the exact ID but may miss documents that describe the same failure with different words. Hybrid search combines the strengths.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Hybrid search</span>
+  <p><strong>Hybrid search</strong> combines keyword retrieval and semantic vector retrieval. It is like searching a library both by exact title and by topic description: one method catches precise labels, the other catches paraphrases.</p>
+</div>
+
+<h3>The re-ranker must stay small in scope</h3>
+<p>A cross-encoder re-ranker reads the query and one candidate together and scores their relevance much more carefully than a fast vector index. That accuracy is expensive. It is entirely reasonable for twenty or fifty candidates. It is absurd for ten million.</p>
+<p>The funnel exists precisely so expensive intelligence is applied where it matters. Vector indexes and keyword indexes are fast but coarse. Re-rankers are slow but precise. Asking the re-ranker to inspect the whole corpus is like asking a senior lawyer to read every book in the national library before deciding which three pages are relevant.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: accuracy without a funnel</span>
+  <p>A stronger model does not scale if you apply it to everything. In interviews, always state the candidate count each stage handles. Ten million to one hundred to twenty to five is a scalable design. Ten million straight into a cross-encoder is not.</p>
+</div>
+
+<h3>A plausible two-second latency budget</h3>
+<p>Numbers vary by provider and infrastructure, but a budget forces discipline. Here is one plausible breakdown:</p>
+<table>
+  <tr><th>Stage</th><th>Budget</th><th>What controls it</th></tr>
+  <tr><td>Authentication, query parsing, ACL lookup</td><td>100 ms</td><td>Identity system, caching, network distance</td></tr>
+  <tr><td>Metadata pre-filter and query planning</td><td>100 ms</td><td>Filter selectivity, index design</td></tr>
+  <tr><td>Parallel BM25 plus dense retrieval</td><td>300 ms</td><td>Index size, shards, recall knobs, cache hits</td></tr>
+  <tr><td>Merge, deduplicate, fetch metadata and text</td><td>150 ms</td><td>Document store latency, payload size</td></tr>
+  <tr><td>Re-rank 20 to 50 candidates</td><td>350 ms</td><td>Re-ranker model size, batching, candidate count</td></tr>
+  <tr><td>LLM generation</td><td>900 ms</td><td>Input tokens, output length, model speed, streaming start</td></tr>
+  <tr><td>Network and orchestration reserve</td><td>100 ms</td><td>Retries, serialization, service hops</td></tr>
+  <tr><td><strong>Total</strong></td><td><strong>2,000 ms</strong></td><td>Every stage must fit the same budget</td></tr>
+</table>
+<p>This table is not a universal truth. It is a way of thinking out loud. Generation often dominates user-visible latency, but retrieval can dominate tail latency when indexes are cold, filters are inefficient, or the document store fetches large payloads serially. If you stream the answer, the user may perceive the system as faster even though total completion time is unchanged.</p>
+
+<h3>Pre-filter versus post-filter correctness</h3>
+<p>Filtering deserves special care. Suppose you ask the ANN index for the ten nearest chunks and then delete those the user cannot access. If the index returns ten inaccessible chunks, the user sees nothing even though perfect accessible evidence was ranked eleventh or twelfth. Security filtering changed recall.</p>
+<p>One mitigation is to overfetch: ask for 100 candidates, filter them, and keep the best ten. This helps but can still miss evidence when the accessible subset is small. Another approach is filtered ANN, where metadata constraints influence traversal or index partitioning. That is more correct but can hurt performance when filters are highly selective or extremely fragmented.</p>
+<p>There is no universal winner. You need to understand tenant distribution, filter selectivity, permission complexity, and recall requirements. This is the metadata interplay previewed in Part 2, now appearing as a production correctness issue.</p>
+
+<h3>Now scale the storage bill downward</h3>
+<p>Latency is only half the assignment. The other half is cost. Naive large-scale RAG often stores every full document in expensive systems, every chunk embedding in a hot index, redundant overlaps, obsolete versions, and duplicate embeddings.</p>
+<p>A tiered architecture separates expensive hot retrieval data from cheap cold content:</p>
+<pre>
+cheap object storage:
+  full original documents, versions, large attachments
+
+hot lightweight retrieval layer:
+  metadata, ACLs, BM25 text, doc-level summary embedding
+
+dynamic processing path:
+  select about 50 candidate documents
+  chunk and embed only those candidates when needed
+
+cache:
+  hot embeddings and frequent query results
+</pre>
+<p>The key idea is one lightweight representation per document for broad narrowing, rather than storing every fine-grained chunk embedding forever. When a query arrives, the system uses metadata, keyword search, and document-level summaries to select perhaps fifty candidates. Only those candidates are dynamically chunked and embedded for precise matching.</p>
+
+<h3>The dynamic-chunking bargain</h3>
+<p>Dynamic chunking saves storage because you do not keep millions of chunk vectors hot. It may also improve freshness: when a document changes, you do not need to reprocess every chunk in advance. But you pay compute and latency at query time, and caching becomes essential for hot documents.</p>
+<p>This is a classic trade. Precomputing chunk embeddings makes queries fast but storage expensive and updates costly. Computing them on demand reduces stored vectors but adds query-time work. A production system can choose per tenant or per corpus: hot, frequently queried collections stay precomputed; cold archives use dynamic processing.</p>
+
+<h3>Other cost levers</h3>
+<ul>
+  <li><strong>Deduplicate aggressively</strong> before embedding. Do not pay five times to represent the same policy copy.</li>
+  <li><strong>Delete outdated embeddings.</strong> If document version 12 is current, version 3 vectors should not live forever unless retention policy requires them.</li>
+  <li><strong>Reduce unnecessary overlap.</strong> Overlap helps boundary robustness but multiplies chunk count. Tune it rather than copying a default.</li>
+  <li><strong>Use vector quantization.</strong> Compress vectors so they cost less memory and storage, accepting some recall loss.</li>
+  <li><strong>Cache hot embeddings and results.</strong> Frequently asked questions and frequently retrieved documents should not repeatedly pay full pipeline cost.</li>
+</ul>
+
+<div class="card callout">
+  <span class="tag">New word: Vector quantization</span>
+  <p><strong>Vector quantization</strong> compresses embeddings by representing numbers with fewer bits or assigning them to learned codebook values. It is like storing a lower-resolution copy of a photograph: much smaller, usually recognizable, but some fine detail is gone.</p>
+</div>
+
+<h3>Citations are part of the scale design</h3>
+<p>At scale, users and auditors need to know exactly where an answer came from. That means preserving document IDs, chunk IDs, version numbers, source URLs, and character offsets. Character offsets allow the product to highlight the exact span rather than merely linking to a 200-page PDF.</p>
+<p>Citation metadata must survive the entire pipeline. If the retrieval index stores one ID, the document store uses another, and the chunker discards offsets, the final answer cannot produce trustworthy citations. This is not a cosmetic feature. In enterprise systems, verifiability is often the difference between a demo and adoption.</p>
+
+<h3>What you measure honestly</h3>
+<p>Scaling decisions should be measured on four axes at once: answer quality, retrieval recall, latency, and cost. Quantization may save 60 percent of memory but lose two points of recall. Dynamic chunking may save storage but add 300 milliseconds to cold queries. Pre-filtering may improve security and speed but reduce recall if implemented naively.</p>
+<p>The senior answer is not that one architecture wins everywhere. It is that every stage has a candidate count, a storage tier, a freshness requirement, a permission model, and a measurement. Once you can explain the system that way, ten million documents stops sounding like magic and starts sounding like engineering.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Ingestion must deduplicate, chunk deliberately, enrich metadata, batch embed, and index securely</strong>; offsets and IDs enable exact citations.</li>
+    <li><strong>At query time use a funnel</strong>: ACL and metadata filters, hybrid BM25 plus dense retrieval, merge, re-rank only a small candidate set, then generate.</li>
+    <li><strong>A cross-encoder cannot score millions of candidates</strong>; it is reserved for perhaps 20 to 50 promising results.</li>
+    <li><strong>Pre-filter versus post-filter affects correctness</strong> because filtering after ANN can discard nearly all retrieved evidence.</li>
+    <li><strong>Storage cost falls with tiering</strong>: object storage for full documents, lightweight hot indexes, dynamic chunking for candidates, caching, dedup, overlap control, deletion, and quantization.</li>
+  </ul>
+  <div class="script">Say this out loud: "Large-scale RAG is a funnel where cheap metadata and hybrid retrieval reduce millions of documents to a small candidate set before expensive re-ranking and generation. Storage cost is controlled by separating cold full documents from hot lightweight indexes, dynamically processing only candidates, caching hot data, and measuring the recall cost of compression and freshness trade-offs."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. In a two-second RAG answer, where does the time usually go and what dominates?</summary>
+  <div class="answer">
+    <p>Usually generation is the largest single budget item because the LLM must read the assembled context and write the answer. But retrieval can dominate tail latency if indexes are cold, metadata filters are inefficient, or candidate text is fetched serially from slow storage.</p>
+    <p>A credible budget might allocate a few hundred milliseconds to parallel hybrid retrieval, a few hundred to re-ranking, and close to a second to generation, with the remainder for authentication, merging, networking, and orchestration. The point is to measure per stage rather than blame &quot;the model&quot; generically.</p>
+    <p>Streaming changes perceived latency because users see the answer begin sooner, but it does not remove retrieval time before generation and does not reduce input-token cost.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why is post-filtering permissions after ANN search potentially incorrect?</summary>
+  <div class="answer">
+    <p>Because ANN returns only a small top set. If many or all of those results fail permission filtering, they are discarded and too little valid evidence remains. The best accessible document may have been just outside the retrieved set, but the system never examined it.</p>
+    <p>Overfetching helps: retrieve 100, filter, then keep the best 10. But if the accessible subset is tiny or rare in embedding space, even overfetching may miss it. Filtered ANN or index partitioning by tenant can improve correctness at the cost of index complexity or query performance.</p>
+    <p>This is both a security and recall problem. Permissions cannot be treated as a cleanup step after retrieval; they shape the search space itself.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you defend a tiered storage architecture that chunks candidates dynamically?</summary>
+  <div class="answer">
+    <p>The defense is workload economics. Keeping every chunk embedding hot for every document is simple but expensive, especially for cold archives that are rarely queried. Full documents belong in cheap object storage, while the hot index keeps only metadata, keyword text, and lightweight document-level representations.</p>
+    <p>When a query arrives, cheap retrieval narrows millions of documents to perhaps fifty candidates. Only those candidates need detailed chunking and embedding, so fine-grained vector work is proportional to demand rather than corpus size. Hot results can be cached, making repeated queries fast.</p>
+    <p>The honest trade is cold-query latency and operational complexity. I would measure cache hit rate, added milliseconds, freshness benefits, and storage savings. For high-traffic collections, precomputing chunk embeddings may still win; the tiered design is an optimization, not a religion.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Which sequence best represents the large-scale RAG query funnel?</p>
+  <ol>
+    <li>LLM generation, then metadata filtering, then retrieval.</li>
+    <li>Re-rank all documents, then apply BM25 to one result.</li>
+    <li>Metadata filters, hybrid retrieval, merge candidates, re-rank a small top set, then generate.</li>
+    <li>Chunk every document at query time before any filtering.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why not apply a cross-encoder re-ranker directly to 10 million chunks?</p>
+  <ol>
+    <li>It cannot understand text longer than one sentence.</li>
+    <li>It is too expensive in latency and compute; it should score only a small candidate set.</li>
+    <li>Cross-encoders work only for images.</li>
+    <li>Vector databases forbid re-ranking.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. What is the main trade-off of vector quantization?</p>
+  <ol>
+    <li>Lower memory and storage cost in exchange for possible recall loss.</li>
+    <li>Higher storage cost for perfect recall.</li>
+    <li>Complete loss of all metadata.</li>
+    <li>Guaranteed improvement in exact keyword matching.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: C.</strong> Correct design narrows the search space early with permissions and metadata, uses fast hybrid retrieval to gather candidates, applies expensive re-ranking to a small set, and only then generates. Generating before retrieval or re-ranking the whole corpus reverses the economics.</p>
+    <p><strong>MCQ 2: B.</strong> Cross-encoders perform more expensive pairwise relevance scoring. They are valuable precisely because they are more careful, but that care cannot be paid millions of times per query. Their role is near the end of the funnel.</p>
+    <p><strong>MCQ 3: A.</strong> Quantization compresses vector representations, reducing memory and storage while potentially losing retrieval accuracy. It does not delete metadata and does not improve exact keyword matching, which is a separate retrieval mechanism.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Say "next" for Part 9: Debugging RAG: wrong answers and slow answers.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 6: Redis</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 6</h1>
+<p class="sub">In-memory data structures, caching patterns, and durability tradeoffs. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li class="now">Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the chef's counter, not the pantry</h3>
+<p>Imagine a chef in a busy restaurant. The pantry is large, organized, and a little far away. It is the source of truth for ingredients. But the chef does not walk to the pantry every time she needs salt. She keeps the ingredients she is using right now on the small counter beside her.</p>
+<p>The counter is fast. It is also limited. And if you store the only copy of something irreplaceable there, a kitchen accident can ruin your night.</p>
+<p>That is <strong>Redis</strong>. It is an in-memory data structure server: extremely fast because data lives primarily in memory, extremely useful because it offers rich structures, and dangerous if you casually treat it as the permanent home for data you cannot afford to lose.</p>
+
+<div class="card callout">
+  <span class="tag">New word: In-memory store</span>
+  <p>An <strong>in-memory store</strong> keeps working data primarily in RAM rather than on disk. Think kitchen counter versus pantry. RAM is much faster to reach, but it is limited and volatile unless you add durability mechanisms.</p>
+</div>
+
+<h3>Not just a cache</h3>
+<p>Many people meet Redis as a cache, but it is more accurate to call it a data structure server. Clients send commands over the network. Redis stores and manipulates strings, hashes, sets, sorted sets, lists, streams, bitmaps, and more.</p>
+<p>This matters because structure choice is design. A leaderboard is not merely a blob you retrieve and rewrite. A rate limiter is not necessarily a whole counter object you parse in the application. Redis gives you server-side operations that are small, atomic, and fast.</p>
+<p>That word <strong>atomic</strong> is important. A Redis command can often update a structure as one indivisible operation, so many clients can increment, push, pop, or compare values without the application manually locking a row.</p>
+
+<h3>Why is Redis so fast if it is single-threaded?</h3>
+<p>Classic Redis executes most command processing through a single-threaded event loop. That sounds backwards in a world obsessed with parallelism. But remember the thread-thrashing lesson: coordination is expensive.</p>
+<p>One thread processing commands means no lock contention on the core data structures. There is no fighting over internal mutexes for every hash or sorted set operation. Memory access patterns can also be simpler and more cache-friendly.</p>
+<p>Most Redis commands are extremely cheap. The bottleneck is often network round trips or memory bandwidth rather than the single command-processing core. Later Redis versions added IO threading and other internal parallelism for parts of the work, but the single-threaded mental model for command execution is still the right first approximation. Exact threading behavior varies by version, so hedge version-specific claims in an interview.</p>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>&ldquo;Single-threaded&rdquo; does not mean infinitely scalable. One expensive command can block the event loop and hurt everyone behind it. Large keys, broad scans, heavy Lua scripts, and massive operations can turn the fast counter into a crowded bottleneck.</p>
+</div>
+
+<h3>The structures and what they are for</h3>
+<p>Knowing Redis structures is like knowing which kitchen tool is which. Interviewers often test this indirectly through scenarios.</p>
+<ul>
+  <li><strong>Strings:</strong> simple cached values, counters, feature flags, tiny serialized payloads. <code>INCR</code> makes counters atomic.</li>
+  <li><strong>Hashes:</strong> field-value objects such as a user session or small profile fragment, where fields can be updated independently.</li>
+  <li><strong>Sets:</strong> uniqueness and membership, such as users who liked a post or tokens currently allow-listed.</li>
+  <li><strong>Sorted sets:</strong> members with scores. Perfect for leaderboards, priority ordering, time-based windows, and ranking.</li>
+  <li><strong>Lists:</strong> simple ordered collections or lightweight queues, though you should be careful before treating them as a complete messaging system.</li>
+  <li><strong>Streams:</strong> append-like event entries with consumer-group support inside Redis, useful for log-ish workloads.</li>
+  <li><strong>Bitmaps:</strong> compact boolean flags, such as daily activity indicators.</li>
+  <li><strong>HyperLogLog:</strong> approximate unique counting with tiny memory, in the same spirit as Bloom filters: trade exactness for compactness.</li>
+</ul>
+
+<h3>Three miniature designs</h3>
+<p><strong>Leaderboard:</strong> put each player in a sorted set with score equal to points. Redis can update scores and answer rank or top-N queries efficiently. You do not scan a million rows just to show the top ten.</p>
+<p><strong>Sliding-window rate limiter:</strong> one common approach stores timestamps in a sorted set keyed by user. On each request, remove timestamps older than the window, count what remains, and add the current request if allowed. It is not the only rate-limiter design, but it shows why sorted sets are useful.</p>
+<p><strong>Approximate unique visitors:</strong> HyperLogLog can estimate cardinality using tiny memory. If you need exact uniqueness, use an exact structure or database. If you need &ldquo;about how many distinct users visited,&rdquo; approximate is often enough.</p>
+
+<pre>
+Leaderboard:
+ZADD game:42 9800 user:7
+ZADD game:42 9100 user:2
+ZREVRANGE game:42 0 2 WITHSCORES   &rarr; top players
+
+Rate-limit idea:
+ZREMRANGEBYSCORE rate:user:9 old_window_end now-window
+ZCARD rate:user:9                  &rarr; requests in window
+ZADD rate:user:9 now request-id
+</pre>
+
+<h3>Durability: be honest about the counter</h3>
+<p>Redis is memory-first. That is why it is fast. It does offer persistence options, but you need to know what they mean.</p>
+<p><strong>RDB snapshots</strong> write point-in-time copies. They are useful for backups and restart recovery, but data written after the last snapshot can be lost. <strong>AOF</strong>, the append-only file, records write operations and can offer stronger durability depending on fsync configuration. Replication copies data to replicas, but replication is asynchronous in common configurations, so failover can still lose recent writes.</p>
+<p>The design rule is simple: if losing a value would corrupt money, ownership, or legal truth, do not casually make Redis its only home. Redis can be part of a durable architecture, but you must understand persistence, replication, failover, and recovery semantics. For strongly consistent financial data, the fintech instinct applies: the authoritative ledger belongs in a system designed for correctness first, with Redis perhaps accelerating reads around it.</p>
+
+<div class="card callout">
+  <span class="tag">New word: AOF</span>
+  <p><strong>AOF</strong> means append-only file, a Redis persistence mode that records write operations so they can be replayed after restart. Think of the chef keeping a notebook of every action, not just taking an occasional photograph of the counter.</p>
+</div>
+
+<h3>Cache-aside: the default pattern</h3>
+<p>The most common Redis pattern is <strong>cache-aside</strong>. The application checks Redis first. On a hit, it uses the cached value. On a miss, it reads the database, writes the value into Redis with a TTL, and returns it.</p>
+
+<pre>
+read user:42
+1. GET cache:user:42
+2. if hit &rarr; return value
+3. if miss &rarr; read database
+4. SET cache:user:42 value with TTL
+5. return value
+</pre>
+
+<p>The application owns the logic, which makes the pattern flexible and easy to understand. But invalidation is still hard. If the database changes, stale cache data may remain until expiration unless you delete or update the key.</p>
+<p>Compare three cousins:</p>
+<ul>
+  <li><strong>Read-through:</strong> the cache layer itself loads from the database on a miss.</li>
+  <li><strong>Write-through:</strong> writes go synchronously through the cache to the database.</li>
+  <li><strong>Write-behind:</strong> writes update the cache quickly and flush to the database later, improving write latency but increasing loss and ordering risk.</li>
+</ul>
+<p>Cache-aside remains the default because it is explicit and places control in the application, where business rules live.</p>
+
+<h3>Invalidation and TTLs</h3>
+<p>A TTL bounds staleness. It is the cache admitting, &ldquo;I may be wrong, but not forever.&rdquo; Choose TTLs based on business tolerance. A product image can live for days. A stock price or inventory count may tolerate seconds or nothing at all.</p>
+<p>When writes occur, common choices are deleting the cache key, updating it, or version-stamping values. Deletion is simple: the next read reloads fresh data. Updating can avoid a miss but risks ordering problems. Versioning can make stale writes easier to detect. There is no universal winner; consistency requirements decide.</p>
+
+<h3>The cache stampede</h3>
+<p>Imagine a very hot key expires: perhaps the homepage configuration or a celebrity profile. Thousands of requests arrive at once. They all miss. They all query the database. They all try to recompute and write the same value. The database, which the cache was protecting, suddenly receives a thundering herd.</p>
+<p>This is a <strong>cache stampede</strong>. The fixes are variations on letting fewer requests do the rebuild:</p>
+<ul>
+  <li><strong>Request coalescing:</strong> only one worker fetches or recomputes while others wait or use an acceptable stale value.</li>
+  <li><strong>Probabilistic early refresh:</strong> refresh some hot keys before expiration so the herd never sees a completely missing value.</li>
+  <li><strong>Stale-if-error or stale-while-revalidate behavior:</strong> serve slightly old data during backend trouble where business rules permit.</li>
+  <li><strong>Jittered TTLs:</strong> add randomness so many keys do not expire at exactly the same time.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>A cache can make a database look healthy right up until a hot key expires. Discussing stampede protection is often what separates &ldquo;I know Redis exists&rdquo; from &ldquo;I have operated Redis under load.&rdquo;</p>
+</div>
+
+<h3>Memory limits and eviction</h3>
+<p>RAM is finite. Redis is often configured with a maximum memory limit. When memory fills, an <strong>eviction policy</strong> decides what to remove.</p>
+<p>LRU-style policies evict keys that were not used recently. LFU-style policies consider frequency. Some configurations evict only keys with TTLs; others can evict any key. Some configurations do not evict at all and instead reject writes.</p>
+<p>The interview implication is sharp: eviction means Redis may drop data even if you did not explicitly delete it. If the key was merely a cache, that is fine because the database remains authoritative. If the key was the only copy, eviction just became data loss.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Eviction</span>
+  <p><strong>Eviction</strong> is automatic removal of keys when memory pressure requires space. Imagine the chef throwing away the least-used ingredient on the counter to make room for tonight's urgent order. Fine for replaceable ingredients, terrible for a one-of-a-kind recipe card.</p>
+</div>
+
+<h3>Scaling Redis: clustering and hot keys</h3>
+<p>Redis Cluster shards data across multiple nodes using hash slots. Keys map into slots, and slots are assigned to nodes. That gives horizontal capacity, but multi-key operations and failover semantics require care because keys may live in different places.</p>
+<p>Even with cluster sharding, one extremely hot key can concentrate load. If every request reads the same configuration key, splitting the cluster does not split that key. You may need local in-process caching, replication of read load where appropriate, key replication patterns, or reducing request frequency through design.</p>
+
+<h3>Classic interview uses</h3>
+<ul>
+  <li><strong>Rate limiting:</strong> counters or sorted sets keyed by user, IP, or API token.</li>
+  <li><strong>Session store:</strong> fast lookup with expiration; remember availability and security implications.</li>
+  <li><strong>Leaderboards:</strong> sorted sets make ranking natural.</li>
+  <li><strong>Distributed locks:</strong> possible but subtle. The Redlock debate exists because clock behavior, pauses, failover, and network delays can violate naive assumptions. Mention it with humility and prefer database-backed or consensus-backed locking when correctness is critical.</li>
+  <li><strong>Pub/sub versus streams:</strong> pub/sub is lightweight fan-out to listeners, while streams retain entries and support more deliberate consumption patterns.</li>
+</ul>
+
+<h3>When Redis is the wrong choice</h3>
+<p>Redis is wrong, or at least insufficient, when you need complex relational queries, strong multi-object transactions, durable authoritative financial state without additional safeguards, or huge datasets that do not economically fit in memory.</p>
+<p>It can still participate in those systems. It just should not quietly impersonate the source of truth. A great interview answer separates acceleration from authority.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Redis is an in-memory data structure server</strong>, not merely a key-value cache.</li>
+    <li><strong>The classic single-threaded command loop avoids internal lock contention</strong>, but expensive commands can still block everyone.</li>
+    <li><strong>Choose structures intentionally:</strong> sorted sets for rankings and windows, sets for membership, strings for counters and simple cache values.</li>
+    <li><strong>Persistence and replication reduce risk but do not erase it</strong>; eviction can delete keys under memory pressure.</li>
+    <li><strong>Cache-aside is the default pattern</strong>, but invalidation, TTL choice, and stampede protection are real design work.</li>
+  </ul>
+  <div class="script">Say this out loud: "Redis is fast because it keeps data in memory and executes many small operations through a low-coordination event-loop model, with rich structures that map naturally to caching, rate limiting, sessions, and rankings. I treat it as an acceleration layer unless durability, eviction, replication, and failover semantics explicitly justify stronger reliance."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why can a single-threaded Redis core be fast, and where is its ceiling?</summary>
+  <div class="answer">
+    <p>Most Redis operations are tiny. By processing commands through one main event loop, classic Redis avoids locking its core data structures on every operation. That reduces contention and complexity, and memory access can be efficient.</p>
+    <p>The ceiling is that one command-processing core cannot execute two commands at the exact same time. Expensive commands, huge keys, slow Lua scripts, or broad administrative operations can delay all other traffic. Network IO threading and other version-specific improvements help parts of the pipeline, but they do not make careless data-structure use free.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. A hot cache key expires and the database suddenly spikes. What happened, and how do you fix it?</summary>
+  <div class="answer">
+    <p>That is a cache stampede, also called a thundering herd. Many concurrent requests miss the same expired key and all hit the database or recompute path simultaneously.</p>
+    <p>Fixes include request coalescing so one worker rebuilds while others wait or use stale data, probabilistic early refresh before expiry, stale-while-revalidate where acceptable, and jittered TTLs to prevent synchronized expiration.</p>
+    <p>The important design insight is that the cache is part of the database protection system. You must design for the moment the protection disappears, not just the hit case.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. When is Redis the wrong choice?</summary>
+  <div class="answer">
+    <p>Redis is wrong as the sole authoritative store when losing or evicting data is unacceptable and you have not deliberately engineered persistence, replication, failover, and recovery around that requirement. Strongly consistent money movement, ownership records, and regulatory ledgers need correctness-first storage.</p>
+    <p>It is also a poor fit for complex relational querying or datasets whose size makes memory economically irrational. In those cases, use a database as the source of truth and perhaps use Redis as a cache, rate limiter, or ephemeral coordination layer.</p>
+    <p>The mature answer is not anti-Redis. It is precise about authority. Redis can be critical to the read path while still not owning the ultimate truth.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. You need a real-time leaderboard with score updates and top-ten queries. Which Redis structure fits best?</p>
+  <ol>
+    <li>Bitmap</li>
+    <li>List</li>
+    <li>Hash</li>
+    <li>Sorted set</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Redis is configured to evict keys under memory pressure. What is the key implication for system design?</p>
+  <ol>
+    <li>All keys become permanently replicated</li>
+    <li>Eviction only affects keys with incorrect names</li>
+    <li>A key may disappear without application deletion, so irreplaceable data must not live only in Redis</li>
+    <li>Eviction improves durability by writing keys to clients</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. What most directly causes a cache stampede?</p>
+  <ol>
+    <li>Too many database indexes</li>
+    <li>Many requests miss the same expired hot key and rebuild it concurrently</li>
+    <li>Redis stores values in memory</li>
+    <li>Clients use different programming languages</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: D.</strong> Sorted sets store members with scores, making ranking and top-N queries natural. A bitmap represents compact bits, a list represents ordered insertion positions, and a hash represents fields of an object; none directly provides score-based ranking.</p>
+    <p><strong>MCQ 2: C.</strong> Eviction is automatic removal, so data whose only copy is in Redis can be lost without an application-level delete. Option A reverses the meaning of eviction. Option B invents a name-based rule that does not exist. Option D confuses eviction with replication or durability.</p>
+    <p><strong>MCQ 3: B.</strong> The stampede comes from synchronized misses on hot data, causing concurrent backend rebuilds. Database indexes do not directly cause this behavior, memory storage is the reason Redis is fast rather than the stampede cause, and client language diversity is irrelevant.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 6. Say "next" for Part 7: RabbitMQ: the careful postman of message queues.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

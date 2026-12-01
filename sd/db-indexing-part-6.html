@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DB Indexing - Part 6: Fractal Trees and B&epsilon;-Trees</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Database Indexing &mdash; Part 6</h1>
+<p class="sub">Buffered writes inside the tree itself, TokuDB's real-world story, and the middle ground. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: indexes, the read-write trade-off, and why writes are the hard case</li>
+  <li>Part 2 &mdash; B-Trees Inside Out: pages, fan-out, and the page split problem</li>
+  <li>Part 3 &mdash; LSM-Trees: memtables, SSTables, and compaction</li>
+  <li>Part 4 &mdash; Write Amplification: the hidden tax, measured honestly</li>
+  <li>Part 5 &mdash; Hash Indexes and Append-Only Logs: sparse offsets and their limits</li>
+  <li class="now">Part 6 &mdash; Fractal Trees and B&epsilon;-Trees: the middle ground</li>
+  <li>Part 7 &mdash; The PostgreSQL Zoo: BRIN, GIN, GiST, and SP-GiST</li>
+  <li>Part 8 &mdash; Handling Queries: the planner, selectivity, and when indexes get ignored</li>
+  <li>Part 9 &mdash; Zero-Downtime Indexing: CREATE INDEX CONCURRENTLY on huge tables</li>
+  <li>Part 10 &mdash; Data Modeling and Locking: index discipline for write-heavy systems</li>
+  <li>Part 11 &mdash; Putting It Together: ACID reality, limitations, and production practice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The card catalog with inbox trays</h3>
+<p>Go back to the library card catalog. In a classic B-Tree, every new card must be filed immediately into exactly the right drawer and exactly the right position. If the drawer is full, someone must split it right away. That is orderly, but chaotic during a busy morning when thousands of cards arrive.</p>
+<p>Now redesign the catalog. Attach a small inbox tray to each drawer in the upper levels. When a new card enters the catalog, it does not need to be filed all the way down immediately. It drops into the nearest appropriate tray. When a tray fills, a librarian takes the whole batch and files those cards one level deeper in one organized trip. Reading is slightly more annoying because you must glance at trays along your path, but filing becomes dramatically calmer.</p>
+<p>That is the intuition behind B&epsilon;-trees and fractal trees: put buffers inside the tree itself, let writes descend in batches, and convert many tiny random writes into fewer grouped writes.</p>
+
+<h3>The motivation: B-Tree writes arrive at the wrong granularity</h3>
+<p>Part 2 showed the core B-Tree write problem. A single inserted key must travel to its correct leaf. With random keys, leaves are scattered across disk and memory. Small updates dirty whole pages, page splits write several pages, and the WAL records the work. It is like sending a librarian running through the entire library for every single card.</p>
+<p>LSM-trees solve this by stepping outside the traditional tree and saying: append now, merge later. B&epsilon;-trees ask a more surgical question: can we keep a tree-shaped lookup structure, but make its internal nodes absorb and batch writes?</p>
+
+<div class="card callout">
+  <span class="tag">New word: Write buffer</span>
+  <p>A <strong>write buffer</strong> is a staging area where changes wait before being applied. Think of the inbox tray on a filing drawer. One card in the tray is easy to ignore for a moment; when the tray fills, the whole pile is filed together, saving dozens of separate trips.</p>
+</div>
+
+<h3>B-epsilon-tree mechanics, conceptually</h3>
+<p>In a conventional B-Tree, internal nodes mostly contain separator keys and child pointers. In a B&epsilon;-tree, internal nodes also carry buffers of pending write messages. An insert does not necessarily travel immediately from root to leaf. It may be placed into the root's buffer as a message: "eventually apply this insert along this path".</p>
+
+<pre>
+root node
+ separators: [20 | 40 | 60]
+ buffer:     [insert 7, insert 82, delete 33]
+       |
+       v when buffer fills
+flush messages in bulk toward correct children
+
+child node
+ separators + its own buffer
+       |
+       v
+messages continue downward until leaf data is updated
+</pre>
+
+<p>When a buffer fills, the node pushes a batch of messages down to the appropriate children. Those children may buffer them again. Eventually messages reach leaves and are applied. The key is batching: instead of touching a leaf for every individual write, many writes traveling to the same region can be grouped.</p>
+<p>The name B&epsilon; comes from a parameter that balances branching factor against buffer size. You do not need the asymptotic math for most interviews. The intuition is enough: if nodes use more space for buffers, they can batch more writes but may have lower fan-out; if they use more space for children, the tree looks more like a classic B-Tree but buffers less. That trade-off is the dial.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Message</span>
+  <p>In this context, a <strong>message</strong> is a deferred write instruction moving down the tree, such as "insert key 42" or "delete key 91". It is like a sticky note in the inbox tray: not yet filed in the final drawer, but already an authoritative instruction that cannot simply be forgotten.</p>
+</div>
+
+<p>Reads become slightly more complex. A lookup cannot inspect only final leaf entries; it must consider pending messages in buffers along the path. If a buffer contains a newer insert, update, or delete for the key, that message matters. In return for this extra checking, the structure hopes to deliver much better write throughput while retaining a tree-like small number of levels.</p>
+
+<h3>Fractal trees: the name you can actually name-drop</h3>
+<p><strong>Fractal tree</strong> is the implementation-oriented name associated with Tokutek and its TokuDB storage engine. TokuDB was used with MySQL and MariaDB as a write-optimized alternative engine. Tokutek was acquired by Percona, and TokuDB later went through deprecation and removal in parts of that ecosystem. Treat exact current support status carefully because it depends on distribution and version, but the important interview fact is the lineage: fractal trees were not just a paper design; they powered a real commercial/open-source storage engine.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Fractal tree</span>
+  <p>A <strong>fractal tree</strong> is TokuDB's write-optimized tree design in the same intellectual family as buffered B&epsilon;-trees. You can think of it as the card catalog with inbox trays implemented as serious production software, rather than merely a diagram in an algorithms paper.</p>
+</div>
+
+<p>The term "fractal" can sound mystical. Ignore the marketing flavor. The useful mental model is recursive buffering: nodes at multiple levels hold pending work, and similar batching behavior repeats as messages move down the tree.</p>
+
+<h3>How it relates to LSM-trees</h3>
+<p>Philosophically, B&epsilon;-trees and LSM-trees are cousins. Both say small random foreground writes are bad. Both defer work, batch it, and reorganize data later. Both trade some read simplicity for write efficiency.</p>
+<p>The difference is shape. An LSM-tree is level-shaped: memory table, sorted runs, levels, compaction across files. A B&epsilon;-tree remains tree-shaped: buffered nodes, messages descending branch by branch, localized buffer emptying. Its maintenance resembles compaction, but it happens along tree paths rather than as broad whole-level file merging.</p>
+
+<table>
+  <tr><th>Design</th><th>Where writes wait</th><th>How batching happens</th><th>Read consequence</th></tr>
+  <tr><td>B-Tree</td><td>Nowhere much; writes go to final sorted position promptly</td><td>Little batching by structure itself</td><td>Simple path to leaf</td></tr>
+  <tr><td>LSM-tree</td><td>Memtable and immutable runs</td><td>Compaction merges runs across levels</td><td>Check newest-to-oldest runs, helped by bloom filters</td></tr>
+  <tr><td>B&epsilon;/fractal tree</td><td>Buffers inside internal tree nodes</td><td>Full buffers flush messages downward in batches</td><td>Check relevant buffers along the tree path</td></tr>
+</table>
+
+<p>This comparison is a strong interview move because it avoids tribal thinking. The question is not "which structure is best?" but "where does each design choose to defer pain, and what does that do to reads, compaction, memory, and operations?"</p>
+
+<h3>Why didn't it take over the world?</h3>
+<p>If buffered trees promise B-Tree-like reads with better write behavior, why are B-Trees and LSMs still dominant?</p>
+<p>First, complexity is real. Buffering inside nodes complicates concurrency, crash recovery, space management, query correctness, and operational reasoning. A simple design that is slightly slower but well understood often wins in production.</p>
+<p>Second, ecosystems have momentum. InnoDB and PostgreSQL accumulate decades of optimizer integration, tooling, operational knowledge, replication behavior, and bug fixes. RocksDB and Cassandra similarly built strong gravitational fields around LSM designs. A storage engine does not win purely because its asymptotic diagram is beautiful.</p>
+<p>Third, TokuDB's history is a cautionary tale in adoption risk. Even a clever engine can become difficult to depend on when maintainers, acquisitions, distribution support, and deprecations shift. That does not mean the ideas failed. Buffered-write thinking lives on in research, write-optimized storage design, buffer trees, and the broader conversation about how to batch random writes.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: treating exotic engines as free upgrades</span>
+  <p>In interviews, never say "I would just use TokuDB" as though storage engines are interchangeable plugins. Mention operational maturity, ecosystem support, backup and replication compatibility, team expertise, migration cost, and deprecation risk. Senior engineers evaluate organizations and lifecycles, not just data-structure diagrams.</p>
+</div>
+
+<h3>How to reason about read and write cost honestly</h3>
+<p>Compared with a pure B-Tree, a buffered tree should reduce the number of small random writes because messages move in batches. But reads must inspect or account for buffers along the path. Compared with an LSM-tree, it may offer a more tree-like lookup shape and localized maintenance, but it does not magically eliminate background work or write amplification.</p>
+<p>The right interview tone is cautious optimism: "The idea is elegant and historically real, but the engineering trade-off is complexity. I would compare measured write throughput, read latency, recovery behavior, compaction-like maintenance, and ecosystem support before choosing it."</p>
+
+<div class="card warn">
+  <span class="tag">Interview answer shape</span>
+  <p>Use the inbox-tray analogy, then say precisely what differs from a cache: these buffers are structured parts of the durable tree, not merely memory that makes reads faster. Finish by connecting the design to LSM philosophy &mdash; defer and batch &mdash; while noting that the tree shape keeps maintenance localized. That is a sophisticated thirty-second answer.</p>
+</div>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li>B&epsilon;-trees place write buffers inside internal nodes so inserts and deletes can descend in batches.</li>
+    <li>When a buffer fills, pending messages flush toward child nodes, reducing many small random writes.</li>
+    <li>Reads must account for relevant buffers along the path, so they are slightly more complex than pure B-Tree reads.</li>
+    <li>Fractal trees are the TokuDB/Tokutek implementation lineage associated with MySQL and MariaDB; support later became uncertain or deprecated in parts of the ecosystem.</li>
+    <li>They are philosophical cousins of LSMs: defer and batch writes, but in tree-shaped rather than level-shaped form.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "A B-epsilon-tree keeps a tree shape but puts durable write buffers inside internal nodes, flushing messages downward in batches when buffers fill. That improves random-write behavior at the cost of more complex reads and operations, and the TokuDB story shows why ecosystem maturity matters as much as elegant data structures."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How is buffering inside a tree different from just caching writes in memory and flushing later?</summary>
+  <div class="answer">
+    <p>A cache is primarily a performance layer. It may hold dirty data temporarily, but it is not itself the logical organization of the index. A buffered tree makes the buffer part of the data structure: specific internal nodes own specific pending messages, and those messages belong to defined key ranges and paths.</p>
+    <p>The difference is structure and responsibility. The tree itself understands where deferred writes are going and how reads must interpret them. Durability and recovery also have to account for those buffered messages as first-class state, not merely as opportunistic cache contents.</p>
+    <p>So yes, both involve memory and batching, but the B&epsilon; idea is deeper: buffering is embedded into the tree's topology. It is the difference between keeping papers near your desk because you are lazy and designing every drawer in the filing system to have an official inbox tray.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Are reads in a B-epsilon-tree as cheap as in a pure B-Tree?</summary>
+  <div class="answer">
+    <p>Usually they are close in spirit but not identical. Both preserve a shallow tree shape, so the number of levels can remain small. That is much better than scanning many unrelated files.</p>
+    <p>However, a correct read must consider pending buffered messages along the path. If a delete or newer update is still sitting in an internal buffer, ignoring it would return stale data. Those checks add work and complicate implementation. Depending on the design, there may also be additional I/O or memory overhead for buffer contents.</p>
+    <p>The honest interview answer is therefore nuanced: reads remain tree-like and potentially competitive, but they are not exactly the simple root-to-leaf lookup of a pure B-Tree. You trade some read simplicity for much better write batching.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Why didn't buffered/fractal trees beat both B-Trees and LSM-Trees in the market?</summary>
+  <div class="answer">
+    <p>Because data structures compete inside engineering economies, not inside vacuum-sealed asymptotic comparisons.</p>
+    <p>Buffered trees are complicated to implement correctly: concurrency, recovery, buffer management, space accounting, and query integration all become harder. Meanwhile, incumbent engines had enormous ecosystem momentum: optimizers, replication systems, backup tools, monitoring, operator experience, and decades of production scars.</p>
+    <p>TokuDB also illustrates adoption risk. Acquisition, maintenance changes, and deprecation made it harder to bet infrastructure on the engine even when the underlying ideas were compelling. In parallel, LSM-based systems captured much of the write-optimized market with designs that were operationally understandable and aggressively developed.</p>
+    <p>The lesson is not that the idea was wrong. It is that correctness, operability, documentation, tooling, and community often decide which clever structure survives.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Choose an answer before opening the reveal.</p>
+
+<div class="card mcq">
+  <p>1. What typically causes buffered write messages to move deeper in a B-epsilon-tree?</p>
+  <ol>
+    <li>A fixed timer always flushes every node every second</li>
+    <li>The root splits whenever a leaf is read</li>
+    <li>A node's buffer fills, triggering a batch flush toward children</li>
+    <li>Clients push every message directly to leaves after authentication</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>2. Why must a read path inspect relevant buffers?</p>
+  <ol>
+    <li>Because buffers may contain newer inserts, updates, or deletes that affect the correct result</li>
+    <li>Because leaf pages are not allowed to store data</li>
+    <li>Because buffered trees do not use keys</li>
+    <li>Because bloom filters only work inside root nodes</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>3. Compared with random inserts into a conventional B-Tree, what is the intended write advantage?</p>
+  <ol>
+    <li>Eliminating all durability requirements</li>
+    <li>Replacing many small random writes with larger batched downward movements</li>
+    <li>Guaranteeing zero write amplification in every workload</li>
+    <li>Removing the need for crash recovery because buffers are volatile</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>1: C.</strong> The structural trigger is a full buffer, which causes grouped messages to move toward child nodes. A invents a timer as the core rule. B confuses B-Tree root splits with buffer flushing, and D would defeat the purpose of intermediate buffering.</p>
+    <p><strong>2: A.</strong> Pending messages are authoritative changes and can override older leaf data. B is too absolute and false. C is nonsense because the design still relies on ordered keys, and D misplaces bloom filters, which belong mainly to LSM discussions.</p>
+    <p><strong>3: B.</strong> The goal is batching and better write locality, not eliminating durability or write amplification entirely. A and D violate crash-safety requirements. C is an overclaim; batching can reduce costs but cannot guarantee zero amplification.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 6. Say "next" for Part 7: The PostgreSQL Zoo: BRIN, GIN, GiST, and SP-GiST.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

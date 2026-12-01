@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI RAG - Part 16: Governance and Deployment</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Agentic AI &amp; RAG Systems &mdash; Part 16</h1>
+<p class="sub">Registry versus observability, deployment ladders, framework choices, and the whole course in one calm paragraph. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Tokens, Context Windows, and Cost</li>
+  <li>Part 2 &mdash; Vector Databases and ANN Search: embeddings, HNSW, similarity metrics</li>
+  <li>Part 3 &mdash; Chunking Strategies: fixed, recursive, structural, and semantic splitting</li>
+  <li>Part 4 &mdash; HyDE and Query Transformation: fake answers that find real ones</li>
+  <li>Part 5 &mdash; Multilingual and Cross-Language RAG</li>
+  <li>Part 6 &mdash; Multimodal RAG and ColPali: tables, scans, charts, and visual retrieval</li>
+  <li>Part 7 &mdash; GraphRAG and Vectorless Retrieval: multi-hop reasoning without vectors</li>
+  <li>Part 8 &mdash; Scaling RAG: 10 million documents, 2-second answers, small storage bills</li>
+  <li>Part 9 &mdash; Debugging RAG: wrong answers and slow answers</li>
+  <li>Part 10 &mdash; RAG Evaluation and the Demo-to-Production Gap</li>
+  <li>Part 11 &mdash; Workflows vs Agents and Multi-Agent Design</li>
+  <li>Part 12 &mdash; Agentic RAG and Agent Memory</li>
+  <li>Part 13 &mdash; The AI Harness: Design Principles, MCP, Skills, and A2A</li>
+  <li>Part 14 &mdash; Multi-Agent Conflict Resolution</li>
+  <li>Part 15 &mdash; Security: Prompt Injection, Guardrails, and Multi-Tenant Isolation</li>
+  <li class="now">Part 16 &mdash; Governance, Observability, Deployment, and Frameworks</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with two pictures: inspector records and security cameras</h3>
+<p>A building has two very different kinds of visibility. The inspector&#39;s records say what was approved, when, by whom, and under which rules. The security cameras show what is happening right now. If something goes wrong, you need both: the records tell you which version was supposed to be running; the cameras show what actually happened.</p>
+<p>AI systems need the same pair. The <strong>AI registry</strong> is governance and lifecycle memory. <strong>Observability</strong> is runtime truth. Confusing them leaves you either compliant but blind, or instrumented but unable to prove what changed.</p>
+
+<h3>Registry: what was built, approved, and deployed?</h3>
+<div class="card callout">
+  <span class="tag">New word: AI registry</span>
+  <p>An <strong>AI registry</strong> is the controlled inventory of system versions and approvals: model version, prompt version, retrieval and chunking configuration, embedding model, tool permissions, evaluation results, compliance checks, owner, and deployment status. It is like a building permit file for software behavior.</p>
+</div>
+<p>A good registry answers questions such as: which prompt and embedding model were live at 2 p.m.? Who approved this tool permission? Which evaluation gate did version 17 pass? What exactly do we roll back to? Because prompts, chunking, indexes, tools, and models all change behavior, versioning only application code is not enough.</p>
+<p>Instant rollback becomes realistic when the registry connects versions to deployments. Without it, rollback means archaeology across Slack messages, notebooks, and someone remembering which prompt was copied into production.</p>
+
+<h3>Observability: why was a 200 OK still a bad answer?</h3>
+<p>Traditional uptime monitoring can say the service returned HTTP 200 while the user received nonsense. AI observability must trace the semantic pipeline: router decisions, retrieval queries, chunk IDs, metadata filters, re-ranking, prompt token counts, model calls, tool calls, external APIs, latency, cost, and final answer quality signals.</p>
+<p>Live evaluations can sample production interactions for faithfulness, refusal correctness, retrieval recall proxies, or user feedback. They should not block every request indiscriminately, but they can detect quality drift after a model update, index corruption, or document freshness problem. This closes the loop with Part 9: tracing works only if the stages emit useful telemetry.</p>
+<div class="card warn">
+  <span class="tag">Both are required</span>
+  <p>Registry answers "what version and approval state should be running?" Observability answers "what happened during this request?" Neither replaces the other.</p>
+</div>
+
+<h3>The deployment ladder: start high, descend only for requirements</h3>
+<p>Vendor names evolve quickly, so treat exact product packaging as changing. The durable architectural ladder is abstraction level:</p>
+<ol>
+  <li><strong>Agent runtime, the agent-native tier:</strong> managed sessions, memory hooks, tracing, identity or IAM integration, and agent-oriented deployment. Choose it when those managed capabilities match your needs and the operational lock-in is acceptable.</li>
+  <li><strong>Cloud Run or container-as-a-service, the app-native tier:</strong> run containerized stateless APIs, webhooks, retrieval services, and MCP-style tool servers with scale-to-zero economics and simple operations. This is often the sweet spot for backend engineers.</li>
+  <li><strong>Kubernetes or GKE, the infrastructure-native tier:</strong> full control over networking, service mesh, GPU or TPU scheduling, custom workers, specialized scaling, and complex platform requirements. It gives power and operational responsibility in the same box.</li>
+</ol>
+<p>Traffic volume alone does not force Kubernetes because all of these approaches can scale. Descend the ladder only for concrete requirements: custom network topology, accelerator control, strict platform standardization, specialized batch workers, or organizational policy. Otherwise you are buying complexity because it looks impressive.</p>
+
+<h3>Frameworks: honest comparison without hype</h3>
+<p>The framework landscape moves fast, so evaluate team fit rather than memorizing winners. Three representative choices:</p>
+<ul>
+  <li><strong>LangGraph:</strong> graph-based agent orchestration with explicit state machines and branching control, Python and JavaScript ecosystems, and a comparatively mature community. Useful when you want visible state transitions and durable execution patterns.</li>
+  <li><strong>Google ADK:</strong> an agent development kit oriented around Google&#39;s ecosystem and Gemini-style workflows, with emphasis on agent construction and deployment integration. Attractive if your platform already lives there, but evaluate portability honestly.</li>
+  <li><strong>Pydantic AI:</strong> type-safe, Python-first agent construction with validation as a central value. Attractive when structured outputs, lightweight design, and ordinary Python engineering practices matter most.</li>
+</ul>
+<p>Selection criteria: how explicit is state control, does streaming fit your product, is human-in-the-loop supported naturally, how strong is the ecosystem, how easy is testing, what observability hooks exist, and how much vendor or framework lock-in are you accepting? Do not choose because social media is excited this month.</p>
+
+<h3>The whole course in one paragraph</h3>
+<p>Tokens are the currency, so every prompt is a budget. Retrieval is the product, because the model cannot reliably use evidence it never receives. Chunking, metadata, re-ranking, evaluation, and freshness are not details; they are the system. Agents are a cost center that must be justified by genuinely dynamic work. Correctness and safety come from the harness &mdash; deterministic validation, external state, least privilege, auditability, and observability &mdash; not from hope written in a prompt. If you can explain that calmly, you are no longer reciting buzzwords; you are designing AI systems.</p>
+
+<h3>A release-and-rollback example</h3>
+<p>Imagine version 18 of a support RAG service changes three things: a new embedding model, a new system prompt, and a lower re-ranking threshold. Two days later, quality drops. If the registry records only application code, you cannot reconstruct what changed. If it records model version, prompt version, embedding version, retrieval config, evaluation scores, approver, and deployment timestamp, you can compare version 17 with 18 and roll back the exact behavioral bundle.</p>
+<p>Observability then tells you what the regression looked like at runtime: retrieval recall proxies falling, a particular document class disappearing after metadata filters, TTFT rising, or a tool timeout increasing. Registry narrows what changed; observability narrows how the change behaved. Together they turn incident response from speculation into comparison.</p>
+<pre>
+release candidate
+   -> evaluation gate and approval recorded in registry
+   -> deploy with versioned prompt, model, retrieval config, tools
+   -> observe traces, quality samples, cost, and latency
+   -> if regression: roll back to registered known-good bundle
+   -> add production failure cases to the golden dataset
+</pre>
+<h3>A final interview framing</h3>
+<p>If asked to design a production agentic AI system, resist the urge to start with framework names. Start with user outcomes and risk. Then discuss token and latency budgets, retrieval quality, evaluation, harness boundaries, state management, security, observability, deployment, and rollback. Only at the end mention that LangGraph, ADK, Pydantic AI, or another framework might implement pieces of that architecture. Frameworks accelerate decisions; they do not replace them.</p>
+<p>That ordering makes you sound senior because it separates durable system design from fast-moving vendor detail. Exact product capabilities will change, but the need for versioned behavior, runtime visibility, controlled execution, and proportionate operations will not.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+<ul>
+  <li><strong>Registry is lifecycle governance:</strong> versions, approvals, configs, owners, compliance, and rollback.</li>
+  <li><strong>Observability is runtime debugging:</strong> traces, latency, cost, retrieval details, tool behavior, and quality signals.</li>
+  <li><strong>Deployment starts at the highest useful abstraction.</strong> Agent runtime, then container platforms, then Kubernetes only for concrete control requirements.</li>
+  <li><strong>Traffic alone does not force Kubernetes.</strong> Specialized networking, accelerators, workers, or platform control might.</li>
+  <li><strong>Framework choice should follow state control, streaming, human-in-loop, ecosystem, testability, and lock-in rather than hype.</strong></li>
+</ul>
+  <div class="script">Say this out loud: "The registry tells me what version was approved and deployed, while observability tells me what actually happened at runtime and why a technically successful response was still a bad answer. I would deploy at the highest abstraction that meets requirements, choose frameworks based on state control and team fit, and remember that correctness comes from the harness rather than hope."</div>
+</div>
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+<details>
+  <summary>Q1. A compliance officer asks which prompt and embedding model approved a decision last month, while an engineer asks why one request took 18 seconds. Which tool answers which question?</summary>
+  <div class="answer">
+    <p>The registry answers the compliance question because it records model, prompt, retrieval configuration, approvals, ownership, and deployment versions. It establishes what should have been running and enables rollback or audit comparison.</p>
+    <p>Observability answers the engineer&#39;s question because traces expose per-stage latency: retrieval, external APIs, re-ranking, model TTFT, generation, and tool execution. Together they connect governance with runtime evidence.</p>
+  </div>
+</details>
+<details>
+  <summary>Q2. When is Kubernetes or GKE genuinely justified for an AI system?</summary>
+  <div class="answer">
+    <p>It is justified by concrete control requirements: custom networking or service mesh, accelerator scheduling for GPUs or TPUs, complex worker pools, specialized autoscaling, strict platform consistency, or integration constraints that simpler managed platforms cannot satisfy.</p>
+    <p>It is not automatically justified by high traffic, because managed runtimes and container platforms also scale. The burden of proof should be on operational requirements, not architectural prestige.</p>
+  </div>
+</details>
+<details>
+  <summary>Q3. How would you defend a framework selection criterion list to a skeptic?</summary>
+  <div class="answer">
+    <p>I would say the framework is a control-plane choice, not a personality test. We need explicit state control, testability, streaming behavior, human approval integration, observability hooks, ecosystem maturity, migration cost, and lock-in analysis.</p>
+    <p>Then I would prototype the same representative workflow in the top candidates and measure developer velocity and operational clarity. In a fast-moving space, reversible evaluation beats brand loyalty or hype.</p>
+  </div>
+</details>
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+<div class="card mcq">
+  <p>MCQ 1. Which tool best answers "Which exact prompt, model, and tool-permission version was live when this output was produced?"</p>
+  <ol>
+    <li>Vector database</li>
+    <li>AI registry</li>
+    <li>Tokenizer</li>
+    <li>Re-ranker</li>
+  </ol>
+</div>
+<div class="card mcq">
+  <p>MCQ 2. A team needs custom networking, GPU scheduling, and complex always-on worker pools. Which deployment tier is most plausible?</p>
+  <ol>
+    <li>Scale-to-zero static hosting only</li>
+    <li>A single prompt template</li>
+    <li>Kubernetes or infrastructure-native deployment</li>
+    <li>A larger golden dataset</li>
+  </ol>
+</div>
+<div class="card mcq">
+  <p>MCQ 3. What is the healthiest response to a hype cycle around a new agent framework?</p>
+  <ol>
+    <li>Adopt it before understanding it because momentum matters</li>
+    <li>Rewrite every service immediately</li>
+    <li>Ban all frameworks forever</li>
+    <li>Evaluate team fit, state control, testing, observability, migration cost, and lock-in on a representative workflow</li>
+  </ol>
+</div>
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B. Registry records govern versions, approvals, and deployment lineage. Vector databases, tokenizers, and re-rankers are runtime components, not lifecycle governance records.</strong></p>
+    <p><strong>MCQ 2 &rarr; C. Those are concrete infrastructure-control requirements. A and B do not address them, while D is evaluation tooling rather than deployment infrastructure.</strong></p>
+    <p><strong>MCQ 3 &rarr; D. Framework selection should be evidence-driven and reversible. A and B are hype reactions, while C throws away useful abstraction without a reason.</strong></p>
+  </div>
+</details>
+<p class="footer">End of Part 16. You have finished the Agentic AI and RAG course. Go back to Part 1 and try all the Q&amp;A out loud without clicking.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

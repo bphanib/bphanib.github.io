@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLD - Part 13: Load Balancing</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 13</h1>
+<p class="sub">Hardware, software, algorithms, health checks, and HAProxy: how traffic gets spread without breaking. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li class="now">Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the supermarket manager who watches the lines</h3>
+<p>Imagine a busy supermarket on a Saturday. Twenty checkout lanes, hundreds of shoppers. A good floor manager does not scan groceries herself — she stands where she can see all the lanes and does three things. First, she directs incoming shoppers to the shortest line, so no cashier drowns while three others stand idle. Second, when a cashier goes on break, she notices instantly and stops sending people to that lane — shoppers never even realize. Third, she knows her people: a customer with forty coupons and a price-match argument gets quietly steered to the patient senior cashier, not the nervous new hire.</p>
+<p>That manager is a <strong>load balancer</strong>. Your servers are the cashiers. And everything interesting about load balancing — the algorithms, the health checks, the L4-versus-L7 debate — is really one question: <em>how smart does the manager need to be, and what happens when she makes a mistake?</em></p>
+
+<h3>Why load balancers exist at all</h3>
+<ol>
+  <li><strong>Distribute load.</strong> One machine can only handle so much. Spreading requests across ten machines is how you get ten machines' worth of capacity — horizontal scaling only works if something does the spreading.</li>
+  <li><strong>Remove the single point of failure.</strong> If traffic goes to one server and it dies, you are down. If a balancer fronts ten servers, one dying is a non-event — the balancer just stops using it.</li>
+  <li><strong>Enable zero-downtime deploys and scaling.</strong> Drain a server, upgrade it, bring it back, repeat. Add servers to the pool and the balancer uses them immediately. Without a balancer, every deploy is an outage.</li>
+</ol>
+
+<h3>L4 versus L7: the dumb-fast manager and the smart-costly one</h3>
+<p>The numbers refer to network layers — Layer 4 is transport (TCP/UDP, IPs and ports), Layer 7 is application (HTTP itself: URLs, headers, cookies). A <strong>Layer 4 balancer</strong> is like a manager who only looks at the color of each shopper's shirt. She sees a connection arrive from some IP to some port, picks a server, forwards the bytes — never understanding what the shopper actually wants. She is extremely fast because she barely looks. But she is blind: she cannot route <code>/images</code> to the image servers and <code>/api</code> to the API servers, because she cannot see the URL at all.</p>
+<p>A <strong>Layer 7 balancer</strong> reads the actual HTTP request — path, headers, cookies. Now you can do smart routing: mobile traffic here, web traffic there, premium-cookie users to the bigger machines, the coupon-customers to the patient cashier. The cost: it must terminate and understand each connection, which takes more CPU and adds a little latency.</p>
+
+<div class="card callout">
+  <span class="tag">New word: SSL termination</span>
+  <p><strong>SSL/TLS termination</strong> means decrypting HTTPS at a chosen point in your architecture instead of passing encrypted bytes through — like a mailroom that opens envelopes so everyone inside can read plain paper. An L7 balancer <em>must</em> decrypt to read URLs at all, which is why the L4/L7 choice and the where-does-encryption-end choice are tied together.</p>
+</div>
+
+<p>Where each fits: L4 for raw speed and protocol-agnostic routing — game servers, database proxies, anything non-HTTP. L7 whenever routing depends on content, which is most modern web architectures. Many real systems use both: a fast L4 layer in front, L7 balancing behind it.</p>
+
+<h3>The algorithms: how the manager picks a lane</h3>
+<ul>
+  <li><strong>Round robin.</strong> Server 1, server 2, server 3, repeat. Dead simple, perfectly fair in count — and blind to reality. <em>Weighted</em> round robin fixes the obvious case: your big machine gets weight 3, small ones get 1.</li>
+  <li><strong>Least connections.</strong> Send each request to whichever server currently has the fewest open connections. This matters enormously when requests have <em>uneven cost</em>: if some take 10ms and others 10 seconds, round robin will by pure chance pile several slow requests onto one unlucky server. Least connections notices the pile-up and steers away. The interview line worth memorizing: <strong>round robin is fair in request count, least connections is fair in actual load.</strong></li>
+  <li><strong>IP hash / consistent hashing.</strong> Hash the client's IP or a key so the same client always lands on the same machine — the sticky-sessions tool, and it connects to Part 1: adding or removing a server remaps only a small slice of clients instead of reshuffling everyone.</li>
+  <li><strong>Random two choices.</strong> Pick two servers at random, use the less-loaded one. Performs nearly as well as perfect least-connections with far less bookkeeping — famously used inside some very large systems, and worth mentioning to sound like you read the literature.</li>
+</ul>
+
+<h3>Health checks: the most dangerous feature you will configure</h3>
+<p>A scenario that has caused real outages: a server gets sick — not dead, <em>sick</em>. It accepts connections but responds with errors or hangs. A dumb balancer keeps faithfully sending it traffic, because the TCP connection still works. Users get errors while monitoring shows the server "up." Health checks exist to verify servers are not just alive but <em>useful</em>, and to stop routing to ones that fail.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Active vs passive health checks</span>
+  <p><strong>Passive</strong> checks watch real traffic: if a server errors on actual requests, mark it suspect. Free, but reactive — users already suffered. <strong>Active</strong> checks are synthetic probes: the balancer itself calls <code>/health</code> every few seconds, like the manager walking the lanes asking "you good?" Costs a little traffic, but catches sickness before users do.</p>
+</div>
+
+<div class="card warn">
+  <span class="tag">Trap: the flappy health check</span>
+  <p>Design checks carelessly and the balancer becomes the outage. <strong>Shallow checks</strong> ("is the process up?") miss real sickness — connection pool exhausted, process fine, every request failing. But <strong>deep checks</strong> that test dependencies risk <em>cascading removal</em>: if the database hiccups, every server's check fails at once, the balancer ejects the entire fleet, and you are fully down. Second failure: thresholds too aggressive. One slow probe under load, server ejected, its load shifts to neighbors, they get slower, they fail probes — a removal cascade. The engineering answers: hysteresis (several consecutive failures to eject, careful restoration), jitter on probe timing, and a minimum-healthy floor — "never eject below X% of the pool no matter what the probes say," because when everything fails health checks, often the health check itself is wrong.</p>
+</div>
+
+<h3>Hardware versus software, and the HAProxy story</h3>
+<p>Once upon a time, load balancing meant buying a physical appliance — the classic being F5's BIG-IP: dedicated hardware, enormous throughput, very expensive, centralized in one big box. They still exist in banks and old enterprises. But the industry moved to software: free, runs on commodity machines, scales horizontally, configures as code. The names to know:</p>
+<ul>
+  <li><strong>HAProxy</strong> — the veteran, worth a deeper look. A single obsessively-optimized C program doing both L4 and L7. Its config mental model is clean: a <strong>frontend</strong> defines what traffic you accept (which port, which protocol), a <strong>backend</strong> defines a pool of servers plus the algorithm, and rules connect them — "if path starts with /api, use the api backend." Do not let the simplicity fool you: HAProxy has been the front door at some of the largest sites on the internet — companies like GitHub and Stack Overflow have written publicly about relying on it at massive traffic. Naming HAProxy with the frontend/backend model is a strong, concrete interview answer.</li>
+  <li><strong>NGINX</strong> — a web server that is also an excellent L7 balancer and reverse proxy; often both roles in one box.</li>
+  <li><strong>Envoy</strong> — the cloud-native choice, built for dynamic service-to-service traffic and deep observability; the data plane under most service meshes.</li>
+  <li><strong>Cloud load balancers</strong> — AWS ALB/NLB and friends. ALB is L7, NLB is L4 — interviewers love that detail. They trade control for operations and are what most real architectures actually use at the edge.</li>
+</ul>
+
+<h3>The sticky sessions debate</h3>
+<p><strong>Sticky sessions</strong> pin a user to one server — via a balancer-set cookie or IP hashing. When genuinely needed? When servers hold per-user state locally that is expensive to rebuild: in-memory session data, a warm local cache, a WebSocket connection. Here is the senior position to hold in interviews: <strong>stickiness is a symptom, not a solution.</strong> The moment servers are stateful, everything degrades — a dying server loses real user state, load distributes unevenly because users are not equal, scaling down strands users. The better design: move state into a shared store (hello, Redis from Part 6), make every server able to serve any user, let the balancer choose freely. Stickiness is the bridge you use while you get there.</p>
+
+<h3>Interview angles: where the balancer tier sits</h3>
+<pre>
+                          users
+                            |
+                       [ DNS / Anycast ]
+                            |
+                 +----------+----------+
+                 |  LB pair (active/   |
+                 |  passive or cluster)|
+                 +----------+----------+
+                    |       |       |
+                app srv 1  srv 2   srv 3   &lt;-- stateless, autoscaled
+                            |
+                      cache / DB / queues
+</pre>
+<p>Three questions interviewers pull from this diagram. First: <strong>isn't the balancer itself a single point of failure?</strong> Yes — production balancers run in pairs or clusters (active-passive with virtual-IP failover, or active-active behind DNS/Anycast). Nothing is unsinkable; everything is redundant at its own layer. Second: <strong>where does SSL terminate?</strong> At the balancer usually — it centralizes certificates and offloads crypto CPU, but leaves internal traffic unencrypted, fine in a trusted network but not under strict compliance, where you re-encrypt to the backends. Third: <strong>how many tiers?</strong> At scale often two — an edge L4-ish layer, then L7 inside. Each tier exists because the one above it is blind to something.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Load balancers exist for three reasons:</strong> spread load, remove single points of failure, enable zero-downtime deploys and scaling.</li>
+    <li><strong>L4 = transport layer:</strong> IPs and ports only, fast but content-blind. <strong>L7 = application layer:</strong> reads URLs/headers/cookies, smart but costlier — and must terminate TLS to see anything.</li>
+    <li><strong>Round robin is fair in request count; least connections is fair in actual load</strong> — critical when request costs are uneven. Hash-based balancing gives stickiness.</li>
+    <li><strong>Health checks are dangerous:</strong> too shallow misses sick servers, too deep risks cascading removal — use hysteresis and a minimum-healthy floor.</li>
+    <li><strong>HAProxy:</strong> software, L4+L7, frontends define what you accept, backends define server pools — proven at massive scale. Sticky sessions are a symptom; statelessness is the cure.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "A load balancer spreads traffic across servers, removes single points of failure, and makes deploys and scaling possible without downtime. The key decisions are L4 versus L7 — speed versus content-aware routing — plus the balancing algorithm, careful health check design so the balancer doesn't become the outage, and keeping servers stateless so sticky sessions aren't needed."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Your service has 3 servers. Requests are 90% quick (20ms) and 10% slow report-generation (5 seconds). Round robin versus least connections — walk me through what actually happens.</summary>
+  <div class="answer">
+    <p>With round robin, requests are dealt evenly by count — but count is not load. By pure chance one server sometimes receives two or three slow reports close together. Each slow request occupies a worker for 5 seconds; meanwhile the cycle keeps blindly assigning it every third quick request, which now queue behind the stuck workers. Users on quick requests see multi-second latencies because of other users' reports — while other servers sit half idle.</p>
+    <p>Least connections fixes the mechanism directly: a server busy with slow requests shows a high connection count, so new traffic flows elsewhere. Do the math out loud: a slow request holds a connection 250x longer than a quick one, so count-fairness and load-fairness diverge by that same factor. The rule: <strong>the more uneven your request costs, the more least connections beats round robin.</strong> The honest footnote: the real fix is separating the workloads — route reports to their own pool or make them async through a queue — but the question is about the mechanism, and the mechanism is occupancy-awareness.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What happens when health checks are too aggressive or start flapping?</summary>
+  <div class="answer">
+    <p>Flapping means a server oscillates: ejected, re-added, ejected again — repeatedly. Two nasty consequences. First, the ejected server's load lands on its neighbors, raising their latency, making their probes slower and more likely to time out — now they flap too. The health check system itself amplifies a small problem into a big one; the endgame can be a balancer that has ejected most of a healthy fleet during nothing more than a traffic spike. Second, mid-flap users still hit the sick server and see inconsistent errors.</p>
+    <p>The engineering answers interviewers love because they show operational scars: require several consecutive failures before ejection, not one; restore carefully; add jitter to probe timing so balancers don't probe in lockstep; and enforce a minimum healthy floor — even if every probe fails, keep routing to a fraction of the pool, because when everything fails health checks the check itself is often wrong. Punchline: <strong>health checks are a control loop, and like every control loop they can oscillate — stability must be designed in.</strong></p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Where should SSL/TLS terminate, and what are the tradeoffs?</summary>
+  <div class="answer">
+    <p>The common answer: at the load balancer. Three reasons — centralized certificate management (one place to rotate certs instead of fifty), CPU offload (TLS handshake crypto is expensive at connection-establishment rates), and L7 necessity (the balancer cannot route on URLs without decrypting anyway).</p>
+    <p>The tradeoff is what happens behind the balancer. Full termination means internal plaintext — acceptable to many companies in a private network, unacceptable under strict compliance, where the answer is re-encryption: decrypt, inspect, re-encrypt to backends with internal certificates. Double crypto cost, but routing and compliance both satisfied. Third option — terminate at application servers: end-to-end encryption, but L4-only balancing, cert management everywhere, and app CPU burned on crypto. A strong answer picks terminate-at-balancer as default, names re-encryption as the compliance answer, and notes the modern wrinkle: with service meshes making mutual TLS between services automatic, "plaintext inside" is a weaker excuse every year.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A service mixes very cheap requests with expensive long-running ones, and you observe latency spikes on cheap requests even at moderate total traffic. Which change most directly addresses the mechanism?</p>
+  <ol>
+    <li>Switch the balancing algorithm from round robin to least connections, so requests avoid servers already occupied with expensive work.</li>
+    <li>Switch to IP-hash balancing so each client gets a consistent server.</li>
+    <li>Add more servers to the pool without changing the algorithm.</li>
+    <li>Make health checks more aggressive so slow servers are removed faster.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. You need to route requests with paths starting /billing to a dedicated pool, all other traffic to the default pool. What do you need?</p>
+  <ol>
+    <li>An L4 load balancer with weighted round robin.</li>
+    <li>An L4 load balancer — because ports are content, and it reads ports.</li>
+    <li>A DNS-based solution with two records.</li>
+    <li>An L7 load balancer with TLS terminated at or before it, since path-based routing requires reading the HTTP request.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which statement about HAProxy is accurate?</p>
+  <ol>
+    <li>It is a hardware appliance sold by F5 Networks for enterprise datacenters.</li>
+    <li>It is L4-only, which is why it is fast enough for large-scale use.</li>
+    <li>It is a software balancer supporting both L4 and L7, organized around frontends and backends, and proven at very large scale at major internet companies.</li>
+    <li>It is a cloud-managed service available only inside AWS.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; A.</strong> The mechanism is occupancy-blindness: round robin counts requests, not load, so cheap requests queue behind expensive ones on unlucky servers. Option B makes it worse — pinning clients guarantees some users ride the unlucky server forever. Option C dilutes the problem statistically but the mechanism still bites at the tail. Option D is dangerous: aggressive checks on <em>slow</em> servers would eject servers for doing exactly the work you asked them to do, risking the removal cascade from this part's trap card.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Path lives inside the HTTP request, exactly what L4 cannot see — L4 forwards on IPs and ports only, so A and B are blind instruments for this job. C is a category error: DNS resolves hostnames and knows nothing about URL paths. Only L7 reads the path, and because TLS encrypts the path along with everything else, the balancer must terminate it to route — which is why this question is really two concepts wearing one coat.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> HAProxy is free open-source software, not hardware — A confuses it with F5 BIG-IP, the classic appliance. It is not L4-only: L7 HTTP awareness is a core strength, so B is wrong. And it runs anywhere, not only in AWS — D describes something closer to ALB/NLB. The frontend/backend model plus the knowledge that it has carried production traffic for some of the internet's largest sites is exactly the detail that makes a load-balancing answer sound experienced rather than textbook.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 13. Say "next" for Part 14: Design: Handling 1 Million Requests Per Second.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

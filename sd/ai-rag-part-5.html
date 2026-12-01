@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI RAG - Part 5: Multilingual and Cross-Language RAG</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Agentic AI &amp; RAG Systems &mdash; Part 5</h1>
+<p class="sub">Why Hindi questions miss English answers, how translation and multilingual embeddings fix retrieval, and what migration really costs. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Tokens, Context Windows, and Cost</li>
+  <li>Part 2 &mdash; Vector Databases and ANN Search: embeddings, HNSW, similarity metrics</li>
+  <li>Part 3 &mdash; Chunking Strategies: fixed, recursive, structural, and semantic splitting</li>
+  <li>Part 4 &mdash; HyDE and Query Transformation: fake answers that find real ones</li>
+  <li class="now">Part 5 &mdash; Multilingual and Cross-Language RAG</li>
+  <li>Part 6 &mdash; Multimodal RAG and ColPali: tables, scans, charts, and visual retrieval</li>
+  <li>Part 7 &mdash; GraphRAG and Vectorless Retrieval: multi-hop reasoning without vectors</li>
+  <li>Part 8 &mdash; Scaling RAG: 10 million documents, 2-second answers, small storage bills</li>
+  <li>Part 9 &mdash; Debugging RAG: wrong answers and slow answers</li>
+  <li>Part 10 &mdash; RAG Evaluation and the Demo-to-Production Gap</li>
+  <li>Part 11 &mdash; Workflows vs Agents and Multi-Agent Design</li>
+  <li>Part 12 &mdash; Agentic RAG and Agent Memory</li>
+  <li>Part 13 &mdash; The AI Harness: Design Principles, MCP, Skills, and A2A</li>
+  <li>Part 14 &mdash; Multi-Agent Conflict Resolution</li>
+  <li>Part 15 &mdash; Security: Prompt Injection, Guardrails, and Multi-Tenant Isolation</li>
+  <li>Part 16 &mdash; Governance, Observability, Deployment, and Frameworks</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the librarian who only reads English</h3>
+<p>Imagine a library with a perfect Hindi book that answers exactly what a visitor needs. The visitor walks up and asks the question in Hindi. Unfortunately, the cataloging clerk only reads English. He hears the question, looks at his English catalog cards, shrugs, and says the library has nothing.</p>
+<p>The book is not missing. The answer is not missing. The <strong>matching</strong> is missing. The clerk cannot connect the language of the request with the language of the shelf.</p>
+<p>That is the central insight in multilingual RAG: the first failure is usually retrieval, not generation. Modern LLMs often explain or translate quite well once they receive the right evidence. The hard part is making sure a Hindi question can find an English document, or vice versa.</p>
+
+<h3>Why vector search fails across languages</h3>
+<p>Recall from Part 2 that an embedding model maps text into coordinates in meaning-space. But those coordinates are not universal meaning. They are whatever geometry the model learned during training. If the model is English-centric, it may place Hindi text in a distant region even when the Hindi sentence means the same thing as an English sentence.</p>
+<pre>
+English document:  &quot;Employees may carry forward five days of leave.&quot;
+Hindi query:       &quot;कितनी छुट्टियाँ आगे बढ़ाई जा सकती हैं?&quot;
+
+Ideal meaning-space:      query and document close together
+English-centric model:    query and document far apart
+</pre>
+<p>The model is not malicious. It simply was not trained or aligned well enough across those languages. Its map has an English city center and a separate Hindi outskirts. Semantic similarity cannot help if the map itself separates the two locations.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Cross-language retrieval</span>
+  <p><strong>Cross-language retrieval</strong> means a query in one language must find evidence written in another. It is like asking for directions in Hindi and expecting the English street map to light up the right road. The system needs a shared meaning map or a translation step.</p>
+</div>
+
+<h3>Why keyword search fails even harder</h3>
+<p>Dense retrieval at least has a chance because multilingual meaning may leak into the embedding model during training. <strong>BM25</strong>, the classic keyword ranking method, relies on overlapping terms. Across scripts, exact overlap can be zero.</p>
+<p>The Hindi query uses Devanagari characters such as <code>छुट्टियाँ</code>. The English document uses Latin characters such as <code>leave</code>. To BM25, those strings are completely different tokens. It does not know they are translations. It is like matching library cards by spelling when one card is written in a different alphabet.</p>
+<p>Even within the same language, BM25 struggles with synonyms. Across languages, the problem becomes much more severe because the words are not merely different; the script and tokenization may differ too. This is why &quot;just use hybrid search&quot; is not automatically a multilingual solution. Hybrid search only helps if at least one branch can bridge the language gap.</p>
+
+<h3>The quick fix: translate before searching</h3>
+<p>The pragmatic production shortcut is query translation. Translate the user's Hindi query into English, search the English corpus with the translated query, and optionally present evidence or citations in the original flow.</p>
+<pre>
+Hindi user query
+      |
+      v
+machine translation or LLM translation to English
+      |
+      v
+search English embeddings and BM25
+      |
+      v
+retrieve evidence
+      |
+      v
+answer the user in Hindi
+</pre>
+<p>A stronger version performs dual search: search with the original Hindi query and with the English translation, merge the results, and re-rank them. This protects you when translation loses nuance but the multilingual embedding model still catches part of the original meaning.</p>
+<p>The costs are real. Translation adds latency. Translation errors propagate into retrieval: a mistranslated policy term can send search to the wrong topic. Machine translation may flatten tone, legal distinctions, product names, or domain vocabulary. And if you translate only the query, you still depend on how well the query translator handles short, ambiguous text.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: generation looks fine, so you debug the wrong layer</span>
+  <p>The LLM may produce fluent Hindi even when retrieval returned irrelevant English evidence. Fluency hides retrieval failure. Always inspect which documents were found before blaming the answer model.</p>
+</div>
+
+<h3>The long-term fix: multilingual embeddings</h3>
+<p>The deeper solution is to use an embedding model trained to place many languages in a shared meaning-space. Examples you may hear include <strong>Multilingual E5</strong> and <strong>BGE-M3</strong>. The details change quickly, so do not memorize model names as magic. Understand the requirement: semantically equivalent sentences in different languages should land near each other.</p>
+<p>If you switch embedding models, you generally must <strong>re-embed the entire corpus</strong>. This point is non-negotiable. Embeddings are model-specific coordinate systems. A vector means nothing outside the model that produced it.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Coordinate-system problem</span>
+  <p>Think of embeddings as GPS coordinates inside one map projection. A coordinate from one projection cannot be pasted into another and expected to point to the same place. Likewise, vector <code>[0.2, -0.7, ...]</code> from model A has no valid location in model B's meaning-space.</p>
+</div>
+
+<p>That means no mixing old and new vectors in one index. You cannot embed half your collection with the English model and half with the multilingual model and compare all vectors together. They do not share geometry.</p>
+
+<h3>Operationally, re-embedding is a migration</h3>
+<p>Re-embedding sounds simple in a notebook. At production scale it is a data migration:</p>
+<ul>
+  <li><strong>Cost:</strong> millions or billions of tokens must pass through the embedding model again.</li>
+  <li><strong>Time:</strong> you may need batching, retries, rate-limit handling, and checkpointing.</li>
+  <li><strong>Versioning:</strong> store the embedding-model version with every vector so you know which coordinate system it belongs to.</li>
+  <li><strong>Dual indexes:</strong> build the new index while the old index continues serving traffic.</li>
+  <li><strong>Evaluation and cutover:</strong> compare retrieval quality, then flip traffic, keep rollback, and only then retire the old index.</li>
+</ul>
+<p>This is the same discipline as a database schema migration, except the &quot;schema&quot; is semantic geometry. In interviews, this operational realism separates someone who has read about embeddings from someone who has operated them.</p>
+
+<h3>Do not forget the re-ranker</h3>
+<p>Suppose you fix retrieval with multilingual embeddings but keep an English-only cross-encoder re-ranker. The first stage now correctly finds Hindi or cross-language evidence, but the second stage misunderstands it and pushes it down. You have repaired the bridge and then closed the gate.</p>
+<p>The re-ranker must handle the language pairs you care about, or you must translate before re-ranking. Again, evaluate the full pipeline rather than assuming each component inherits the fix automatically.</p>
+
+<h3>Non-Latin scripts can cost more tokens</h3>
+<p>Remember Part 1: models charge and process in tokens, not characters or words. Many non-Latin scripts tokenize less efficiently in models whose tokenizers are optimized for English. A Hindi sentence can consume several times more tokens than a semantically similar English sentence.</p>
+<p>This affects more than cost. It affects context budgeting, chunk sizes, embedding input limits, latency, and evaluation fairness. If all your test questions are short English queries, you may never notice that Hindi queries consume much more of the desk before evidence is even added.</p>
+
+<h3>Real users mix languages</h3>
+<p>Real multilingual queries are often not clean textbook Hindi or clean textbook English. They are mixed. A user might write in Hinglish: &quot;leave carry forward ka limit kya hai?&quot; The query contains Hindi grammar, English vocabulary, and Latin script. Translation systems may interpret it inconsistently, and embedding models may handle it differently from formal Hindi.</p>
+<p>There is no single clever trick. You need language detection that handles mixed input, evaluation examples that resemble real users, and often a combination of original-query search plus translated-query search. You also need humility: language labels are not boxes into which real users politely fit.</p>
+
+<h3>Evaluation must include non-English golden queries</h3>
+<p>If your golden dataset is entirely English, your evaluation can look excellent while Hindi users experience a broken product. Build golden sets per language and per language mixture. Include questions whose evidence exists only in another language, because that is the hard cross-language case.</p>
+<p>Measure retrieval recall separately from final answer quality. A good final answer in the wrong language is one failure; correct language with wrong evidence is another; correct evidence with poor synthesis is a third. Multilingual systems fail in more dimensions, so a single average score hides too much.</p>
+
+<h3>The honest nuance</h3>
+<p>Can an English-centric model sometimes retrieve cross-language text correctly? Yes. Many modern models absorb multilingual data even when not explicitly marketed as multilingual. Names, numbers, and Latin-script loanwords can also create accidental bridges. The right response is not dogma. It is measurement on your corpus and your user queries.</p>
+<p>But if measurement shows a systematic cross-language gap, the two credible fixes are translation or a multilingual embedding migration. Everything else is usually decoration around those choices.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Multilingual failure is usually retrieval failure</strong>: the answer exists, but query and document do not meet in meaning-space.</li>
+    <li><strong>BM25 can fail completely across scripts</strong> because there is zero exact token overlap.</li>
+    <li><strong>Translation is the quick fix</strong>, possibly with dual original-plus-translated search, but errors and latency propagate.</li>
+    <li><strong>Multilingual embeddings are the deeper fix</strong>, and changing embedding models requires re-embedding the corpus because vectors are model-specific.</li>
+    <li><strong>Re-rankers, token costs, mixed-language queries, and evaluation</strong> must all be checked language by language.</li>
+  </ul>
+  <div class="script">Say this out loud: "Multilingual RAG usually fails at retrieval because English-centric embeddings and keyword search cannot reliably connect a query in one language with evidence in another. Translation is a pragmatic bridge, while multilingual embedding models are the long-term fix, but changing models means a full re-embedding migration and language-aware evaluation."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Can you simply embed Hindi and English with the same English-focused model and hope for the best?</summary>
+  <div class="answer">
+    <p>You can try, and sometimes it will partially work. Modern training data often contains multilingual text, and names or shared technical terms may create bridges. &quot;Hope&quot;, however, is not an architecture.</p>
+    <p>The correct answer is to measure. Build cross-language retrieval tests where a Hindi query must find an English passage. Compare the English-centric model against translation and against a multilingual embedding model. Measure recall, latency, token cost, and end-to-end answer quality.</p>
+    <p>If the English model performs well on your domain, you may avoid a migration. If it systematically separates languages, no amount of prompting will repair a retrieval stage that never finds the evidence.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What does re-embedding millions of documents involve operationally?</summary>
+  <div class="answer">
+    <p>It is a migration, not a configuration flag. You must batch documents through the new embedding model, handle rate limits and failures, store model-version metadata, and build a new index while the old one continues serving production traffic.</p>
+    <p>Then you evaluate both systems on representative multilingual queries, perform a controlled cutover, and keep rollback until the new index proves itself. Large systems may shard migration by tenant or corpus partition to control blast radius.</p>
+    <p>The cost can be significant because every chunk is embedded again. That is why teams often combine migrations with chunking improvements, deduplication, and deletion of obsolete content rather than paying to re-embed junk.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you handle mixed-language queries such as Hinglish?</summary>
+  <div class="answer">
+    <p>First, do not force the input into a single clean language label. Mixed-language text is normal user behavior. Preserve the original query because it often contains names, technical words, or intent signals that translation can destroy.</p>
+    <p>A practical pipeline searches with the original mixed query, optionally generates a normalized English translation, runs both searches, merges the candidates, and uses a multilingual-capable re-ranker. If the corpus contains both Hindi and English documents, multilingual embeddings become even more valuable.</p>
+    <p>Most importantly, include Hinglish examples in the golden test set. Formal Hindi evaluation alone can produce false confidence because real users do not write like language textbooks.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A Hindi user asks a question. The English corpus contains the correct answer, but the system retrieves irrelevant documents and then writes a fluent Hindi answer. Which stage is the first suspect?</p>
+  <ol>
+    <li>Cross-language retrieval.</li>
+    <li>Answer formatting.</li>
+    <li>Citation rendering.</li>
+    <li>Output token pricing.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why must you usually re-embed the corpus after changing embedding models?</p>
+  <ol>
+    <li>Because old embeddings expire after 30 days.</li>
+    <li>Because vectors from different models occupy different coordinate systems and are not comparable.</li>
+    <li>Because vector databases delete old data automatically.</li>
+    <li>Because cosine similarity only works once per model.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why does BM25 often fail when a Devanagari Hindi query searches an English corpus?</p>
+  <ol>
+    <li>It cannot sort more than 100 documents.</li>
+    <li>It refuses non-English input by design.</li>
+    <li>It depends on token overlap, and the scripts and words may share no exact tokens.</li>
+    <li>It is slower than vector search.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: A.</strong> The evidence exists but was not found, so retrieval is the first suspect. The fluent answer shows generation is working mechanically; formatting, citations, and pricing do not explain why irrelevant evidence was selected.</p>
+    <p><strong>MCQ 2: B.</strong> Each embedding model defines its own geometry. Numbers from one model have no valid meaning in another model's space, so old and new vectors cannot be mixed or compared reliably.</p>
+    <p><strong>MCQ 3: C.</strong> BM25 ranks by shared terms and term statistics. A Hindi word in Devanagari and its English translation are different tokens with no exact overlap, so keyword scoring may find nothing even when the meaning matches perfectly.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 5. Say "next" for Part 6: Multimodal RAG and ColPali: tables, scans, charts, and visual retrieval.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

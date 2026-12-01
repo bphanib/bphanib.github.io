@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DB Indexing - Part 3: LSM-Trees</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Database Indexing &mdash; Part 3</h1>
+<p class="sub">Memtables, immutable sorted runs, bloom filters, tombstones, and the compaction bill. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: indexes, the read-write trade-off, and why writes are the hard case</li>
+  <li>Part 2 &mdash; B-Trees Inside Out: pages, fan-out, and the page split problem</li>
+  <li class="now">Part 3 &mdash; LSM-Trees: memtables, SSTables, and compaction</li>
+  <li>Part 4 &mdash; Write Amplification: the hidden tax, measured honestly</li>
+  <li>Part 5 &mdash; Hash Indexes and Append-Only Logs: sparse offsets and their limits</li>
+  <li>Part 6 &mdash; Fractal Trees and B&epsilon;-Trees: the middle ground</li>
+  <li>Part 7 &mdash; The PostgreSQL Zoo: BRIN, GIN, GiST, and SP-GiST</li>
+  <li>Part 8 &mdash; Handling Queries: the planner, selectivity, and when indexes get ignored</li>
+  <li>Part 9 &mdash; Zero-Downtime Indexing: CREATE INDEX CONCURRENTLY on huge tables</li>
+  <li>Part 10 &mdash; Data Modeling and Locking: index discipline for write-heavy systems</li>
+  <li>Part 11 &mdash; Putting It Together: ACID reality, limitations, and production practice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The messy desk that somehow works</h3>
+<p>Imagine an office worker with a very realistic system: new documents never get filed immediately. They go into a small sorted pile on the desk. It is fast because there is no walking to the cabinet and no rearranging old folders.</p>
+<p>When the desk pile becomes too tall, the worker sorts it carefully, clamps it into a neat binder, and drops that binder into the cabinet. Every so often, during quiet hours, several small binders are merged into one larger consolidated binder. Duplicate paperwork is removed, obsolete versions are thrown away, and the cabinet becomes tidy again.</p>
+<p>If you need a document, where do you look? First the desk pile, because it is newest. Then the newest binder. Then older binders. That is the LSM-tree bargain: writing is extremely easy, but reading may need to check several layers, and somebody must keep merging the cabinet.</p>
+
+<h3>The write path: durability first, sorting second</h3>
+<p>LSM stands for <strong>log-structured merge-tree</strong>. The phrase sounds intimidating, but the write path is a straight hallway:</p>
+
+<pre>
+client write
+    |
+    v
+append to WAL  -------- durability first
+    |
+    v
+memtable in RAM, kept sorted
+    |
+    v when full
+flush immutable sorted run to disk
+    |
+    v
+background compaction merges runs
+</pre>
+
+<p>First the write is appended to the WAL, a sequential durability log. If the machine crashes after the client is told "committed", recovery can replay that log. Only then is the key placed into the <strong>memtable</strong>, an in-memory sorted structure such as a skip list. Because it is in memory and ordered, inserts are fast and reads can search it efficiently.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Memtable</span>
+  <p>A <strong>memtable</strong> is the database's desk pile: a small in-memory collection of recently written keys, kept sorted so it can be searched and later written out in order. Like the pile on your desk, it is fast to add to precisely because nobody has walked to the filing cabinet yet.</p>
+</div>
+
+<p>When the memtable reaches a size limit, it is frozen and flushed to disk as an immutable sorted run, commonly called an <strong>SSTable</strong>. "Immutable" means it is never edited in place. Once written, that file is final. Newer changes go into newer files.</p>
+
+<div class="card callout">
+  <span class="tag">New word: SSTable</span>
+  <p>An <strong>SSTable</strong> is a sorted file of key-value entries, like one neatly bound binder that is never opened for corrections. If a value changes, you do not erase ink in the old binder; you place a newer version in a newer binder and let the merging process eventually discard the stale one.</p>
+</div>
+
+<p>The core win is that writes become mostly sequential I/O. The WAL append is sequential. Flushing a sorted memtable is sequential. Compaction reads and writes large runs in order. Disks &mdash; especially SSDs, but even more obviously spinning disks &mdash; are much happier with large sequential streams than thousands of tiny random edits.</p>
+
+<h3>The read path: newest first, with shortcuts</h3>
+<p>To read a key, the engine checks the newest possible location first:</p>
+<ol>
+  <li>the active memtable;</li>
+  <li>recent immutable memory or the newest flushed run;</li>
+  <li>progressively older runs or levels.</li>
+</ol>
+<p>Because newer writes shadow older writes, the first version found in that newest-to-oldest search is the correct current version. But naively checking every file would be slow. This is where <strong>bloom filters</strong> enter.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Bloom filter</span>
+  <p>A <strong>bloom filter</strong> is like a bouncer's compressed club-membership list. It can sometimes say "maybe this person is inside" when they are not &mdash; a false positive &mdash; but if it says "definitely not inside", you can trust that answer. In an LSM-tree, each run can carry such a filter so most point reads skip files that cannot contain the key.</p>
+</div>
+
+<p>A bloom filter uses very little memory per key. That tiny cost converts many potential disk reads into cheap memory checks. Still, not every read is a point lookup. Range scans must merge ordered data across multiple runs, and worst-case point reads can touch several levels if filters are missing, ineffective, or the key is genuinely present only deep in the tree. LSM reads are therefore good, but less simple than B-Tree reads.</p>
+
+<h3>Compaction: the hidden cleaning crew</h3>
+<p>If flushed files simply accumulated forever, reads would become slower and disk usage would grow without bound. <strong>Compaction</strong> is the background process that merges sorted runs. It discards overwritten versions, removes deletion markers when safe, and produces fewer, larger sorted files.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Compaction</span>
+  <p><strong>Compaction</strong> is the quiet-hours filing session. The office worker takes several small binders, merges them into one consolidated binder, removes superseded documents, and puts the result back neatly. Users are not filing each paper by hand all day, but the filing work has not vanished; it has been batched and postponed.</p>
+</div>
+
+<p>There are two broad strategies. Names vary by system, but the shapes matter more than the labels.</p>
+
+<table>
+  <tr><th>Strategy</th><th>Plain-language picture</th><th>Strength</th><th>Cost</th></tr>
+  <tr><td><strong>Leveled compaction</strong></td><td>Small runs are merged into progressively larger, more strictly organized levels</td><td>Fewer runs to search; better read behavior and space control</td><td>More repeated merging work as data moves down levels</td></tr>
+  <tr><td><strong>Size-tiered compaction</strong></td><td>Similar-sized runs are merged together into bigger runs</td><td>Less total merge work; attractive for heavy ingest</td><td>More simultaneous runs, so reads and space amplification can suffer</td></tr>
+</table>
+
+<p>Do not memorize this as "leveled good, tiered bad". Leveled compaction is more read-optimized-ish because it controls how many places a lookup must check. Size-tiered compaction is more write-optimized-ish because it often rewrites data less aggressively. Real systems expose knobs because workloads differ.</p>
+
+<h3>Deletes and updates are writes too</h3>
+<p>In an immutable-file world, you cannot simply erase an old value. A delete writes a <strong>tombstone</strong>: a small marker saying "this key is deleted". Reads treat the tombstone as the newest fact and report the key absent. Only during compaction, when the system knows no older run still needs protection, can the tombstone and older versions finally disappear.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Tombstone</span>
+  <p>A <strong>tombstone</strong> is like putting a bright red "cancelled" slip in the newest binder instead of immediately hunting through every older binder to remove the original paperwork. It makes deletion fast and correct, but the slip itself must be carried until the cleaning crew proves the old paperwork is gone.</p>
+</div>
+
+<p>An update is similar: write the new version and let it shadow the old one. This makes the LSM write path beautifully uniform &mdash; inserts, updates, and deletes are all appends &mdash; but it also creates multiple physical versions that survive until compaction.</p>
+
+<h3>The costs, honestly</h3>
+<p>The first cost is <strong>write amplification</strong>: the same logical data may be rewritten several times as it participates in compaction and descends through levels. Part 4 measures this properly. The second is <strong>space amplification</strong>: old versions, newer versions, and tombstones can coexist, so the database may consume more disk than the current logical dataset.</p>
+<p>The third cost is operational rhythm. Compaction can produce bursts of I/O. If ingestion is too fast or disks are too slow, compaction falls behind. Then the number of runs grows, reads check more places, memory pressure rises, disk usage balloons, and the system may apply backpressure or stall writes. An LSM system is not "write and forget"; it is "write now and keep enough background cleaning capacity forever".</p>
+
+<div class="card warn">
+  <span class="tag">Trap: compaction is not free optimization</span>
+  <p>If an interviewer asks whether LSM-trees eliminate write cost, resist the slogan. They convert many small random foreground writes into larger sequential writes and batch maintenance in the background. That can be a huge win, but it is a transformation and amortization of cost, not magic. Total physical bytes can even be higher than a B-Tree in some configurations.</p>
+</div>
+
+<h3>Where you see this in real systems</h3>
+<p>RocksDB, LevelDB, Cassandra, HBase, and many stream or key-value storage engines use LSM-family ideas. RocksDB is especially important because it is embedded inside other systems rather than always presented as a database users directly query.</p>
+<p>Also notice something pleasing: even classic B-Tree databases already trust append-only logs for durability. PostgreSQL and InnoDB write WAL sequentially before random page changes. The LSM design takes that same instinct &mdash; sequential logs are friendly and reliable &mdash; and extends it much further into the data layout itself.</p>
+
+<div class="card warn">
+  <span class="tag">Interview answer shape</span>
+  <p>Say the pipeline in order: WAL append, sorted memtable, immutable sorted flush, background compaction. Then immediately mention the read consequences: check newest-to-oldest, use bloom filters, and pay for compaction with write and space amplification. Ordering matters because it shows you understand durability as well as performance.</p>
+</div>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li>LSM write path: append to WAL, insert into sorted memtable, flush immutable SSTable, compact in background.</li>
+    <li>The central write win is sequential I/O and batching, not the disappearance of work.</li>
+    <li>Reads go newest-to-oldest; bloom filters skip most irrelevant runs but can only give false positives, never false negatives.</li>
+    <li>Leveled compaction favors fewer read locations; size-tiered compaction tends to favor lower merge work for heavy ingest.</li>
+    <li>Deletes are tombstones and updates are newer versions; both are cleaned only when compaction can safely discard them.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "An LSM-tree makes writes fast by appending to the WAL, collecting sorted writes in a memtable, and flushing immutable runs that compaction merges later. Reads search newest-to-oldest with bloom-filter shortcuts, while the real operational costs are write amplification, space amplification, and keeping compaction from falling behind."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Is compaction merely moving cost elsewhere, or does it create real savings?</summary>
+  <div class="answer">
+    <p>Both statements contain truth, and the precise answer is more impressive than either slogan.</p>
+    <ul>
+      <li><strong>There is real physical savings.</strong> Sequential large writes are much cheaper per byte than small random writes, especially historically on spinning disks and still meaningfully on SSDs. Batching also amortizes per-operation overhead.</li>
+      <li><strong>There is moved cost.</strong> Foreground write latency is reduced because work is deferred, but compaction still consumes CPU, memory, disk bandwidth, and write endurance later.</li>
+      <li><strong>Total bytes may rise.</strong> Because data is repeatedly merged, the total physical bytes written can exceed what a B-Tree writes. The win is often the pattern and timing of writes, not a smaller byte count.</li>
+    </ul>
+    <p>So the honest answer is: LSM exploits I/O physics and batching to get more useful throughput, but you must provision for the background cost.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What happens if compaction stops or falls permanently behind?</summary>
+  <div class="answer">
+    <p>The system does not usually fail instantly. It degrades in a predictable spiral.</p>
+    <p>New memtables continue flushing, so sorted runs accumulate. Reads must consider more runs, bloom-filter checks multiply, range scans merge more inputs, and tail latency worsens. Disk usage rises because obsolete versions and tombstones are not discarded. Eventually the engine may slow or pause writes deliberately &mdash; backpressure &mdash; to let compaction catch up.</p>
+    <p>In operations terms, compaction is not optional housekeeping you can disable because the system seems busy. It is part of the write path's financing plan. If you never pay the cleaner, the desk and cabinet eventually become unusable.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Why can't a tombstone be removed immediately after a delete?</summary>
+  <div class="answer">
+    <p>Because older versions of the key may still physically exist in older immutable runs. If you delete the tombstone before removing those versions, the old value can reappear &mdash; a frightening behavior sometimes described as a resurrection.</p>
+    <p>Imagine the newest binder says "cancelled", while an older binder still contains the original valid-looking document. If someone throws away only the cancellation slip, a reader checking the older binder may believe the document is active again.</p>
+    <p>Compaction can remove the tombstone only when it has merged far enough to guarantee that no older visible version remains. The exact timing depends on the engine, level structure, snapshots, and retention rules, but the principle is simple: the warning must survive as long as the danger it suppresses.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Choose an answer before opening the reveal.</p>
+
+<div class="card mcq">
+  <p>1. Which ordering is correct for a normal LSM write?</p>
+  <ol>
+    <li>Memtable insert, then WAL append, then compaction</li>
+    <li>SSTable flush, then WAL append, then memtable insert</li>
+    <li>WAL append, then memtable insert, then immutable flush when full</li>
+    <li>Compaction, then memtable insert, then WAL append</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>2. What property does a bloom filter provide?</p>
+  <ol>
+    <li>It can produce false positives but not false negatives</li>
+    <li>It can produce false negatives but not false positives</li>
+    <li>It is exact for keys and approximate only for ranges</li>
+    <li>It removes the need for ordering inside SSTables</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>3. If compaction lags badly, what is the most likely consequence of accumulated tombstones and old versions?</p>
+  <ol>
+    <li>Point reads become impossible because the memtable is immutable</li>
+    <li>The B-Tree root splits repeatedly</li>
+    <li>The WAL becomes optional</li>
+    <li>Disk usage rises and reads deteriorate as more runs must be considered</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>1: C.</strong> Durability comes first in the WAL, then the write enters the memtable, and a full memtable is flushed as an immutable run. A reverses the durability order. B flushes before data exists in memory. D absurdly compacts before writing.</p>
+    <p><strong>2: A.</strong> Bloom filters may falsely say "maybe present", but a "definitely absent" answer is reliable for a properly built filter. B reverses the guarantee. C confuses it with an exact index, and D is unrelated.</p>
+    <p><strong>3: D.</strong> Lagging compaction leaves more files, versions, and tombstones alive, increasing space and read work. A is too absolute and misuses immutability. B belongs to B-Trees. C is false because WAL remains essential to durability.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 3. Say "next" for Part 4: Write Amplification: the hidden tax, measured honestly.</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

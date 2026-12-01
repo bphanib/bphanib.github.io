@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DB Indexing - Part 8: Handling Queries</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Database Indexing &mdash; Part 8</h1>
+<p class="sub">The planner, selectivity, bitmap scans, and the reasons your indexes get ignored. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: indexes, the read-write trade-off, and why writes are the hard case</li>
+  <li>Part 2 &mdash; B-Trees Inside Out: pages, fan-out, and the page split problem</li>
+  <li>Part 3 &mdash; LSM-Trees: memtables, SSTables, and compaction</li>
+  <li>Part 4 &mdash; Write Amplification: the hidden tax, measured honestly</li>
+  <li>Part 5 &mdash; Hash Indexes and Append-Only Logs: sparse offsets and their limits</li>
+  <li>Part 6 &mdash; Fractal Trees and B&epsilon;-Trees: the middle ground</li>
+  <li>Part 7 &mdash; The PostgreSQL Zoo: BRIN, GIN, GiST, and SP-GiST</li>
+  <li class="now">Part 8 &mdash; Handling Queries: the planner, selectivity, and when indexes get ignored</li>
+  <li>Part 9 &mdash; Zero-Downtime Indexing: CREATE INDEX CONCURRENTLY on huge tables</li>
+  <li>Part 10 &mdash; Data Modeling and Locking: index discipline for write-heavy systems</li>
+  <li>Part 11 &mdash; Putting It Together: ACID reality, limitations, and production practice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The librarian who thinks before searching</h3>
+<p>Imagine an experienced librarian. You walk up and say: "I need a book, ISBN 978-0-123456." She goes straight to the card catalog — one lookup, done. But now you ask a different question: "Show me all books published after 1800." She does not move toward the catalog at all. She knows that is <em>most of the library</em>. Consulting a million catalog cards — each one sending her to a different shelf in a random direction — would take far longer than simply walking the aisles in order and pulling everything she sees.</p>
+<p>That judgment call — <em>is the catalog even worth it for this question?</em> — is exactly what your database does for every single query. PostgreSQL does not use indexes because they exist. It uses them when they are <strong>cheaper</strong>. Understanding that one sentence is most of this part.</p>
+
+<h3>The planner is an accountant, not a rule-follower</h3>
+<p>When you send a query, PostgreSQL's <strong>planner</strong> sketches several possible execution strategies — scan the whole table sequentially, use this index, use that index and combine — and attaches an estimated cost to each. Then it picks the cheapest. Notice what this requires: <em>estimates</em>. Before executing anything, the planner guesses how many rows each step will produce.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Statistics</span>
+  <p><strong>Statistics</strong> are the planner's reference notes about your data: how many distinct values a column has, which values are most common, how values are distributed (histograms — imagine the librarian's notes saying "half our books are fiction, and the 1900s shelf is twice as full as the rest"). PostgreSQL collects them with <code>ANALYZE</code> and the background autovacuum daemon. Stale statistics mean the planner reasons about the table you had last month, not the one you have today — and stale notes produce confidently wrong plans.</p>
+</div>
+
+<p>So the pipeline is: statistics &rarr; row-count estimates &rarr; cost estimates &rarr; plan choice. When a query misbehaves, the bug can live at any of these four stages — and as you will see in the Q&amp;A, finding which stage is the entire debugging game.</p>
+
+<h3>Selectivity: the one word interviewers want to hear</h3>
+<p><strong>Selectivity</strong> is simply: what fraction of the table does your condition match? <code>WHERE email = 'a@b.com'</code> matches one row in a million — highly selective. <code>WHERE status = 'active'</code> in a table where 40% of rows are active — low selectivity.</p>
+<p>Why does this decide everything? Because of what an index scan actually costs. The index tells you <em>where</em> rows live, but you still have to go fetch each row from the table itself — the heap. Those fetches are <strong>random page reads</strong>: jump here, jump there, jump back. Random I/O is expensive — PostgreSQL's cost model literally encodes this as <code>random_page_cost</code> being (by default) four times <code>seq_page_cost</code>, because spinning disks — and even SSDs, to a lesser degree — handle sequential streams far better than random hops.</p>
+<p>Now do the arithmetic the planner does. Matching 40% of a million-row table through an index means 400,000 random heap fetches — each potentially a separate page touch, many hitting the same pages over and over in no order. Meanwhile a sequential scan reads every page exactly once, in order, with big efficient I/O. The sequential scan <em>legitimately wins</em>. Your index was not ignored out of spite — it was honestly outbid.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: "the index exists, why isn't it used?"</span>
+  <p>The single most common indexing complaint, and the answer is usually: because using it would be slower. Low selectivity is the number one reason. An index on a boolean column — <code>WHERE is_active = true</code> — is nearly worthless as a lookup structure because half the table matches. The index is not broken; the question is wrong for it. Interviewers love this trap because it separates people who memorize "indexes are fast" from people who understand the cost model.</p>
+</div>
+
+<h3>Bitmap heap scan: the middle path</h3>
+<p>Between "one row, use the index directly" and "half the table, scan sequentially" lies a wide middle: queries matching, say, 1-5% of rows. Too many for comfortable random fetches, too few to justify reading everything. PostgreSQL has a beautiful answer: the <strong>bitmap heap scan</strong>.</p>
+<p>It works in two phases. First, scan the index and collect the <em>locations</em> of all matching rows into a bitmap — just a compact map of "this page, these rows" — without fetching anything yet. Second, sort those locations into physical order and <em>then</em> visit the heap, page by page, in sequence. You converted thousands of random jumps into one mostly-ordered sweep, touching each needed page once. It is the librarian writing down all the shelf locations first, sorting them by aisle, and then doing a single efficient walk. You will see this constantly in real EXPLAIN output, so recognize the shape: Bitmap Index Scan feeding a Bitmap Heap Scan.</p>
+
+<h3>Index-only scans: skipping the heap entirely</h3>
+<p>Even better: what if you never visit the table at all? If the index contains every column the query needs — say you index <code>(user_id, created_at)</code> and query only those two columns — PostgreSQL can answer entirely from the index: an <strong>index-only scan</strong>. No heap fetches, no random I/O, dramatically faster.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Visibility map</span>
+  <p>Here is the catch nobody expects. PostgreSQL stores row visibility — which transactions can see which row versions — in the heap, not the index. So even an index-only scan may need to hop to the heap just to check "is this row visible to me?" The <strong>visibility map</strong> is a small per-page bitmap recording "everything on this page is visible to everyone" — and only pages marked there can be truly skipped. Vacuum is what maintains it. Translation: <strong>a table that is never vacuumed quietly destroys your index-only scan performance.</strong> In write-heavy systems, vacuum health is index performance.</p>
+</div>
+
+<h3>The classic list: why indexes get ignored</h3>
+<p>Memorize this as a checklist, because debugging always starts here:</p>
+<ul>
+  <li><strong>Low selectivity.</strong> Too many rows match — seq scan legitimately wins.</li>
+  <li><strong>Stale or missing statistics.</strong> The planner estimates wrong and chooses wrong. Run ANALYZE; check when autovacuum last ran.</li>
+  <li><strong>A function on the column.</strong> <code>WHERE lower(email) = 'a@b.com'</code> — the index stores emails in original order; the sorted order of <code>lower(email)</code> is invisible to it. Fix with an expression index: <code>CREATE INDEX ON users (lower(email));</code></li>
+  <li><strong>Type mismatch.</strong> Comparing a varchar column to an integer literal, or cross-type joins, can force conversions that invalidate the index's ordering.</li>
+  <li><strong>Leading wildcard.</strong> <code>LIKE '%foo'</code> — a B-Tree sorted left-to-right cannot help you find substrings starting anywhere. (Trigram indexes exist for this; different structure entirely.)</li>
+  <li><strong>Small tables.</strong> If the whole table is a few pages, scanning beats indirection. Correct behavior, not a bug.</li>
+  <li><strong>ORDER BY direction nuances.</strong> A plain B-Tree serves <code>ORDER BY x DESC</code> fine backwards, but mixed-direction multi-column sorts — <code>ORDER BY a ASC, b DESC</code> — cannot reuse a plain <code>(a, b)</code> index's ordering.</li>
+</ul>
+
+<h3>EXPLAIN: reading the planner's mind</h3>
+<p><code>EXPLAIN</code> shows the plan the planner <em>would</em> pick; <code>EXPLAIN (ANALYZE, BUFFERS)</code> actually runs it and reports reality. Three numbers matter most in each node: <strong>cost</strong> (the estimate, in abstract units), <strong>rows</strong> (estimated row count), <strong>width</strong> (average row size). With ANALYZE you get the actual rows and times alongside.</p>
+
+<pre>EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM payments WHERE merchant_id = 42;</pre>
+
+<p>The discipline that matters for fintech work — and that Part 10 will lean on hard: <strong>compare estimated rows against actual rows at every node.</strong> Estimate 100, actual 2,000,000? The planner was flying blind, and everything downstream of that node is misplanned. Estimate vs actual mismatch is your smoking gun; then you ask <em>why</em> — stale stats, correlated columns, a function in the way — using the checklist above. And BUFFERS shows you the real I/O: how many pages were hit in cache versus read from disk. This is how you stop guessing and start knowing.</p>
+
+<div class="card warn">
+  <span class="tag">Key point for interviews</span>
+  <p>When an interviewer says "the query is slow but there is an index," do not propose fixes yet. Narrate the workflow: check EXPLAIN, compare estimated vs actual rows, ask about selectivity, check for functions or type mismatches on the column, check statistics freshness. Interviewers are testing whether you debug with evidence or with folklore. Evidence wins the round.</p>
+</div>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>The planner is a cost-based accountant:</strong> statistics &rarr; row estimates &rarr; costs &rarr; cheapest plan. Indexes are used when cheaper, never because they exist.</li>
+    <li><strong>Selectivity decides everything.</strong> Few matching rows &rarr; index wins. Many matching rows &rarr; random heap fetches cost more than one ordered sweep, and seq scan honestly wins.</li>
+    <li><strong>Bitmap heap scan</strong> is the middle path: collect locations from the index, sort them, fetch the heap in physical order.</li>
+    <li><strong>Index-only scans</strong> skip the heap but depend on the visibility map — which depends on vacuum. Write-heavy tables need healthy autovacuum for their best read plans.</li>
+    <li><strong>Ignored-index checklist:</strong> low selectivity, stale stats, function on column, type mismatch, leading wildcard, small table. Debug with EXPLAIN estimate-vs-actual, not vibes.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "The planner doesn't use indexes because they exist — it estimates costs from statistics and picks the cheapest plan, so a low-selectivity query honestly runs faster as a sequential scan. When an index looks ignored, I check the EXPLAIN estimate-versus-actual rows first, because that mismatch tells me whether the planner is blind or the index is wrong."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk me through your exact debugging workflow when "the index exists but isn't used".</summary>
+  <div class="answer">
+    <p>Step by step, out loud:</p>
+    <ol>
+      <li><strong>Verify the assumption.</strong> Run <code>EXPLAIN</code> on the real query — not a paraphrase. Is the index actually unused, or used in a bitmap scan you did not recognize? Look at the actual plan first.</li>
+      <li><strong>Check selectivity honestly.</strong> How many rows match? If it is 30% of the table, the story ends here: seq scan is correct. Say so — accepting a correct seq scan is a senior answer, not a failure.</li>
+      <li><strong>Compare estimates to reality.</strong> With EXPLAIN ANALYZE, does the planner <em>think</em> few rows match while actually many do — or vice versa? A big gap means stale statistics: check <code>pg_stat_user_tables</code> for last analyze, run <code>ANALYZE table_name;</code>, see if the plan flips.</li>
+      <li><strong>Inspect the predicate.</strong> Any function wrapping the column (<code>lower()</code>, casts, date truncation)? Any type mismatch between column and literal? Any leading wildcard? These structurally prevent index use regardless of statistics.</li>
+      <li><strong>Check table size and settings.</strong> Tiny table? Also confirm nothing exotic like disabled scan settings in this session.</li>
+    </ol>
+    <p>The meta-point to say aloud: you never once guessed. Every step produced evidence that either explained the behavior or narrowed the search.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why does the planner sometimes choose a seq scan when the index genuinely would be faster?</summary>
+  <div class="answer">
+    <p>Because the planner reasons from statistics, and statistics can lie in interesting ways:</p>
+    <ul>
+      <li><strong>Staleness.</strong> The table doubled since the last analyze, or a hot new value appeared that statistics do not know is common. Estimates describe yesterday's data.</li>
+      <li><strong>Correlated columns — the deep one.</strong> PostgreSQL's default statistics treat columns as independent. But real data conspires: <code>city = 'Paris' AND country = 'France'</code> — the planner multiplies individual selectivities and underestimates the matching rows wildly, because the columns are correlated. Since PostgreSQL 10 you can declare this: <code>CREATE STATISTICS</code> extended statistics on the column group, teaching the planner the dependency. Mentioning extended statistics unprompted is a strong senior signal.</li>
+      <li><strong>Cost constants are guesses.</strong> <code>random_page_cost = 4</code> reflects spinning-disk-era assumptions; on SSDs or fully-cached data it overestimates random fetch cost, biasing against index scans. Tunable, but tune with measurements, not superstition.</li>
+    </ul>
+    <p>The honest summary: the planner is a model of reality, and every model has blind spots. Your job is knowing where the blind spots are — staleness, correlation, cost constants — and correcting the information rather than forcing the plan.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Do prepared statements and parameterized queries complicate all this?</summary>
+  <div class="answer">
+    <p>Yes — briefly and genuinely, and it is worth a mention because it bites production systems.</p>
+    <ul>
+      <li><strong>The mechanism:</strong> when a query is reused with parameters — <code>WHERE status = $1</code> — PostgreSQL may use a <em>generic plan</em> that must work for any parameter value, instead of replanning for each actual value. But selectivity depends on the value! <code>$1 = 'active'</code> matches 40% of rows; <code>$1 = 'fraud_review'</code> matches twelve rows. One plan cannot be right for both.</li>
+      <li><strong>How it bites:</strong> a plan chosen as generic may use an index scan that is perfect for rare values and terrible for common ones — or vice versa. Latency becomes parameter-dependent and confusing to reproduce in testing, where you naturally test with the rare interesting value.</li>
+      <li><strong>What to know for the interview:</strong> the phenomenon exists, PostgreSQL heuristically decides between custom and generic plans (roughly comparing their costs over repeated executions — details vary by version), and the escape hatches are forcing replans or restructuring the query. Do not pretend to certainty on exact heuristics; demonstrate you understand the fundamental tension — one cached plan versus value-dependent selectivity.</li>
+    </ul>
+    <p>This is a hedge-and-go-deep pattern: name the phenomenon accurately, explain the underlying tension crisply, be honest about version-specific details. That combination reads as authentic production experience.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A query matches 45% of a large table's rows. An index on the filtered column exists. PostgreSQL chooses a sequential scan. The best interpretation is:</p>
+  <ol>
+    <li>PostgreSQL is misconfigured; indexes should always be preferred.</li>
+    <li>The sequential scan is very likely correct — fetching 45% of rows through an index means hundreds of thousands of random heap reads, costlier than one ordered sweep.</li>
+    <li>The index must be corrupted and should be rebuilt.</li>
+    <li>Statistics are certainly stale and ANALYZE will flip the plan.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Users log in with case-insensitive emails. The query is <code>WHERE lower(email) = lower(?)</code>. An ordinary B-Tree index on <code>email</code> exists but is never used. The correct fix is:</p>
+  <ol>
+    <li>Run ANALYZE so the planner notices the index.</li>
+    <li>Increase random_page_cost to make index scans attractive.</li>
+    <li>Create an expression index on <code>lower(email)</code>, because the index must match the expression the query actually searches.</li>
+    <li>Force index usage with a planner hint, as in other databases.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. In EXPLAIN output you see a Bitmap Index Scan feeding a Bitmap Heap Scan. This tells you the planner judged the query to be:</p>
+  <ol>
+    <li>Extremely selective — matching only a handful of rows.</li>
+    <li>Unselective — matching most of the table.</li>
+    <li>Broken — bitmap scans indicate missing statistics.</li>
+    <li>In the middle-selectivity range — enough rows that pure random fetches would hurt, few enough that a full scan is wasteful — so it collects row locations first, then fetches them in physical order.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> This is the cost model working exactly as designed. Option A treats index use as a goal in itself — but the goal is speed, and at 45% selectivity sequential I/O genuinely wins. Option C invents corruption from correct behavior. Option D is the trap that feels sophisticated: yes, stale statistics can cause wrong plans, but nothing here suggests them — with accurate statistics the planner would make the <em>same</em> choice. Always check whether the plan is wrong before reaching for explanations of why it is wrong.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> The index on <code>email</code> sorts by the original values; the query searches in the transformed world of <code>lower(email)</code>, whose ordering the plain index knows nothing about. The expression index stores exactly what the query searches. Option A fails because statistics cannot fix a structural mismatch. Option B is backwards in two ways — raising random_page_cost makes index scans <em>less</em> attractive, and tuning a global cost constant to fix one query is poor surgery. Option D is doubly impossible: PostgreSQL has no query hints, and no hint could make an index answer a question its ordering does not express.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> The bitmap strategy exists precisely for the middle band. Option A describes a plain index scan — for a handful of rows, direct random fetches are cheapest and sorting locations is needless overhead. Option B describes a sequential scan. Option C invents a diagnostic meaning the node does not carry; bitmap scans are a healthy, extremely common plan shape. Recognizing scan types on sight — seq scan, index scan, bitmap heap scan, index-only scan — and knowing what selectivity each implies is a practical EXPLAIN-reading skill interviewers probe directly.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Say "next" for Part 9: Zero-Downtime Indexing (CREATE INDEX CONCURRENTLY on huge tables).</p>
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

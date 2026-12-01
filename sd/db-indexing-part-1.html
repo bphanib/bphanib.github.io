@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DB Indexing - Part 1: The Big Picture</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Database Indexing &mdash; Part 1</h1>
+<p class="sub">The Big Picture: what an index really is, why write-heavy workloads change the whole game, and the map of this course. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li class="now">Part 1 &mdash; The Big Picture: indexes, the read-write trade-off, and why writes are the hard case</li>
+  <li>Part 2 &mdash; B-Trees Inside Out: pages, fan-out, and the page split problem</li>
+  <li>Part 3 &mdash; LSM-Trees: memtables, SSTables, and compaction</li>
+  <li>Part 4 &mdash; Write Amplification: the hidden tax, measured honestly</li>
+  <li>Part 5 &mdash; Hash Indexes and Append-Only Logs: sparse offsets and their limits</li>
+  <li>Part 6 &mdash; Fractal Trees and B&epsilon;-Trees: the middle ground</li>
+  <li>Part 7 &mdash; The PostgreSQL Zoo: BRIN, GIN, GiST, and SP-GiST</li>
+  <li>Part 8 &mdash; Handling Queries: the planner, selectivity, and when indexes get ignored</li>
+  <li>Part 9 &mdash; Zero-Downtime Indexing: CREATE INDEX CONCURRENTLY on huge tables</li>
+  <li>Part 10 &mdash; Data Modeling and Locking: index discipline for write-heavy systems</li>
+  <li>Part 11 &mdash; Putting It Together: ACID reality, limitations, and production practice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the library and the card catalog</h3>
+<p>Imagine a library with a million books. The books sit on shelves in the order they arrived — no system at all. You want "The Hobbit". How do you find it? You start at shelf one and walk. Average search: half a million shelves.</p>
+<p>Now the librarian builds a card catalog: little cards in alphabetical order, each saying "The Hobbit &mdash; row 42, shelf 7". Finding any book now takes seconds. That catalog is an <strong>index</strong>: a separate, sorted structure that maps what you search for to where the actual thing lives.</p>
+<p>But here is the part everyone forgets. <strong>The catalog is not free.</strong> Every time a new book arrives, someone must write a card and file it in exactly the right spot in the catalog — maybe shifting other cards to make room. Every time a book moves shelves, someone must update its card. If your library receives ten books a day, fine. If it receives <em>ten thousand books an hour</em> — a write-heavy library — the librarians spend their entire day maintaining catalogs and no time shelving books. Add more catalogs (an author catalog, a title catalog, a subject catalog) and the problem multiplies.</p>
+<p>That tension is the entire subject of this course: <strong>indexes make reads fast and writes slow, and every indexing decision is a negotiation between the two.</strong></p>
+
+<h3>What an index actually is, without romance</h3>
+<p>A database table is a pile of rows on disk. To find <code>WHERE email = 'a@b.com'</code>, the database must read every row — a <strong>full table scan</strong>. For a table with 100 million rows, that is reading gigabytes to find one row.</p>
+<p>An <strong>index</strong> is extra data, stored separately, organized so the database can jump almost directly to the right rows. It is a trade you make up front:</p>
+<ul>
+  <li><strong>You pay:</strong> disk space for the index, and extra work on every insert, update, and delete, because the index must be maintained in sync with the table, transactionally, forever.</li>
+  <li><strong>You get:</strong> reads that go from "scan everything" to "hop straight there" — often a thousand times faster or more.</li>
+</ul>
+
+<div class="card callout">
+  <span class="tag">New word: Write-heavy</span>
+  <p>A <strong>write-heavy</strong> workload is one where most database operations are inserts and updates rather than reads. Think of a logging system swallowing 50,000 events a second, or a ledger appending entries all day. The opposite — mostly reads — is <strong>read-heavy</strong>, like a product catalog. This difference decides almost everything about indexing strategy, which is why it is in the course title.</p>
+</div>
+
+<h3>Why write-heavy is the interesting case</h3>
+<p>For read-heavy systems, indexing is boring advice: "index what you query, done." The catalog cost is amortized over thousands of reads.</p>
+<p>Write-heavy flips it. Every single write pays the index tax. Now the questions become sharp:</p>
+<ul>
+  <li>How much does one insert <em>really</em> cost when the table has six indexes?</li>
+  <li>Some index structures are fast to read but expensive to maintain (they reshuffle sorted data). Others are cheap to write but slower to read. Which shape does your workload need?</li>
+  <li>When your index structure gets "full", what happens? (Hint: a painful event called a <strong>page split</strong> — Part 2.)</li>
+  <li>Can you add an index to a 500-million-row table without taking the system down? (Part 9 — the answer involves surprising locking behavior.)</li>
+</ul>
+<p>Notice that these are all <em>write-side</em> questions. That is why interviewers who ask "tell me about indexing" are usually probing the write side. Anyone can say "indexes speed up reads". Few can explain what they cost.</p>
+
+<h3>The two great families</h3>
+<p>Almost every index structure in use descends from one of two grand designs. You do not need details yet — Parts 2 and 3 give you depth — but you need the shapes in your head from the start.</p>
+
+<p><strong>Family 1: the B-Tree.</strong> Imagine the card catalog, but with a rule: it is <em>always perfectly sorted</em>, and cards live in fixed-size boxes. When a box fills up, you split it into two boxes — right there, immediately, while the librarian waits. B-Trees give excellent reads (a few hops to any row) and decent random-write behavior, but every write must go to the exact right spot in the sorted structure, and splits are disruptive little surgeries. PostgreSQL, MySQL InnoDB, and most relational databases use B-Trees as their default index.</p>
+
+<p><strong>Family 2: the LSM-Tree.</strong> Imagine instead that the librarian never files cards immediately. New cards go into a small pile on the desk, in order of arrival — fast, zero filing cost. When the pile is big enough, it gets sorted and merged into the archive in one big efficient batch, during quiet hours. Writes become almost pure appending — extremely fast. But reads must check the desk pile <em>and</em> possibly several archive layers, and the merging (called <strong>compaction</strong>) is a background cost that never fully goes away. Cassandra, RocksDB, and many write-optimized stores use this design.</p>
+
+<table>
+  <tr><th></th><th>B-Tree</th><th>LSM-Tree</th></tr>
+  <tr><td><strong>Writes</strong></td><td>Go to the exact sorted spot; page splits when full</td><td>Append to memory, merge in big batches later</td></tr>
+  <tr><td><strong>Reads</strong></td><td>Few hops, very predictable</td><td>May check several layers; bloom filters help</td></tr>
+  <tr><td><strong>Hidden cost</strong></td><td>Splits, random I/O</td><td>Compaction, space amplification</td></tr>
+  <tr><td><strong>Used by</strong></td><td>PostgreSQL, InnoDB, most RDBMS</td><td>RocksDB, Cassandra, HBase</td></tr>
+</table>
+
+<div class="card callout">
+  <span class="tag">New word: Write amplification</span>
+  <p><strong>Write amplification</strong> means: you write 1 KB of data, but the storage engine physically writes much more than 1 KB once you count index maintenance, rewrites, merges, and bookkeeping. Like mailing a letter that weighs 10 grams but paying for a kilogram of packaging. Part 4 is devoted to measuring this honestly, because it is the number that decides B-Tree vs LSM for write-heavy work.</p>
+</div>
+
+<h3>Beyond the two families: the zoo</h3>
+<p>The B-Tree is a generalist — good at equality and range queries on ordered data. But real data has shapes the generalist handles badly:</p>
+<ul>
+  <li>Data that arrives already nearly sorted by time — do you really need the full machinery of a B-Tree? (<strong>BRIN</strong> says no — Part 7.)</li>
+  <li>JSON documents, arrays, full-text — where one row matches <em>many</em> index keys. (<strong>GIN</strong>.)</li>
+  <li>Geometry, ranges, nearest-neighbor — overlapping shapes that don't sort in a line. (<strong>GiST</strong> and <strong>SP-GiST</strong>.)</li>
+  <li>Pure key-value lookups with no ranges at all. (<strong>Hash indexes</strong> — Part 5.)</li>
+</ul>
+<p>And between the two families sits a clever compromise — <strong>fractal trees / B&epsilon;-trees</strong> (Part 6) — which try to keep B-Tree read speed while absorbing writes more gracefully.</p>
+<p>The meta-lesson: <strong>an index type is a bet on the shape of your data and your queries.</strong> Knowing the zoo is what separates "add an index" juniors from "choose the index" seniors.</p>
+
+<h3>ACID: why index maintenance cannot be lazy</h3>
+<p>One more thing before the map. You might wonder: if index maintenance is expensive, why not just... do it lazily? Update the table now, fix the indexes later?</p>
+<p>Because of the contract the database makes with you — <strong>ACID</strong>. In particular consistency and durability: once your transaction commits, its effects are complete and permanent. If the row is visible, the index must find it. An index that lags is an index that lies, and a lying index is worse than none — imagine the catalog sending you to shelf 7 for a book that was never actually shelved, or worse, telling you a book does not exist when it does. In a bank, that is not a performance bug; it is missing money.</p>
+<p>So every write carries its index maintenance inside the same transaction, synchronously. This is why write-heavy indexing is genuinely hard and not just an optimization problem. Part 11 returns to this when we talk honestly about limitations.</p>
+
+<div class="card warn">
+  <span class="tag">Key point for interviews</span>
+  <p>When someone asks "how would you index this table?", do not answer with a column list. First ask back: <strong>read-heavy or write-heavy? What queries? How many indexes already? How big?</strong> The candidate who asks about the workload before naming indexes is already ahead of most. Indexing is workload design, not syntax.</p>
+</div>
+
+<h3>The cost model in one table</h3>
+<p>Everything in this course hangs on this mental spreadsheet:</p>
+<table>
+  <tr><th>Cost</th><th>Who pays it</th><th>When</th></tr>
+  <tr><td>Disk space for each index</td><td>Always, once created</td><td>Forever</td></tr>
+  <tr><td>Index maintenance per write</td><td>Every insert/update/delete</td><td>Multiplied by index count</td></tr>
+  <tr><td>Page splits / compaction</td><td>Background + latency spikes</td><td>Depends on structure family</td></tr>
+  <tr><td>Index build time and locking</td><td>When creating indexes</td><td>Dangerous on huge live tables</td></tr>
+  <tr><td>Read speedup</td><td>Every matching query</td><td>The payoff</td></tr>
+</table>
+<p>Each part of this course zooms into one row of this table.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Index</strong> = a separate sorted structure mapping search keys to row locations, like a library card catalog.</li>
+    <li><strong>The trade:</strong> indexes cost disk + maintenance work on every write; they pay back with fast reads. Write-heavy workloads feel the cost most.</li>
+    <li><strong>Two families:</strong> B-Trees (sorted, in-place, split when full — great reads) and LSM-Trees (append + batch-merge — great writes, layered reads).</li>
+    <li><strong>Write amplification</strong> — physical bytes written per logical byte — is the number that decides between them.</li>
+    <li><strong>ACID means indexes cannot lag:</strong> maintenance is synchronous inside your transaction. Indexing is workload design, not syntax.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "An index trades write cost for read speed, so in write-heavy systems every index must justify itself — I think in terms of write amplification and choose the structure accordingly, B-Tree for read-optimized general use or LSM-based designs when write throughput dominates. And since ACID forces synchronous index maintenance, there is no free lunch — only deliberate trade-offs."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. If indexes slow down writes, why not drop all indexes on a write-heavy table and accept slow reads?</summary>
+  <div class="answer">
+    <p>Sometimes you nearly do — this is a real strategy, but it has sharp edges.</p>
+    <ul>
+      <li><strong>Pure append workloads can live with few indexes.</strong> A log-events table written 50,000 times a second and read mostly by time-range scans may need only one narrow index — or even just BRIN, as Part 7 shows.</li>
+      <li><strong>But "slow reads" is rarely honest.</strong> Reads usually still exist: lookups by id, fraud checks, dedupe queries. Without any index, each such read is a full scan of a huge table — and full scans do not just answer slowly, they also hammer your disk and memory, hurting the very writes you were protecting.</li>
+      <li><strong>Constraints hide indexes.</strong> A PRIMARY KEY or UNIQUE constraint is enforced by an index whether you like it or not — and in fintech you usually <em>want</em> that uniqueness guarantee.</li>
+    </ul>
+    <p>The mature answer: write-heavy does not mean "no indexes" — it means <strong>ruthless index discipline</strong>. Every index must pay rent. You keep the few that serve critical queries and constraints, choose write-friendly types for the rest, and measure the write amplification instead of guessing.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Is an LSM-tree just "better for writes"? Why does anyone still use B-Trees?</summary>
+  <div class="answer">
+    <p>Because the comparison is not one-dimensional, and LSM's costs are real:</p>
+    <ul>
+      <li><strong>Reads are layered.</strong> A point read may check memory plus several sorted runs. Bloom filters fix most of that, but range reads and tail latencies are often better on B-Trees. Predictable read latency matters for user-facing traffic.</li>
+      <li><strong>Compaction is a hungry background process.</strong> It rewrites data again and again (write amplification!), consumes I/O bandwidth, and if it falls behind, read performance degrades and disk usage balloons. At steady state, total bytes written can be <em>higher</em> than B-Tree — the benefit is <em>when</em> and <em>how sequentially</em> they are written, not magic.</li>
+      <li><strong>Ecosystem and operations.</strong> Decades of tooling, transactional maturity, and operational knowledge live in the B-Tree world (PostgreSQL, InnoDB).</li>
+    </ul>
+    <p>The honest formulation: LSM moves write cost from the foreground (the user's write latency) to the background (compaction), and converts random writes to sequential ones. Whether that trade wins depends on your hardware, your read/write ratio, and your latency requirements — not on a slogan.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. The interviewer's trap: "How much slower is an insert with 10 indexes versus 1?" What do you say?</summary>
+  <div class="answer">
+    <p>The trap is expecting a single number. The correct answer is: it depends, and here is what it depends on — plus rough intuition.</p>
+    <ul>
+      <li><strong>It is not simply 10x.</strong> Some maintenance cost is shared: locating the row, writing the WAL, the base heap write. Index maintenance adds per-index work on top. So maybe 3-6x in practice for B-Tree indexes — measure, never quote folklore.</li>
+      <li><strong>It depends on where the index entries land.</strong> An index on a sequential column (like a timestamp or auto-increment id) appends at the right edge — cheap, cache-friendly. An index on random values (emails, UUIDs) scatters entries across the whole structure — random I/O, page splits, cache misses. One random-key index can cost more than three sequential ones.</li>
+      <li><strong>It depends on what fits in memory.</strong> If indexes fit in RAM, maintenance is fast; once they overflow, every scattered insert risks a disk read-modify-write.</li>
+      <li><strong>Updates differ from inserts.</strong> Updating a non-indexed column may not touch most indexes at all (PostgreSQL's HOT optimization, Part 10) — while updating an indexed column is a delete-plus-insert in index terms.</li>
+    </ul>
+    <p>Then you close with the practical rule: this is exactly why write-heavy systems budget their indexes deliberately, and why benchmark-on-your-own-data beats any number quoted in an interview.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A table has 8 indexes. You insert one row. Roughly how many structures must be updated transactionally for that insert to commit?</p>
+  <ol>
+    <li>1 — just the table itself.</li>
+    <li>2 — the table and the primary key index only.</li>
+    <li>9 — the table plus all 8 indexes, inside the same transaction.</li>
+    <li>It depends on which columns the row contains.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why can a database not maintain indexes asynchronously, in the background, to speed up writes?</p>
+  <ol>
+    <li>It can — most databases do this by default.</li>
+    <li>Because background threads are too slow to keep up.</li>
+    <li>Only for licensing reasons in commercial databases.</li>
+    <li>Because ACID consistency requires that once a commit is visible, the index agrees with the table — a lagging index would sometimes claim committed rows don't exist.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which workload profile benefits most from reconsidering B-Tree defaults toward LSM-style or append-oriented designs?</p>
+  <ol>
+    <li>A product catalog read 10,000 times for every 1 update.</li>
+    <li>An event-ingestion pipeline writing 50,000 rows per second with reads mostly on recent time ranges.</li>
+    <li>A small admin panel with 200 users.</li>
+    <li>A reporting database loaded once per night and read all day.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> ACID consistency: every index must reflect the row the moment the insert commits, so all 8 indexes plus the table are updated inside that transaction. Option B is a common misconception — the primary key is just one index among them; secondary indexes are not optional maintenance. This multiplicative cost is exactly why write-heavy systems count their indexes carefully.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> A lagging index breaks the fundamental contract: a committed, visible row that the index cannot find — or a deleted row it still returns. In correctness-critical systems that is data corruption from the user's point of view. Note the nuance: databases <em>do</em> use tricks within the rules — buffering, group commit, write-behind caching — but never visibility-before-index-consistency. (Some specialized systems offer explicitly asynchronous indexes, but they document the staleness as a feature trade-off, not invisible behavior.)</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> High sustained write throughput is where B-Tree page splits and random I/O hurt most, and where append-and-merge designs shine — plus time-range reads on recent data are friendly to layered or BRIN-style designs. Options A and D are read-dominated, where B-Trees excel. Option C is too small for any of this to matter — a reminder that indexing strategy only becomes interesting at scale.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 1. Say "next" for Part 2: B-Trees Inside Out (pages and page splits).</p>
+
+</main>
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('pre, code, .rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var u=new SpeechSynthesisUtterance(t);
+  var vname=voiceSel.value;
+  if(vname){
+    var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+    if(v) u.voice=v;
+  }
+  u.rate=parseFloat(rateSel.value)||1;
+  var myEl=curEl, myToken=++speakToken;
+  var advanced=false;
+  function advance(){
+    if(advanced) return;
+    advanced=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  u.onend=advance;
+  u.onerror=advance;
+  synth.speak(u);
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* Chrome long-utterance watchdog */
+setInterval(function(){
+  if(playing && !paused && synth.speaking){ synth.pause(); synth.resume(); }
+},10000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>
