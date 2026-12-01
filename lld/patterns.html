@@ -1,0 +1,536 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LLD Notes – One Toolkit for All 27 Problems</title><style>
+:root{--ink:#0f172a;--muted:#64748b;--bg:#f8fafc;--panel:#fff;--border:#e2e8f0;--accent:#2563eb}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:12px}
+body{margin:0;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.layout{display:grid;grid-template-columns:260px 1fr}
+nav{position:sticky;top:0;height:100vh;overflow:auto;background:#0f172a;padding:22px 14px}
+nav .brand{color:#5eead4;font-size:17px;font-weight:800;display:block;margin-bottom:4px;text-decoration:none}
+nav h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8;margin:18px 0 6px}
+nav a{display:block;padding:3px 10px;border-radius:6px;color:#e2e8f0;text-decoration:none;font-size:13.5px}
+nav a:hover{background:#1e293b;color:#5eead4}
+main{padding:30px 52px;max-width:1180px;min-width:0}
+h1{font-size:30px;margin:0 0 6px}
+h2.sec{font-size:26px;margin:56px 0 6px;padding-top:20px;border-top:3px solid var(--border)}
+h2.sec .num{color:#2563eb}
+h3{font-size:20px;margin:30px 0 8px;color:#1e3a8a;border-left:5px solid #2563eb;padding-left:10px}
+h3 .tag{font-size:12px;font-weight:700;background:#eef2ff;color:#3730a3;border-radius:999px;padding:1px 9px;margin-left:6px;vertical-align:middle}
+.small{font-size:13.5px;color:var(--muted)}
+.hero{background:linear-gradient(135deg,#1e3a8a,#6d28d9);color:#fff;border-radius:16px;padding:22px 26px;margin-bottom:10px}
+.hero h1{color:#fff}.hero p{color:#e0e7ff;margin:6px 0 0}
+.callout{border-radius:10px;padding:10px 16px;margin:12px 0;border-left:5px solid}
+.callout p{margin:4px 0}
+.callout .ct{font-weight:800;font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+.callout.why{background:#f0fdf4;border-color:#16a34a}.callout.why .ct{color:#15803d}
+.callout.mistake{background:#fef2f2;border-color:#dc2626}.callout.mistake .ct{color:#b91c1c}
+.callout.info{background:#eff6ff;border-color:#2563eb}.callout.info .ct{color:#1d4ed8}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px;background:#fff}
+th,td{border:1px solid var(--border);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:#f1f5f9;font-weight:700}
+td.n{white-space:nowrap;font-weight:700;color:#2563eb}
+pre{background:#0b1220;color:#e2e8f0;border-radius:10px;padding:12px 16px;overflow:auto;font:12.8px/1.5 "JetBrains Mono",Menlo,Consolas,monospace;margin:8px 0}
+code{font-family:"JetBrains Mono",Menlo,Consolas,monospace;font-size:.88em;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+pre code{background:none;padding:0;font-size:inherit;color:inherit}
+.hc{color:#64748b;font-style:italic}.hk{color:#c084fc}
+.trig{font-size:14px;color:#334155;margin:2px 0 6px}
+.trig b{color:#b45309}
+.kw{display:inline-block;background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;border-radius:999px;padding:0 9px;margin:2px;font-size:12px;font-weight:600}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps li{counter-increment:s;margin:8px 0;padding-left:38px;position:relative}
+.steps li::before{content:counter(s);position:absolute;left:0;top:2px;width:26px;height:26px;border-radius:50%;background:#2563eb;color:#fff;font-weight:700;text-align:center;line-height:26px;font-size:13px}
+.matrix{overflow-x:auto}
+.matrix table{font-size:12.5px}
+.matrix th.v{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;padding:8px 3px;font-size:11.5px}
+.matrix td.c{text-align:center;padding:3px;width:26px}
+.matrix td.y{background:#c7d2fe;color:#1e3a8a;font-weight:800}
+.matrix tr:hover td{outline:1px solid #93c5fd}
+.matrix tfoot td{font-weight:800;background:#f1f5f9;text-align:center}
+details.rc{background:#fff;border:1px solid var(--border);border-radius:10px;margin:8px 0}
+details.rc summary{cursor:pointer;padding:9px 14px;font-weight:700;list-style:none}
+details.rc summary::-webkit-details-marker{display:none}
+details.rc summary::before{content:"▸ ";color:#2563eb}
+details.rc[open] summary::before{content:"▾ "}
+details.rc[open] summary{border-bottom:1px solid var(--border);background:#f8fafc}
+details.rc .b{padding:6px 16px 10px}
+details.rc .b p{margin:5px 0}
+details.rc .mn{color:#6d28d9;font-weight:800}
+.toolbar button{background:#e0e7ff;color:#3730a3;border:0;border-radius:8px;padding:5px 12px;font-weight:600;cursor:pointer;font-size:13px;margin-right:6px}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;height:auto}main{padding:18px}.grid2{grid-template-columns:1fr}}
+@media print{nav,.toolbar{display:none}.layout{grid-template-columns:1fr}details.rc .b{display:block}pre,table,.callout,details{break-inside:avoid}}
+</style></head><body><div class="layout"><nav><a class="brand" href="index.html">LLD Interview Notes</a><span style="color:#94a3b8;font-size:12px">One toolkit · 27 systems · Java</span>
+<h2>Start</h2><a href="#idea">The big idea</a><a href="#method">5-move method</a><a href="#triggers">Trigger → tool</a>
+<h2>A · Design patterns</h2><a href="#facade">Facade + Entities</a><a href="#strategy">Strategy</a><a href="#state">State machine</a><a href="#registry">Factory / Registry</a><a href="#builder">Builder</a><a href="#decorator">Decorator</a><a href="#observer">Observer / Pub-Sub</a><a href="#command">Command</a><a href="#composite">Composite / Specification</a><a href="#chain">Chain / Pipeline</a><a href="#interp">Interpreter (AST)</a><a href="#value">Value objects</a>
+<h2>B · Data structures</h2><a href="#heap">Heap</a><a href="#interval">Intervals + sorted map</a><a href="#graph">Graph: topo sort + cycles</a><a href="#counters">O(1) counters / buckets</a><a href="#lru">HashMap + linked list</a><a href="#sim">Tick simulation</a><a href="#oneoff">Single-problem algorithms</a>
+<h2>C · Concurrency</h2><a href="#lock">Lock per aggregate</a><a href="#hold">Hold + TTL + lazy expiry</a><a href="#pc">Producer–consumer</a><a href="#idem">Idempotency</a><a href="#lease">Lease + fencing</a><a href="#db">DB versions</a>
+<h2>D · Conventions</h2><a href="#money">Money</a><a href="#clock">Injectable Clock</a>
+<h2>Use it</h2><a href="#matrix">Duplicate matrix</a><a href="#recipes">27 solution recipes</a>
+<h2>Parts</h2><a href="part-1.html">Part 1 (#1–7)</a><a href="part-2.html">Part 2 (#8–14)</a><a href="part-3.html">Part 3 (#15–21)</a><a href="part-4.html">Part 4 (#22–27)</a>
+</nav><main>
+
+<div class="hero"><h1>One toolkit for all 27 LLD problems</h1><p>The 27 systems are built from about <b>25 reusable building blocks</b>: 12 design patterns, 7 data-structure tricks, 6 concurrency idioms and 2 conventions. Learn each block once, see every problem that reuses it, then solve each problem by combining blocks.</p></div>
+
+<h2 class="sec" id="idea">The big idea</h2>
+<p>Every solution in the notes has the same structure:</p>
+<pre><code><span class="hc">// The shape of EVERY one of the 27 solutions</span>
+public class XService {                          <span class="hc">// FACADE: the only public API (book, play, post, find...)</span>
+    private final Map&lt;String, Entity&gt; items = new ConcurrentHashMap&lt;&gt;(); <span class="hc">// id -&gt; Entity (in-memory repository)</span>
+    private final TreeMap&lt;Long, Long&gt; index = new TreeMap&lt;&gt;(); <span class="hc">// the ONE structure that makes the hot query fast</span>
+    private final Map&lt;String, Lock&gt; locks = new ConcurrentHashMap&lt;&gt;(); <span class="hc">// one lock per aggregate</span>
+    private final PricingStrategy strategy; private final Clock clock; private final Notifier notifier;
+
+    public XService(PricingStrategy s, Clock c, Notifier n) { strategy = s; clock = c; notifier = n; } <span class="hc">// seams injected</span>
+
+    public Result doThing(String key, Request req) {
+        validate(req);                           <span class="hc">// guard clauses first (bad input -&gt; exception)</span>
+        Event event;
+        Lock lock = locks.computeIfAbsent(key, k -&gt; new ReentrantLock());
+        lock.lock();
+        try {                                    <span class="hc">// check-and-act inside ONE critical section</span>
+            Entity e = items.get(key);
+            e.moveTo(Status.CONFIRMED);          <span class="hc">// STATE MACHINE: only legal moves</span>
+            long price = strategy.price(req);    <span class="hc">// the part that VARIES lives behind an interface</span>
+            event = new Event(key, price);
+        } finally { lock.unlock(); }
+        notifier.publish(event);                 <span class="hc">// OBSERVER: side effects run outside the lock</span>
+        return new Result(event);
+    }
+}</code></pre>
+<p>What changes between problems is which seam varies, which index answers the hot query, and what can be raced on. So you can answer each problem with three questions:</p>
+<div class="grid2">
+<div class="callout info"><div class="ct">Q1 · What varies?</div><p>Anything with two or more interchangeable variants (algorithm, pricing, split type, eviction) goes behind a <b>Strategy</b> interface, or a <b>Registry</b> if a key picks the variant. Things that stack (toppings) use a <b>Decorator</b>. Things that combine with AND/OR use a <b>Composite</b>. A sequence of steps is a <b>Pipeline</b>.</p></div>
+<div class="callout info"><div class="ct">Q2 · What has a lifecycle?</div><p>Any noun with a status (order, seat, party, car, run, conversation) gets an enum, a transition table and a <code>canMoveTo</code> check: a <b>State machine</b>.</p></div>
+<div class="callout info"><div class="ct">Q3 · What is the hot query?</div><p>Next by time means a <b>heap</b>. "Free during [s,e)?" or "nearest" means a <b>sorted map</b>. Order or cycles mean a <b>graph</b>. "Did someone win?" means <b>counters</b>. "Least recently used" means a <b>hashmap plus a linked list</b>.</p></div>
+<div class="callout info"><div class="ct">Q4 · What can two users race on?</div><p>Room, seat, vehicle, spot, token bucket, job run. Use a <b>lock per aggregate</b>, a <b>hold with a TTL</b> (time-to-live) and <b>idempotent</b> confirms. With multiple workers, add a <b>lease and a fencing token</b>.</p></div>
+</div>
+
+<h2 class="sec" id="method">The 5-move method (use it on any of the 27)</h2>
+<ol class="steps">
+<li><b>Scope (3 min).</b> Ask: single process or distributed? Is concurrency required? Which variants must be supported (the Strategy candidates)? What is out of scope?</li>
+<li><b>Nouns become entities, statuses become enums.</b> Write the entity list. Give each noun that has a lifecycle a status enum and a transition table.</li>
+<li><b>Find the seams.</b> Run the <a href="#triggers">trigger table</a> over the requirements. Each match is an interface you will draw.</li>
+<li><b>Pick the index for the hot query</b> (Part B) and state its complexity, e.g. "O(log n) booking check via TreeMap floor/ceiling".</li>
+<li><b>Write the Facade API with the happy path first.</b> Then add guards, then the lock or hold (Part C). Finish with extensibility: "a new variant is a new class, the facade stays unchanged (Open/Closed)".</li>
+</ol>
+
+<h2 class="sec" id="triggers">Trigger phrase → reach for</h2>
+<table><tr><th>If the problem says…</th><th>Reach for</th><th>Problems</th></tr>
+<tr><td>"support different algorithms / rules / policies", "configurable"</td><td><a href="#strategy">Strategy</a></td><td>#1 #2 #3 #4 #5 #8 #11 #12 #13 #14 #16 #19 #20 #23 #24 #25 #26 #27</td></tr>
+<tr><td>"status", "lifecycle", "can't cancel after…", "multi-turn"</td><td><a href="#state">State machine</a></td><td>#1 #6 #7 #10 #12 #13 #18 #19 #23 #26</td></tr>
+<tr><td>"by file type / vehicle type / piece type", "add new X without changing code"</td><td><a href="#registry">Factory / Registry</a></td><td>#8 #9 #12 #24 #26</td></tr>
+<tr><td>"toppings / add-ons / extras", "wrap with stats"</td><td><a href="#decorator">Decorator</a></td><td>#3 (#6, #16)</td></tr>
+<tr><td>"many optional settings", "fluent query"</td><td><a href="#builder">Builder</a></td><td>#3 #6 #16 #17 #24</td></tr>
+<tr><td>"notify", "subscribe", "feed", "recalculate dependents"</td><td><a href="#observer">Observer / Pub-Sub</a></td><td>#2 #6 #10 #14 #16 #20 #21</td></tr>
+<tr><td>"undo", "replay", "queue a job", "tool call"</td><td><a href="#command">Command</a></td><td>#1 #7 #9 #23 #26</td></tr>
+<tr><td>"AND / OR / NOT filters", "nested expressions"</td><td><a href="#composite">Composite / Specification</a></td><td>#17 #21</td></tr>
+<tr><td>"pipeline", "stages", "validation layer", "apply discount then tax"</td><td><a href="#chain">Chain / Pipeline</a></td><td>#3 #24 #25 #27</td></tr>
+<tr><td>"formula", "expression", "cron string", "format pattern"</td><td><a href="#interp">Recursive-descent parser + AST</a></td><td>#21 #23 #22 (#17)</td></tr>
+<tr><td>"top K", "merge feeds", "run at time T", "settle debts"</td><td><a href="#heap">Heap</a></td><td>#2 #5 #7 #23</td></tr>
+<tr><td>"book a room / car / slot", "nearest free spot"</td><td><a href="#interval">Half-open interval + sorted map</a></td><td>#11 #12 #20 (#13)</td></tr>
+<tr><td>"dependencies", "install order", "circular reference"</td><td><a href="#graph">Topological sort + 3-colour DFS</a></td><td>#15 #21</td></tr>
+<tr><td>"seats held while paying", "hold table for 5 min"</td><td><a href="#hold">Hold + TTL + lazy expiry</a></td><td>#10 #12 #13 #23</td></tr>
+<tr><td>"background workers", "kitchen queue", "slow subscriber"</td><td><a href="#pc">Producer–consumer</a></td><td>#6 #7 #14 #18</td></tr>
+<tr><td>"retries", "at-least-once", "duplicate requests", "re-ingest"</td><td><a href="#idem">Idempotency key</a></td><td>#6 #10 #13 #14 #23 #24</td></tr>
+<tr><td>"money", "bill", "split", "fee"</td><td><a href="#money">Integer minor units</a></td><td>#3 #5 #6 #12 #13 #20</td></tr>
+<tr><td>"expires", "every N seconds", "timeout", "tests must be deterministic"</td><td><a href="#clock">Injectable Clock</a></td><td>#7 #8 #10 #12 #13 #22 #23</td></tr>
+<tr><td>"simulate", "each tick"</td><td><a href="#sim">Tick simulation, controller owns time</a></td><td>#18 #19</td></tr>
+</table>
+
+<!-- ================= A. PATTERNS ================= -->
+<h2 class="sec"><span class="num">A</span> · Design patterns (each taught once)</h2>
+
+<h3 id="facade">Facade + Entities + Repository <span class="tag">all 27</span></h3>
+<p class="trig"><b>Idea:</b> one service class is the public API. It holds maps of entities and coordinates them. Entities hold data and their own invariants. Callers never touch internals.</p>
+<table><tr><th>Facade</th><th>Problem</th><th>Facade</th><th>Problem</th></tr>
+<tr><td><code>Game</code></td><td>#1</td><td><code>BookingService</code> + <code>Show</code></td><td>#13</td></tr>
+<tr><td><code>TwitterService</code> (+ <code>FollowGraph</code>, <code>TweetStore</code>)</td><td>#2</td><td><code>PackageManager</code></td><td>#15</td></tr>
+<tr><td><code>BillingService</code></td><td>#3</td><td><code>Cache</code></td><td>#16</td></tr>
+<tr><td><code>SplitwiseService</code> + <code>BalanceSheet</code></td><td>#5</td><td><code>ElevatorController</code></td><td>#19</td></tr>
+<tr><td><code>CoffeeShop</code></td><td>#6</td><td><code>Spreadsheet</code></td><td>#21</td></tr>
+<tr><td><code>RateLimiter</code></td><td>#8</td><td><code>Planner</code> / <code>Worker</code> / <code>JobStore</code></td><td>#23</td></tr>
+<tr><td><code>WaitlistService</code></td><td>#10</td><td><code>ConversationManager</code></td><td>#26</td></tr>
+</table>
+<div class="callout mistake"><div class="ct">Common mistake</div><p>A god class with every <code>if</code> inside it. The facade should <i>delegate</i> to strategies, entities and indexes and contain almost no branching.</p></div>
+
+<h3 id="strategy">Strategy <span class="tag">18 problems · the most duplicated pattern</span></h3>
+<p class="trig"><b>Idea:</b> put the part that varies behind one interface and inject it, so a new variant is a new class and the caller is unchanged (Open/Closed). <b>Trigger:</b> "support several ways to X".</p>
+<pre><code>public interface PricingStrategy {
+    long price(RentalContext ctx);                 <span class="hc">// one method, returns cents</span>
+}
+public class HourlyPricing implements PricingStrategy {
+    public long price(RentalContext c) { return c.hours() * c.rateCents(); }
+}
+public class DailyCapPricing implements PricingStrategy {
+    public long price(RentalContext c) { return Math.min(c.hours() * c.rateCents(), c.capCents()); }
+}
+RentalService service = new RentalService(new DailyCapPricing()); <span class="hc">// injected, swappable, mockable</span></code></pre>
+<table><tr><th>#</th><th>Interface</th><th>Variants (what varies)</th></tr>
+<tr><td class="n">#1</td><td><code>WinStrategy</code></td><td>CounterWinStrategy (O(1) ±1 counters), KInARowStrategy</td></tr>
+<tr><td class="n">#2</td><td><code>FeedStrategy</code></td><td>Pull (merge at read), Push (fan-out on write), Hybrid (push for normal users, pull for celebrities), Ranked</td></tr>
+<tr><td class="n">#3</td><td><code>DiscountRule</code>, <code>TaxPolicy</code></td><td>PercentOffAbove, CheapestFreeRule; best discount wins, then tax</td></tr>
+<tr><td class="n">#4</td><td><code>ShuffleStrategy</code>, <code>RepeatPolicy</code></td><td>Fisher–Yates, artist-spread; repeat off / one / all</td></tr>
+<tr><td class="n">#5</td><td><code>SplitStrategy</code></td><td>EqualSplit, ExactSplit, PercentSplit (the leftover cent goes to the payer)</td></tr>
+<tr><td class="n">#6</td><td><code>ReceiptFormatter</code></td><td>TextReceiptFormatter, JSON, HTML</td></tr>
+<tr><td class="n">#8</td><td><code>Limiter</code></td><td>TokenBucket, SlidingWindowLog (fixed window, leaky bucket)</td></tr>
+<tr><td class="n">#11</td><td><code>RoomSelectionStrategy</code></td><td>NearestFloorStrategy, smallest-fit</td></tr>
+<tr><td class="n">#12 #20</td><td><code>PricingStrategy</code>, <code>AllocationStrategy</code></td><td>Hourly / daily cap / late fee; best-fit / nearest spot</td></tr>
+<tr><td class="n">#13</td><td><code>PricingStrategy</code></td><td>Price per SeatType, surge pricing</td></tr>
+<tr><td class="n">#14</td><td><code>OverflowPolicy</code></td><td>Drop oldest / drop newest / block when a subscriber's inbox is full</td></tr>
+<tr><td class="n">#16</td><td><code>EvictionPolicy</code></td><td>LruPolicy, LfuPolicy, FifoPolicy</td></tr>
+<tr><td class="n">#19</td><td><code>DispatchStrategy</code></td><td>DirectionAwareDispatch (tiers: on the way &gt; idle &gt; nearest)</td></tr>
+<tr><td class="n">#23</td><td><code>Schedule.nextAfter(t)</code></td><td>Cron, FixedRate</td></tr>
+<tr><td class="n">#24</td><td>Parser / Chunker / Embedder</td><td>Html/Markdown/Pdf/Slack parsers; Recursive/Semantic chunker</td></tr>
+<tr><td class="n">#25</td><td><code>FusionStrategy</code>, Reranker</td><td>RRF (k=60) vs weighted min-max; cross-encoder reranker</td></tr>
+<tr><td class="n">#26</td><td>Router / Rewriter / Grader</td><td>RuleRouter, HistoryAwareRewriter, OverlapGrader</td></tr>
+<tr><td class="n">#27</td><td>ClaimDetector / SupportScorer / FallbackPolicy</td><td>Heuristic or NLI scorer; StripUnsupported, Abstain or Regenerate</td></tr>
+</table>
+<div class="callout why"><div class="ct">Interview line</div><p>"I'll put X behind an interface, so adding a new X is a new class and the service doesn't change. It also lets me inject a fake in tests."</p></div>
+
+<h3 id="state">State machine (enum + transition table) <span class="tag">10 problems</span></h3>
+<p class="trig"><b>Idea:</b> statuses are an enum, legal moves are a table, and every change goes through one guarded method. Illegal transitions throw. <b>Trigger:</b> anything with a status.</p>
+<pre><code>public enum OrderStatus {
+    PLACED, PREPARING, READY, PICKED_UP, CANCELLED;
+    private static final Map&lt;OrderStatus, Set&lt;OrderStatus&gt;&gt; ALLOWED = new EnumMap&lt;&gt;(Map.of(
+        PLACED,    EnumSet.of(PREPARING, CANCELLED),
+        PREPARING, EnumSet.of(READY),
+        READY,     EnumSet.of(PICKED_UP)));
+    public boolean canMoveTo(OrderStatus next) {
+        return ALLOWED.getOrDefault(this, Set.of()).contains(next);
+    }
+}
+
+public synchronized void moveTo(OrderStatus next) { <span class="hc">// in Order; or CAS on an AtomicReference</span>
+    if (!status.canMoveTo(next)) throw new IllegalStateException(status + " -&gt; " + next);
+    status = next;
+}</code></pre>
+<table><tr><th>#</th><th>States</th></tr>
+<tr><td class="n">#1</td><td>GameStatus: IN_PROGRESS → X_WON / O_WON / DRAW</td></tr>
+<tr><td class="n">#6</td><td>OrderStatus: PLACED → PREPARING → READY → PICKED_UP (CANCELLED only from PLACED)</td></tr>
+<tr><td class="n">#7</td><td>Task: SCHEDULED → RUNNING → DONE / CANCELLED (CAS on status, so cancel and run can't both win)</td></tr>
+<tr><td class="n">#10</td><td>PartyStatus: WAITING → NOTIFIED (hold) → SEATED / NO_SHOW (then re-offer the table)</td></tr>
+<tr><td class="n">#12</td><td>Reservation: HELD → CONFIRMED → PICKED_UP → RETURNED (+ late fee) / CANCELLED</td></tr>
+<tr><td class="n">#13</td><td>SeatState: AVAILABLE → HELD (TTL) → BOOKED; HELD → AVAILABLE on expiry</td></tr>
+<tr><td class="n">#18</td><td>CarState: LOADING → RUNNING → UNLOADING → back in queue</td></tr>
+<tr><td class="n">#19</td><td>Elevator: IDLE / MOVING_UP / MOVING_DOWN / DOORS_OPEN</td></tr>
+<tr><td class="n">#23</td><td>RunState: PENDING → RUNNING (leased) → SUCCEEDED / FAILED → retry with backoff → DEAD</td></tr>
+<tr><td class="n">#26</td><td>Conversation: ROUTE → REWRITE → RETRIEVE → GRADE → GENERATE, or FALLBACK after bounded retries</td></tr>
+</table>
+
+<h3 id="registry">Factory / Registry <span class="tag">#8 #9 #12 #24 #26</span></h3>
+<p class="trig"><b>Idea:</b> a map from a key to a constructor or instance replaces <code>if/else</code> on type. A new type is one registration. <b>Trigger:</b> "by type", "plugins".</p>
+<pre><code>private final Map&lt;String, Supplier&lt;Parser&gt;&gt; parsers = Map.of(
+    "text/html",       HtmlParser::new,
+    "text/markdown",   MarkdownParser::new,
+    "application/pdf", PdfTextParser::new);
+
+public Parser parserFor(String mime) { <span class="hc">// register new types, never edit callers</span>
+    Supplier&lt;Parser&gt; s = parsers.get(mime);
+    if (s == null) throw new IllegalArgumentException("Unsupported: " + mime);
+    return s.get();
+}</code></pre>
+<p>#8 rule config → limiter instance, created lazily per key with <code>computeIfAbsent</code> · #9 piece creation (each <code>Piece</code> subclass carries its own <code>canMove</code>) · #12 vehicle types · #24 parser registry by MIME type · #26 tool registry (<code>OrderStatusTool</code>).</p>
+
+<h3 id="builder">Builder <span class="tag">#3 #6 #16 #17 #24</span></h3>
+<p class="trig"><b>Idea:</b> assemble an object with many optional parts step by step, validate once in <code>build()</code>, and return an immutable result.</p>
+<pre><code>Cache&lt;String, User&gt; cache = new CacheBuilder&lt;String, User&gt;()
+    .capacity(1000).eviction(new LruPolicy&lt;&gt;()).ttl(Duration.ofSeconds(60))
+    .onRemoval(listener).build();                 <span class="hc">// build() validates once, returns an immutable config</span>
+
+FindQuery q = FindQuery.builder().root(Path.of("/")).name("*.log")
+    .minSize(1_000_000).maxDepth(3).build();</code></pre>
+<p>#3 pizza order · #6 <code>Order.Builder</code> (lines + add-ons) · #16 <code>CacheBuilder</code> · #17 find query · #24 chunk objects.</p>
+
+<h3 id="decorator">Decorator <span class="tag">#3 (option in #6, #16)</span></h3>
+<p class="trig"><b>Idea:</b> wrap an object that has the same interface to <i>add</i> behaviour. It avoids a class explosion (a separate CheeseOlivePizza class for every combination).</p>
+<pre><code>public abstract class ToppingDecorator implements Pizza {
+    protected final Pizza inner; private final long costCents;
+    protected ToppingDecorator(Pizza inner, long costCents) { this.inner = inner; this.costCents = costCents; }
+    public long price() { return inner.price() + costCents; } <span class="hc">// 60 + (40 + 400) = 500</span>
+}
+class Olives extends ToppingDecorator { Olives(Pizza p) { super(p, 40); } }
+class ExtraCheese extends ToppingDecorator { ExtraCheese(Pizza p) { super(p, 60); } }
+
+Pizza p = new ExtraCheese(new Olives(new BasePizza("Margherita", Size.LARGE)));</code></pre>
+<p>Reuse it for coffee add-ons (#6; the notes use a list of <code>AddOn</code>, which is simpler when add-ons are only priced) and for a stats or TTL wrapper around a cache (#16). <b>Rule of thumb:</b> use a list when add-ons only add a price, and a Decorator when they change behaviour.</p>
+
+<h3 id="observer">Observer / Publish–Subscribe <span class="tag">#2 #6 #10 #14 #16 #20 #21</span></h3>
+<p class="trig"><b>Idea:</b> the publisher emits an event and does not know who listens. <b>Trigger:</b> "notify", "feed", "subscribe", "update dependents".</p>
+<pre><code>public interface Notifier { void send(Party party, String message); }
+
+private final List&lt;Subscriber&gt; subs = new CopyOnWriteArrayList&lt;&gt;(); <span class="hc">// #14: iterate safely while others (un)subscribe</span>
+
+public void publish(Event evt) {
+    for (Subscriber s : subs)
+        if (s.filter().test(evt) &amp;&amp; !s.inbox().offer(evt)) <span class="hc">// bounded ArrayBlockingQueue: never block the publisher</span>
+            s.overflowPolicy().onFull(s.inbox(), evt);
+}</code></pre>
+<p>#2 fan-out on write to followers' timelines · #6 <code>OrderListener</code> (order READY) · #10 <code>Notifier</code> ("your table is ready") · #14 topic per zone, subscription filter, competing consumers claim with <code>putIfAbsent</code> · #16 <code>RemovalListener</code> · #20 availability events · #21 when a cell changes, recompute its dependents.</p>
+<div class="callout mistake"><div class="ct">Common mistake</div><p>Calling listeners while holding the lock. A slow listener then blocks everyone. Collect the events and publish them after you release the lock.</p></div>
+
+<h3 id="command">Command <span class="tag">#1 #7 #9 #23 #26</span></h3>
+<p class="trig"><b>Idea:</b> turn an action into an object, so it can be undone, queued, retried or logged.</p>
+<pre><code>public interface Command { void execute(Board b); void undo(Board b); }
+
+Deque&lt;Command&gt; history = new ArrayDeque&lt;&gt;();
+move.execute(board); history.push(move);
+history.pop().undo(board); <span class="hc">// undo</span></code></pre>
+<p>#1 move history for undo · #9 <code>Move</code> with make/unmake (play the move, check whether your own king is attacked, roll back) · #7 tasks as <code>Runnable</code> · #23 <code>JobHandler</code> · #26 tools.</p>
+
+<h3 id="composite">Composite + Specification <span class="tag">#17 #21</span></h3>
+<p class="trig"><b>Idea:</b> leaves and combinators share one interface, so trees of AND/OR/NOT (or of <code>+ - * /</code>) are evaluated the same way at every level.</p>
+<pre><code>public interface Filter { boolean matches(FileEntry f); }
+
+public record AndFilter(List&lt;Filter&gt; fs) implements Filter {
+    public boolean matches(FileEntry f) { return fs.stream().allMatch(x -&gt; x.matches(f)); }
+}
+public record NotFilter(Filter x) implements Filter {
+    public boolean matches(FileEntry f) { return !x.matches(f); }
+}
+
+Filter q = new AndFilter(List.of(new NameFilter("*.log"), new NotFilter(new SizeFilter(SizeOp.LT, 1024))));</code></pre>
+<p>#17 <code>NameFilter</code>/<code>SizeFilter</code>/<code>TypeFilter</code> + <code>And</code>/<code>Or</code>/<code>NotFilter</code> · #21 <code>Expr</code> nodes (<code>Num</code>, <code>Ref</code>, <code>Bin</code>, <code>Range</code>, <code>Func</code>) are the same tree idea; see Interpreter.</p>
+
+<h3 id="chain">Chain of Responsibility / Pipeline <span class="tag">#3 #24 #25 #27</span></h3>
+<p class="trig"><b>Idea:</b> a list of steps that share one interface, each taking and returning the same context. You can reorder, add or skip steps.</p>
+<pre><code>public interface Step { IngestContext run(IngestContext ctx); }
+
+List&lt;Step&gt; pipeline = List.of(new Parse(), new Clean(), new Hash(), new Chunk(), new AssignId(), new Diff()); <span class="hc">// #24 "P-C-H-C-I-D"</span>
+for (Step step : pipeline) ctx = step.run(ctx);</code></pre>
+<p>#3 subtotal → best discount → tax (order matters) · #24 parse → cleaner chain → hash → chunk → id → upsert/delete diff · #25 fan-out (BM25 ‖ dense) → fuse → rerank the top few · #27 split → skip → score → verdict → confidence → fallback.</p>
+
+<h3 id="interp">Interpreter (recursive descent + AST) <span class="tag">#21 #23 #22 (#17)</span></h3>
+<p class="trig"><b>Idea:</b> one method per grammar rule gives operator precedence for free. Each AST node evaluates itself.</p>
+<pre><code>expr   := term ((&#x27;+&#x27;|&#x27;-&#x27;) term)*        <span class="hc">// lowest precedence = outermost method</span>
+term   := factor ((&#x27;*&#x27;|&#x27;/&#x27;) factor)*
+factor := NUMBER | REF | FUNC &#x27;(&#x27; range &#x27;)&#x27; | &#x27;(&#x27; expr &#x27;)&#x27; | &#x27;-&#x27; factor
+
+Expr parseExpr() {                           <span class="hc">// one method per grammar rule</span>
+    Expr left = parseTerm();
+    while (peek(&#x27;+&#x27;) || peek(&#x27;-&#x27;)) left = new Bin(next(), left, parseTerm());
+    return left;
+}
+
+public sealed interface Expr permits Num, Ref, Neg, Bin, Range, Func { double eval(Spreadsheet s); }
+public record Bin(char op, Expr l, Expr r) implements Expr {
+    public double eval(Spreadsheet s) {
+        double a = l.eval(s), b = r.eval(s);
+        return switch (op) {
+            case &#x27;+&#x27; -&gt; a + b;  case &#x27;-&#x27; -&gt; a - b;  case &#x27;*&#x27; -&gt; a * b;
+            case &#x27;/&#x27; -&gt; { if (b == 0) throw new CellError(&quot;#DIV/0!&quot;); yield a / b; }
+            default -&gt; throw new IllegalStateException();
+        };
+    }
+}</code></pre>
+<p>#21 formulas, with errors like #DIV/0! propagating as values · #23 cron fields parsed into bitsets, then <code>nextAfter</code> · #22 format pattern compiled once into a formatter · #17 follow-up: parse <code>-name x -o -size +1M</code> into the filter tree.</p>
+
+<h3 id="value">Immutable value objects <span class="tag">#3 #5 #11 #19 #22 #27</span></h3>
+<p class="trig"><b>Idea:</b> small immutable types with equality based on their values, validated in a static factory. They are thread-safe by construction.</p>
+<p>#22 <code>Instant</code>, <code>LocalDateTime</code>, <code>Duration</code> ≠ <code>Period</code>, all stored internally as epoch-day + nanos · #11 <code>Interval[start,end)</code> · #19 <code>Request(floor, type)</code> with equality so duplicate requests merge · #3 price snapshot on the bill · #5 <code>Split</code>, <code>Transfer</code> · #27 <code>ValidationReport</code>.</p>
+
+<!-- ================= B. DATA STRUCTURES ================= -->
+<h2 class="sec"><span class="num">B</span> · Data-structure tricks that repeat</h2>
+
+<h3 id="heap">Heap / priority queue <span class="tag">#2 #5 #7 #23 (#25 top-k)</span></h3>
+<pre><code><span class="hc">// #7: run tasks at time T. Tie-break with seq so equal times stay FIFO</span>
+record Task(long runAt, long seq, Runnable job) {}
+PriorityQueue&lt;Task&gt; heap = new PriorityQueue&lt;&gt;(
+    Comparator.comparingLong(Task::runAt).thenComparingLong(Task::seq));
+heap.add(new Task(runAt, seqGen.getAndIncrement(), job));
+
+<span class="hc">// #2: k-way merge of each followee's latest-10 list -&gt; top 10 feed, O(10 log k)</span>
+PriorityQueue&lt;Cursor&gt; pq = new PriorityQueue&lt;&gt;(Comparator.comparingLong(Cursor::ts).reversed());
+
+<span class="hc">// #5: min cash flow = max-heap of creditors + max-heap of debtors, settle the largest each time</span>
+PriorityQueue&lt;Balance&gt; creditors = new PriorityQueue&lt;&gt;(Comparator.comparingLong(Balance::amount).reversed());</code></pre>
+<p><b>Repeating gotchas:</b> a seq tie-break (#7) · lazy deletion: mark cancelled and skip on pop instead of searching the heap (#7) · the worker waits on a <code>condition.await(next.run_at - now)</code> and is <b>signalled when an earlier task arrives</b> (#7) · #23 does the same at scale: the planner finds due jobs and inserts each run once.</p>
+
+<h3 id="interval">Half-open intervals + sorted map <span class="tag">#11 #12 #20 (#13 #22)</span></h3>
+<pre><code><span class="hc">// overlap test for [s1,e1) vs [s2,e2): back-to-back meetings do NOT clash</span>
+boolean overlaps = s1 &lt; e2 &amp;&amp; s2 &lt; e1;
+
+<span class="hc">// O(log n) check on a TreeMap&lt;start, end&gt; per room (#11):</span>
+Map.Entry&lt;Long, Long&gt; prev = bookings.floorEntry(s);
+Map.Entry&lt;Long, Long&gt; next = bookings.ceilingEntry(s);
+boolean free = (prev == null || prev.getValue() &lt;= s)
+            &amp;&amp; (next == null || next.getKey() &gt;= e);</code></pre>
+<p>#11 rooms · #12 a vehicle's availability calendar (the same overlap test) · #20 a <code>TreeSet</code> of free spots per spot type, with <code>pollFirst()</code> giving the nearest · #22 Duration/Period arithmetic on intervals.</p>
+
+<h3 id="graph">Graph: topological sort + 3-colour cycle detection <span class="tag">#15 #21 (#7 deps)</span></h3>
+<pre><code>enum Color { WHITE, GRAY, BLACK } <span class="hc">// WHITE=unseen, GRAY=on stack, BLACK=done</span>
+
+void visit(String n, Map&lt;String, Color&gt; color, Deque&lt;String&gt; path, List&lt;String&gt; order) {
+    color.put(n, Color.GRAY); path.push(n);
+    for (String d : deps.getOrDefault(n, List.of())) {
+        Color cd = color.getOrDefault(d, Color.WHITE);
+        if (cd == Color.GRAY) throw new CycleException(path, d); <span class="hc">// back edge = cycle</span>
+        if (cd == Color.WHITE) visit(d, color, path, order);
+    }
+    color.put(n, Color.BLACK); path.pop(); order.add(n); <span class="hc">// post-order = install order</span>
+}</code></pre>
+<p>#15 install order (post-order), keep <b>reverse edges</b> so you know who depends on a package before removing it, and autoremove orphaned implicit packages · #21 keep edges from each cell to its <b>dependents</b>; on edit, check for a cycle and then recompute dirty cells in topological order (Kahn levels) · Kahn's algorithm (BFS on in-degree) is the iterative alternative.</p>
+
+<h3 id="counters">O(1) counters / bucketed indexes <span class="tag">#1 #5 #10</span></h3>
+<p>#1 <code>rows[r] += ±1</code>, the same for cols, diag and anti-diag; a value of |n| means a win, so each move is O(1) instead of an O(n²) board scan · #5 a net balance per user (an antisymmetric ledger) instead of an n² debt matrix · #10 one FIFO queue per party-size bucket, so to seat a party you check only the buckets that fit the table and pick the earliest arrival seq.</p>
+
+<h3 id="lru">HashMap + doubly linked list <span class="tag">#16 (#4 history)</span></h3>
+<p>LRU uses map key→node plus a DLL, with move-to-front on access and evict from the tail, all O(1). LFU uses key→node plus freq→DLL plus a <code>minFreq</code> counter. #4 uses a history list with a cursor for previous and next.</p>
+
+<h3 id="sim">Tick simulation: the controller owns time <span class="tag">#18 #19</span></h3>
+<pre><code>public void step() {                                    <span class="hc">// called once per tick, deterministic and testable</span>
+    for (Car car : cars) car.advance();                <span class="hc">// #18 "U-A-P-B-D" Unload-Advance-Pickup-Board-Depart</span>
+    dispatch.assign(pending, elevators);                <span class="hc">// #19 then each elevator SCANs one floor</span>
+    elevators.forEach(Elevator::move);
+}</code></pre>
+
+<h3 id="oneoff">Single-problem algorithms (know these by name)</h3>
+<table><tr><th>#</th><th>Algorithm</th><th>One line</th></tr>
+<tr><td class="n">#4</td><td>Fisher–Yates</td><td>for i from n-1 down to 1: swap(a[i], a[rand(0..i)]); i is <i>inclusive</i>, otherwise the shuffle is biased</td></tr>
+<tr><td class="n">#8</td><td>Token bucket</td><td>lazy refill: <code>tokens = min(cap, tokens + (now-last)*rate)</code>; when empty return 429 with Retry-After</td></tr>
+<tr><td class="n">#9</td><td>Legal move</td><td>geometry + clear path, then make the move, check <code>isAttacked(king)</code>, unmake; no legal moves while in check is checkmate, otherwise stalemate</td></tr>
+<tr><td class="n">#19</td><td>SCAN</td><td>keep going while there are requests ahead, stop when the request direction matches, reverse when clear</td></tr>
+<tr><td class="n">#22</td><td>days_from_civil</td><td>convert dates to an epoch-day integer, do the arithmetic, convert back; use floorDiv/floorMod for negative values; clamp month ends (31 Jan + 1 month = 28/29 Feb)</td></tr>
+<tr><td class="n">#24</td><td>Content hash diff</td><td>a chunk ID is the hash of (doc, section, text); re-ingesting upserts new hashes and deletes missing ones</td></tr>
+<tr><td class="n">#25</td><td>BM25 + RRF</td><td>BM25 (k1, b, IDF) on an inverted index ‖ cosine similarity on embeddings → <code>score = Σ 1/(60 + rank)</code> → cross-encoder on the top ~20</td></tr>
+<tr><td class="n">#27</td><td>Grounding</td><td>split into sentences → score support against chunks (entailment + number match) → strip unsupported sentences or abstain</td></tr>
+</table>
+
+<!-- ================= C. CONCURRENCY ================= -->
+<h2 class="sec"><span class="num">C</span> · Concurrency idioms that repeat</h2>
+
+<h3 id="lock">One lock per aggregate; check-and-act inside it <span class="tag">#1 #8 #11 #12 #13 #20</span></h3>
+<pre><code>Lock lock = locks.computeIfAbsent(roomId, k -&gt; new ReentrantLock()); <span class="hc">// created once, atomically</span>
+lock.lock();
+try {
+    if (!isFree(roomId, s, e)) throw new ConflictException(roomId); <span class="hc">// CHECK...</span>
+    bookings.get(roomId).put(s, e); <span class="hc">// ...and ACT in the same critical section</span>
+} finally {
+    lock.unlock();
+}</code></pre>
+<p>The bug every problem is testing for is the <b>check-then-act race</b>. Lock granularity: per room (#11), per vehicle (#12), per show (#13; all seats or none), per key (#8), per spot type (#20), the whole game (#1 <code>synchronized play()</code>). To lock several aggregates, always acquire them in a fixed order to avoid deadlock (#11 recurring bookings).</p>
+
+<h3 id="hold">Two-phase hold → confirm, with TTL and lazy expiry <span class="tag">#10 #12 #13 #23</span></h3>
+<pre><code>public synchronized Hold hold(List&lt;Seat&gt; seats) {     <span class="hc">// per-show lock; atomic, all-or-nothing</span>
+    Instant now = clock.instant();
+    if (!seats.stream().allMatch(x -&gt; x.isAvailable(now))) throw new SeatTakenException();
+    Hold h = new Hold(UUID.randomUUID(), seats, now.plus(Duration.ofMinutes(10)));
+    seats.forEach(x -&gt; x.hold(h)); <span class="hc">// state = HELD</span>
+    return h;
+}
+
+public synchronized Booking confirm(UUID holdId) {
+    Booking done = bookingsByHold.get(holdId);
+    if (done != null) return done;                     <span class="hc">// idempotent: a second confirm returns the same booking</span>
+    Hold h = holds.get(holdId);
+    if (h == null || !clock.instant().isBefore(h.expiresAt())) throw new HoldExpiredException();
+    Booking b = new Booking(h); <span class="hc">// state = BOOKED</span>
+    bookingsByHold.put(holdId, b);
+    return b;
+}
+
+<span class="hc">// no timer thread needed: Seat.isAvailable(now) treats HELD-and-expired as AVAILABLE (lazy expiry)</span></code></pre>
+<p>#13 seats held while paying · #12 <code>tryHold</code> with a quote freeze · #10 table held for a notified party, then NO_SHOW and re-offer · #23 a worker's lease is the same idea for jobs. The same "lazy" idea appears in #7 (lazy deletion), #8 (lazy refill) and #16 (lazy TTL check on <code>get</code>).</p>
+
+<h3 id="pc">Producer–consumer / bounded buffer <span class="tag">#6 #7 #14 #18</span></h3>
+<p>#6 counter → <code>BlockingQueue</code> → baristas · #7 a min-heap with a <code>Condition</code>, <code>await(timeout)</code>, a signal when an earlier task arrives, and a poison pill for shutdown · #14 a bounded inbox per subscriber plus an <code>OverflowPolicy</code> · #18 semaphores and block sections (the follow-up).</p>
+
+<h3 id="idem">Idempotency <span class="tag">#6 #10 #13 #14 #23 #24</span></h3>
+<p>Retries happen, so repeating an operation must be harmless. #6 idempotency key on order placement · #10 repeating the same transition is a no-op · #13 idempotent confirm · #14 at-least-once delivery with idempotent handlers · #23 a <b>unique run key</b> (job, scheduledTime), so the planner inserts each run once · #24 a content-addressed chunk ID, so re-ingesting is an upsert.</p>
+
+<h3 id="lease">Lease + fencing token <span class="tag">#23</span></h3>
+<p>A worker claims a run with <code>lease_until = now + 30s</code> and <code>token += 1</code>. When a lease expires, another worker can reclaim the run. On finish, the update is <code>UPDATE … WHERE token = mine</code>, so a stale worker can't overwrite the result. On failure, retry with exponential backoff and jitter, then move the run to the dead-letter state (DEAD).</p>
+
+<h3 id="db">The same ideas, distributed (every senior follow-up)</h3>
+<table><tr><th>In memory</th><th>Distributed / DB equivalent</th><th>Problems</th></tr>
+<tr><td>lock per aggregate</td><td><code>SELECT … FOR UPDATE</code>, exclusion constraint</td><td>#11 #13</td></tr>
+<tr><td>claim from a queue</td><td><code>SELECT … FOR UPDATE SKIP LOCKED</code></td><td>#12 #20 #23</td></tr>
+<tr><td>hold + TTL</td><td>Redis <code>SET key NX PX 600000</code></td><td>#13</td></tr>
+<tr><td>atomic bucket update</td><td>Redis Lua script; choose fail-open or fail-closed when Redis is down</td><td>#8</td></tr>
+<tr><td>CAS on status</td><td>conditional <code>UPDATE … WHERE status='HELD'</code></td><td>#7 #13 #23</td></tr>
+<tr><td>avoid duplicate loads</td><td>single-flight, to stop a cache stampede</td><td>#16</td></tr>
+</table>
+
+<!-- ================= D. CONVENTIONS ================= -->
+<h2 class="sec"><span class="num">D</span> · Two conventions used everywhere</h2>
+<div class="grid2">
+<div class="callout info" id="money"><div class="ct">Money is an integer in minor units <span class="small">#3 #5 #6 #12 #13 #20</span></div><p>Store <code>long cents</code> (or paise), never <code>double</code>; use <code>BigDecimal</code> with <code>RoundingMode.HALF_UP</code> only where you must divide. Round half-up once, at the end. When splitting, the <b>leftover cent</b> goes to a deterministic person (#5). Snapshot the price onto the order line, so later menu changes don't alter old bills (#3).</p></div>
+<div class="callout info" id="clock"><div class="ct">Inject a Clock <span class="small">#7 #8 #10 #12 #13 #22 #23</span></div><p>Never call <code>Instant.now()</code> inline. Pass in a <code>java.time.Clock</code> and use a <code>ManualClock</code> in tests (#8), so expiry, refill and scheduling tests are deterministic. Use a <b>monotonic</b> clock for timeouts (#7). Store UTC <code>Instant</code>s and convert to local time only for display (#22).</p></div>
+</div>
+
+<!-- ================= MATRIX ================= -->
+<h2 class="sec" id="matrix">The duplicate matrix (building block × problem)</h2>
+<p class="small">Read a row to see what a problem is made of. Read a column to see everywhere a block repeats. The bottom row counts how often each block is used.</p>
+<div class="matrix" id="mx"></div>
+
+<!-- ================= RECIPES ================= -->
+<h2 class="sec" id="recipes">27 solution recipes (composed from the blocks above)</h2>
+<p class="small">Each recipe is the answer skeleton: facade and entities → seams → hot data structure → concurrency trap → mnemonic. Try to say it out loud before you open a card.</p>
+<div class="toolbar"><button onclick="document.querySelectorAll('details.rc').forEach(d=>d.open=true)">Expand all</button><button onclick="document.querySelectorAll('details.rc').forEach(d=>d.open=false)">Collapse all</button></div>
+<div id="rc"></div>
+
+<div class="callout why" style="margin-top:28px"><div class="ct">The whole document in 4 lines</div>
+<p><b>Facade</b> on top, <b>entities with enum state machines</b> underneath.</p>
+<p>Everything that varies goes behind a <b>Strategy</b> or <b>Registry</b>; stacking uses a <b>Decorator</b>; trees use a <b>Composite</b>; steps use a <b>Pipeline</b>; events use an <b>Observer</b>.</p>
+<p>Pick the index for the hot query: <b>heap</b> (time / top-k), <b>sorted map</b> (intervals / nearest), <b>graph</b> (order / cycles), <b>counters</b> (O(1) checks).</p>
+<p>Shared resources: <b>check-and-act under one lock per aggregate</b>, a <b>hold with a TTL</b>, <b>idempotent</b> confirms, <b>leases</b> for multiple workers, <b>integer money</b> and an <b>injected clock</b>.</p></div>
+</main></div>
+
+<script>
+var COLS=[["Strategy","strategy"],["State machine","state"],["Registry","registry"],["Builder","builder"],["Decorator","decorator"],["Observer","observer"],["Command","command"],["Composite","composite"],["Pipeline","chain"],["Interpreter","interp"],["Value obj","value"],["Heap","heap"],["Interval/sorted","interval"],["Graph/topo","graph"],["Counters","counters"],["Map+DLL","lru"],["Simulation","sim"],["Lock/aggregate","lock"],["Hold+TTL","hold"],["Prod–cons","pc"],["Idempotency","idem"],["Lease","lease"],["Int money","money"],["Clock","clock"]];
+var P=[
+[1,"Tic Tac Toe","part-1.html#tictactoe",["strategy","state","command","counters","lock"],"Game → Board, Player, Move; GameStatus","WinStrategy (counter vs K-in-a-row)","rows[]/cols[]/diag/antiDiag ±1; |n| = win → O(1) per move","validate turn, cell and bounds first (guard clauses); synchronized play(); undo via Move history","B-P-G-W + “±1 counters”"],
+[2,"Twitter","part-1.html#twitter",["strategy","observer","heap"],"TwitterService → FollowGraph (user → followees), TweetStore (user → latest tweets)","FeedStrategy: Pull / Push / Hybrid","k-way merge with a max-heap of each followee's latest 10; logical clock or Snowflake ID for ordering","celebrity fan-out: push for normal users, pull for celebrities; ConcurrentHashMap","P-F-U-G + MERGE K"],
+[3,"Pizza Billing","part-1.html#pizza",["decorator","strategy","builder","chain","value","money"],"BillingService → Pizza (BasePizza + ToppingDecorator), OrderItem, Bill","Decorator for toppings; DiscountRule (PercentOffAbove, CheapestFree), TaxPolicy","subtotal → best discount → tax (order matters)","integer money, round half-up once; price snapshot","WRAP · SUM · BEST · TAX"],
+[4,"Music Shuffle","part-1.html#shuffle",["strategy"],"Player → Playlist, ShuffleStrategy, RepeatPolicy, history + cursor","ShuffleStrategy (Fisher–Yates, artist spread), RepeatPolicy","Fisher–Yates with rand(0..i) inclusive; each round plays every track once (no replacement)","seeded Random for tests; chi-square test for fairness","DECK · DEAL · REMEMBER"],
+[5,"Splitwise","part-1.html#splitwise",["strategy","heap","counters","value","money"],"SplitwiseService → User, Expense, Split, BalanceSheet, Transfer","SplitStrategy: Equal / Exact / Percent","net balance per user (antisymmetric ledger); min cash flow with two heaps (greedy; the exact optimum is NP-hard)","leftover cent to a deterministic person; event log for edits","SPLIT · LEDGER · NET · GREEDY"],
+[6,"Coffee Shop","part-1.html#coffee",["builder","state","strategy","observer","pc","idem","money"],"CoffeeShop → Order (Builder), MenuItem, AddOn, OrderLine, Receipt","Order.Builder; ReceiptFormatter; OrderListener","BlockingQueue from counter to baristas","OrderStatus.canMoveTo; idempotency key on place(); saga for payment","BUILD · PLACE · QUEUE · STATE · PRINT"],
+[7,"Task Scheduler","part-1.html#scheduler",["heap","state","command","pc","clock"],"Scheduler → Task (Runnable, runAt, seq, status), worker thread(s)","Task as Command; priority ready queue","min-heap by (runAt, seq); lazy deletion for cancel","Condition.await(runAt-now), signal when an earlier task arrives; CAS on status; poison pill; monotonic clock","WHEN-heap, WHICH-queue, WAIT-signal"],
+[8,"Rate Limiter","part-2.html#ratelimiter",["strategy","registry","lock","clock"],"RateLimiter → RuleConfig, Limiter per key, Decision","Limiter: TokenBucket / SlidingWindowLog; factory from rule","token bucket with lazy refill; a sliding-window log avoids the boundary burst of fixed windows","computeIfAbsent per key + lock per key; 429 with Retry-After; Redis Lua; fail open vs fail closed","KEY · RULE · BUCKET · DECIDE"],
+[9,"Chess","part-2.html#chess",["registry","command","state","value"],"Game → Board, abstract Piece (King, Queen…), Move, MoveValidator","polymorphic Piece.canMove; Move as Command","pathClear; make → isAttacked(king) → unmake (pseudo-legal vs legal)","checkmate vs stalemate; castling, en passant and promotion as Move subtypes","GEOMETRY · PATH · SAFETY · STATUS"],
+[10,"Restaurant Waitlist","part-2.html#waitlist",["state","observer","counters","hold","idem","clock"],"WaitlistService → Party, Table, Notifier, WaitInfo","Notifier (Observer); PartyStatus machine","queue per size bucket + arrival seq; check only buckets that fit the table","hold timeout → NO_SHOW → re-offer; head-of-line blocking and starvation (aging); idempotent transitions","BUCKET · FIT · FIRST · HOLD"],
+[11,"Meeting Rooms","part-2.html#meetingrooms",["strategy","interval","lock","value"],"BookingService → Room, Booking, Interval[start,end)","RoomSelectionStrategy (nearest floor, smallest fit)","TreeMap<start,end> per room; floorEntry/ceilingEntry gives an O(log n) overlap check","check-then-act race → lock per room; recurring bookings are all-or-nothing with a fixed lock order; SELECT FOR UPDATE","FILTER · ORDER · FLOOR-CEIL · LOCK"],
+[12,"Vehicle Rental","part-2.html#rental",["strategy","registry","state","interval","lock","hold","money","clock"],"RentalService → Branch, Vehicle (types), Reservation, Quote","PricingStrategy (+ late fee), AllocationStrategy","availability calendar per vehicle (period overlap test)","atomic tryHold with TTL; quote freeze; SKIP LOCKED","SEARCH · HOLD · PRICE · LIFECYCLE"],
+[13,"Movie Tickets","part-2.html#movies",["strategy","state","lock","hold","idem","money","clock"],"BookingService → Show, Seat (SeatType, SeatState), Hold, Booking","PricingStrategy; SeatState machine","seat map per show","two-phase booking: HELD + TTL → confirm; lock per show (all seats or none); lazy expiry; idempotent confirm; Redis SET NX PX","HOLD · PAY · CONFIRM · or EXPIRE"],
+[14,"Pub-Sub for Drivers","part-2.html#pubsub",["observer","strategy","pc","idem"],"Broker → Topic (per zone), Subscription (filter), Inbox","Observer; OverflowPolicy","subscriber list per topic","copy-on-write list; bounded inbox; competing consumers claim with putIfAbsent; at-least-once + idempotent","TOPIC · FILTER · INBOX · CLAIM"],
+[15,"Package Manager","part-3.html#packages",["graph"],"PackageManager → Registry, Package (deps, explicit flag)","Graph algorithms (DFS topological sort)","DFS post-order with white/gray/black colours; reverse edges","report the cycle path; autoremove orphaned implicit packages; Kahn's alternative; SAT for version solving","PLAN · COLOUR · REVERSE · ORPHANS"],
+[16,"Configurable Cache","part-3.html#cache",["strategy","builder","observer","lru","lock"],"Cache → EvictionPolicy, CacheStats, RemovalListener (built by CacheBuilder)","EvictionPolicy: LRU / LFU / FIFO; CacheBuilder","LRU = map + doubly linked list; LFU = freq buckets + minFreq; lazy TTL","read-through + single-flight against cache stampede; lock striping","STORE · HOOK · VICTIM · EXPIRE"],
+[17,"Linux find","part-3.html#find",["composite","builder","interp"],"FindCommand → FileEntry, Filter tree, FindQuery (Builder)","Specification + Composite (And/Or/Not); Builder","iterative DFS with maxDepth; lazy generator","glob → regex; symlink cycle (track visited inode); recursive-descent parser for the CLI syntax","WALK · TEST · COMBINE"],
+[18,"Roller Coaster","part-3.html#coaster",["sim","state","pc"],"RollerCoaster → Car (CarState), Rider queue","Tick simulation, State machine","FIFO rider queue; a car departs when full or after maxWait","single platform; cars return in order; starvation; semaphores and block sections in the follow-up","U-A-P-B-D every tick"],
+[19,"Elevator","part-3.html#elevator",["strategy","sim","state","value"],"ElevatorController → Elevator, Request(floor, type), Direction","DispatchStrategy (direction-aware tiers)","SCAN: stop where the request direction matches; reverse when nothing is ahead","IDLE state; immediate vs queued dispatch; express elevators","TRAVEL blind, STOP aware, REVERSE when clear"],
+[20,"Parking Lot","part-3.html#parking",["strategy","interval","lock","money"],"ParkingLot → Level, Spot (type), Vehicle, Ticket","PricingStrategy (daily cap), AllocationStrategy; VehicleType.fits","TreeSet of free spots per type; pollFirst = nearest","atomic allocation under a lock per spot type; SKIP LOCKED; availability events","FIT · NEAREST · TICKET · PRICE"],
+[21,"Spreadsheet","part-3.html#spreadsheet",["interp","composite","graph","observer"],"Spreadsheet → Cell (raw, Expr, value), Parser","Interpreter: Expr nodes Num / Ref / Bin / Range / Func","dependents graph; cycle check on edit; topological recalc of dirty cells","#DIV/0! propagates as a value; Kahn levels for parallel recalc","PARSE · LINK · CHECK · ORDER · EVAL"],
+[22,"Date & Time Library","part-4.html#datetime",["value","interp","clock"],"Instant, LocalDate, LocalDateTime, OffsetDateTime, Duration, Period","immutable value objects + static factories","epoch day via days_from_civil; floorDiv/floorMod","month-end clamping; DST gaps and overlaps; compile the formatter once","I-L-O + D≠P, via EPOCH"],
+[23,"Scheduler II (cron, retries, workers)","part-4.html#cron",["strategy","state","command","heap","idem","lease","clock"],"Planner, Worker, JobStore → JobDef, JobRun (RunState), JobHandler","Schedule.nextAfter: Cron / FixedRate","planner inserts a run per unique key (job, time); workers claim due runs","lease + fencing token; at-least-once; backoff + jitter → DEAD; misfire policy; SKIP LOCKED","PLAN-once · CLAIM-lease · FENCE-finish · RETRY-or-DEAD"],
+[24,"RAG Ingestion Engine","part-4.html#ingestion",["registry","strategy","chain","builder","idem"],"IngestionEngine → Parser, Cleaner chain, Chunker, Embedder, VectorStore","parser registry (Strategy + Registry); cleaner chain (Pipeline)","content hash; content-addressed chunk ID; upsert/delete diff","document versioning; ACL metadata on chunks; recursive vs semantic chunking","P-C-H-C-I-D"],
+[25,"Hybrid Search Retriever","part-4.html#hybrid",["strategy","chain","heap"],"HybridRetriever → BM25Index, DenseIndex, FusionStrategy, Reranker, QueryRouter","Strategy for every stage; Pipeline","inverted index + BM25; cosine/ANN; RRF Σ1/(60+rank); top-k","metadata pre-filter; rerank only the top ~20; evaluate with recall@k / nDCG","FAN-OUT · FUSE by RANK · RERANK the FEW"],
+[26,"RAG Conversation State Machine","part-4.html#ragfsm",["state","strategy","registry","command"],"ConversationManager → TurnContext, Router, QueryRewriter, Retriever, RelevanceGrader, Generator, Tool","explicit State machine; Strategy per step; tool registry","history-aware rewrite into a standalone query (coreference, focus entity)","bounded retries → fallback (Corrective RAG / Self-RAG); log the path taken","R-R-R-G-G: Route · Rewrite · Retrieve · Grade · Generate"],
+[27,"Grounding Validator","part-4.html#grounding",["chain","strategy","value"],"Validator → ClaimDetector, SupportScorer, FallbackPolicy → ValidationReport","Chain of Responsibility; Strategy for scorer and fallback","sentence attribution; entailment (NLI) + number consistency","threshold calibration; strip unsupported or abstain; answer confidence","SPLIT · SKIP · SCORE · VERDICT · CONFIDENCE · FALLBACK"]
+];
+(function(){
+  var h='<table><thead><tr><th>#</th><th>Problem</th>';
+  COLS.forEach(function(c){h+='<th class="v"><a href="#'+c[1]+'">'+c[0]+'</a></th>'});
+  h+='</tr></thead><tbody>';
+  var cnt=COLS.map(function(){return 0});
+  P.forEach(function(p){
+    h+='<tr><td class="n">#'+p[0]+'</td><td><a href="#r'+p[0]+'">'+p[1]+'</a></td>';
+    COLS.forEach(function(c,i){var y=p[3].indexOf(c[1])>=0; if(y)cnt[i]++; h+='<td class="c'+(y?' y':'')+'">'+(y?'●':'')+'</td>'});
+    h+='</tr>';
+  });
+  h+='</tbody><tfoot><tr><td></td><td>Problems using it</td>';
+  cnt.forEach(function(n){h+='<td>'+n+'</td>'});
+  document.getElementById('mx').innerHTML=h+'</tr></tfoot></table>';
+
+  var label={};COLS.forEach(function(c){label[c[1]]=c[0]});
+  var r='';
+  P.forEach(function(p){
+    r+='<details class="rc" id="r'+p[0]+'"><summary>#'+p[0]+' '+p[1]+' <span class="small">— '+p[3].map(function(k){return label[k]}).join(' · ')+'</span></summary><div class="b">'+
+      '<p><b>Facade &amp; entities:</b> '+p[4]+'</p>'+
+      '<p><b>Seams (patterns):</b> '+p[5]+'</p>'+
+      '<p><b>Hot data structure / algorithm:</b> '+p[6]+'</p>'+
+      '<p><b>Trap / concurrency / follow-ups:</b> '+p[7]+'</p>'+
+      '<p><b>Mnemonic:</b> <span class="mn">'+p[8]+'</span> · <a href="'+p[2]+'">full solution →</a></p>'+
+      '<p>'+p[3].map(function(k){return '<a class="kw" href="#'+k+'">'+label[k]+'</a>'}).join('')+'</p></div></details>';
+  });
+  document.getElementById('rc').innerHTML=r;
+})();
+</script>
+</body></html>

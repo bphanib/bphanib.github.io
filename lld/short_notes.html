@@ -1,0 +1,454 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LLD Short Notes – Entities &amp; Core Idea (All 27 Problems)</title><style>
+:root{--ink:#0f172a;--muted:#64748b;--bg:#f8fafc;--panel:#fff;--border:#e2e8f0;--accent:#2563eb}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:14px}
+body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.layout{display:grid;grid-template-columns:255px 1fr}
+nav{position:sticky;top:0;height:100vh;overflow:auto;background:#0f172a;padding:18px 12px}
+nav .brand{color:#5eead4;font-size:16px;font-weight:800;display:block;margin-bottom:2px;text-decoration:none}
+nav .sub{color:#94a3b8;font-size:12px;display:block;margin-bottom:10px}
+nav h2{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8;margin:14px 0 4px;padding:0 8px}
+nav a{display:block;padding:3px 8px;border-radius:6px;color:#cbd5e1;text-decoration:none;font-size:12.8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav a:hover{background:#1e293b;color:#5eead4}
+main{padding:26px 44px;max-width:1080px;min-width:0}
+.hero{background:linear-gradient(135deg,#1e3a8a,#6d28d9);color:#fff;border-radius:14px;padding:18px 22px;margin-bottom:14px}
+.hero h1{font-size:25px;margin:0 0 4px;color:#fff}
+.hero p{margin:0;color:#e0e7ff;font-size:14.5px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 18px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 12px;position:sticky;top:8px;z-index:5;box-shadow:0 2px 8px rgba(15,23,42,.04)}
+.bar input{flex:1;min-width:180px;border:1px solid var(--border);border-radius:7px;padding:5px 10px;font-size:13.5px}
+.bar button{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:7px;padding:5px 11px;font-weight:600;cursor:pointer;font-size:12.8px}
+.bar button.on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.legend{display:flex;gap:6px;flex-wrap:wrap;font-size:11.5px;margin-left:auto}
+.part-hdr{font-size:18px;font-weight:800;color:#1e3a8a;margin:28px 0 10px;padding-bottom:6px;border-bottom:2px solid #cbd5e1}
+.prob{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 18px;margin:0 0 14px}
+.ph{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.ph h3{margin:0;font-size:17.5px;color:var(--ink)}
+.ph .num{color:var(--accent);font-weight:800}
+.ph .full{margin-left:auto;font-size:12.5px;color:var(--accent);text-decoration:none;font-weight:600}
+.ph .full:hover{text-decoration:underline}
+.lvl{font-size:11px;padding:1px 8px;border-radius:999px;font-weight:700}
+.lvl.easy{background:#dcfce7;color:#166534}.lvl.medium{background:#fef3c7;color:#92400e}.lvl.hard{background:#fee2e2;color:#991b1b}
+.exp{margin:4px 0 10px;color:#334155;font-size:14.3px;background:#f8fafc;border-left:3px solid var(--accent);padding:6px 10px;border-radius:0 6px 6px 0}
+.exp b{color:#0f172a}
+table{width:100%;border-collapse:collapse;font-size:13.6px;margin:0}
+th,td{border:1px solid var(--border);padding:5px 9px;text-align:left;vertical-align:top}
+th{background:#f1f5f9;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#475569}
+td:first-child{width:230px;font-weight:700;font-family:"JetBrains Mono",Menlo,Consolas,monospace;font-size:12.6px;color:#0f172a}
+td:nth-child(2){width:86px;white-space:nowrap}
+.k{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:5px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+.k.cls{background:#dbeafe;color:#1e40af}
+.k.rec{background:#ccfbf1;color:#0f766e}
+.k.ifc{background:#ede9fe;color:#6d28d9}
+.k.enm{background:#fef3c7;color:#92400e}
+.k.oth{background:#f1f5f9;color:#475569}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.mn{color:#6d28d9;font-weight:700}
+body.quiz .ents{filter:blur(6px);cursor:pointer;user-select:none;transition:filter .15s}
+body.quiz .prob.peek .ents{filter:none;cursor:auto;user-select:auto}
+@media(max-width:960px){.layout{grid-template-columns:1fr}nav{position:static;height:auto}main{padding:16px}.legend{display:none}td:first-child{width:auto}}
+@media print{nav,.bar{display:none}.layout{grid-template-columns:1fr}.prob{break-inside:avoid}body.quiz .ents{filter:none}}
+</style></head><body><div class="layout">
+<nav>
+  <a class="brand" href="index.html">LLD Short Notes</a>
+  <span class="sub">Entities + 1-line definitions</span>
+  <a href="patterns.html" style="color:#5eead4;font-weight:700">→ Patterns Toolkit</a>
+  <h2>Part 1 · OOP &amp; Billing</h2>
+  <div id="nav1"></div>
+  <h2>Part 2 · Concurrency</h2>
+  <div id="nav2"></div>
+  <h2>Part 3 · Engines &amp; Sims</h2>
+  <div id="nav3"></div>
+  <h2>Part 4 · Infra &amp; GenAI</h2>
+  <div id="nav4"></div>
+</nav>
+<main>
+  <div class="hero">
+    <h1>LLD Quick-Memory Sheet — All 27 Problems</h1>
+    <p>Every problem reduced to two things: <b>1) short core idea</b> and <b>2) exact entities + one-line definitions</b>. Remember the nouns and their jobs, and the class diagram writes itself.</p>
+  </div>
+
+  <div class="bar">
+    <input id="q" type="search" placeholder="Filter problems or entities (e.g. Booking, Strategy, Cache, #13)…">
+    <button id="quizBtn" type="button" title="Blur entity tables so you can recall them from memory, click a card to reveal">Quiz mode: OFF</button>
+    <div class="legend">
+      <span class="k cls">class = stateful / facade</span>
+      <span class="k rec">record = immutable data</span>
+      <span class="k ifc">interface = pluggable rule</span>
+      <span class="k enm">enum = states / types</span>
+    </div>
+  </div>
+
+  <div id="content"></div>
+</main></div>
+
+<script>
+const PARTS = [
+  [1, "Part 1 — OOP Foundations, Games & Billing"],
+  [2, "Part 2 — Concurrency, Bookings & Messaging"],
+  [3, "Part 3 — Engines, Infra & Simulations"],
+  [4, "Part 4 — Libraries, Schedulers & GenAI / RAG"]
+];
+
+// [num, part, slug, title, level, shortExplanation, [[entity, kind, definition], ...], notAClass, mnemonic]
+const DATA = [
+  [1,1,"tictactoe","Tic Tac Toe","easy",
+   "Two players place X and O on an n×n grid until one completes a row, column, or diagonal, or the board fills. <b>Core idea:</b> separate <code>Board</code> (dumb grid storage) from <code>Game</code> (turn rules), and track row/col/diag ±1 counters for O(1) win checks.",
+   [["Game","cls","Facade: enforces turn order, runs win/draw check, keeps move history for undo."],
+    ["Board","cls","Holds the n×n grid; checks bounds and whether a cell is empty."],
+    ["Player","rec","Immutable player name and symbol."],
+    ["Symbol","enm","X or O."],
+    ["Move","rec","Immutable (row, col, player) saved on a stack for undo."],
+    ["WinStrategy","ifc","Checks if the last move won (O(1) ±1 line counters vs K-in-a-row)."],
+    ["GameStatus","enm","IN_PROGRESS, WON, DRAW."]],
+   "Cell (Symbol[][] is enough), Turn (just index 0/1).",
+   "B-P-G-W + ±1 counters"],
+
+  [2,1,"twitter","Twitter (News Feed)","medium",
+   "Users post tweets, follow others, and read the 10 newest tweets from themselves + followees. <b>Core idea:</b> store each user's tweets newest-first, then merge followees' top lists with a max-heap (k-way merge) behind a swappable <code>FeedStrategy</code>.",
+   [["TwitterService","cls","Public API facade: postTweet, follow, unfollow, getNewsFeed."],
+    ["User","rec","User id and handle."],
+    ["Tweet","rec","Immutable tweet id, authorId, text, and monotonic timestamp."],
+    ["TweetStore","cls","Per-user newest-first tweet list; assigns ids and timestamps."],
+    ["FollowGraph","cls","Map of userId → set of followee ids."],
+    ["FeedStrategy","ifc","Builds the feed (Pull k-way heap merge now; Push/Hybrid for scale)."]],
+   "Feed (computed result, not stored), Follow (just an id pair in FollowGraph).",
+   "P-F-U-G + MERGE K"],
+
+  [3,1,"pizza","Pizza Billing System","easy",
+   "Build custom pizzas (base + size + any toppings) and print an itemised bill with best discount and tax. <b>Core idea:</b> wrap toppings around a base pizza with <b>Decorator</b> (avoids class explosion), pick best discount via <b>Strategy</b>, then apply tax on integer cents.",
+   [["BillingService","cls","Computes subtotal → best discount → tax and returns the Bill."],
+    ["Pizza","ifc","Common contract: description() and price() in cents."],
+    ["BasePizza","cls","Concrete pizza with name, size, and base price."],
+    ["ToppingDecorator","cls","Wraps a Pizza and adds one topping's name and price."],
+    ["Topping","rec","Topping name and price."],
+    ["Menu","cls","Price catalogue; builds decorated pizzas cleanly."],
+    ["OrderItem","rec","A Pizza plus quantity."],
+    ["DiscountRule","ifc","Strategy returning the discount cents an order qualifies for."],
+    ["Bill","rec","Immutable snapshot: line items, subtotal, discount, tax, total."]],
+   "Size (simple enum key), Tax (single rate field until regional rules exist).",
+   "WRAP · SUM · BEST · TAX"],
+
+  [4,1,"shuffle","Music Player Shuffle Algorithm","medium",
+   "Play every song in a playlist once in random order before repeating, with next/previous and live add/remove. <b>Core idea:</b> permute a copy of songs with Fisher–Yates (<code>rand(0..i)</code> inclusive), deal one per <code>next()</code>, and record played songs with a cursor for <code>previous()</code>.",
+   [["ShufflePlayer","cls","Owns song library, upcoming shuffled queue, and history + cursor."],
+    ["Song","rec","Immutable id, title, artist."],
+    ["ShuffleStrategy","ifc","Produces one shuffled ordering of a song list."],
+    ["FisherYatesShuffle","cls","True uniform O(n) permutation without replacement."],
+    ["ArtistSpreadShuffle","cls","Spaces out songs by the same artist so it 'feels' random."]],
+   "Playlist (just the song list inside player), Round (one refill of upcoming queue).",
+   "DECK · DEAL · REMEMBER"],
+
+  [5,1,"splitwise","Splitwise","medium",
+   "Record shared expenses (equal, exact, or percent), track net balances, and settle up with minimal transfers. <b>Core idea:</b> compute shares via <code>SplitStrategy</code>, maintain an antisymmetric ledger + per-user net balance, and greedily match biggest creditor with biggest debtor using two max-heaps.",
+   [["SplitwiseService","cls","Facade: addExpense, getBalances, settle, simplifyDebts."],
+    ["User","rec","User id and name."],
+    ["Expense","rec","Payer, total cents, and resulting list of Splits."],
+    ["Split","rec","One participant and their exact share in cents."],
+    ["SplitStrategy","ifc","Validates inputs and computes Splits (Equal, Exact, Percent)."],
+    ["BalanceSheet","cls","Pairwise ledger (A→B = −B→A) and net balance per user."],
+    ["Transfer","rec","Suggested settlement payment: fromUser, toUser, amountCents."]],
+   "Balance (just a long in the map), Group (partition key added later).",
+   "SPLIT · LEDGER · NET · GREEDY"],
+
+  [6,1,"coffee","Coffee Shop Ordering & Receipt System","medium",
+   "Take customised drink orders at the counter, send them to baristas via a queue, track status, and print a receipt. <b>Core idea:</b> assemble drinks with <b>Builder</b>, decouple counter and baristas with a <code>BlockingQueue</code>, and guard status changes with an enum <b>State Machine</b>.",
+   [["CoffeeShop","cls","Facade: places orders, pushes to barista queue, advances order states."],
+    ["MenuItem","rec","Drink name and base price per size."],
+    ["AddOn","rec","Extra shot, syrup, oat milk + price."],
+    ["OrderLine","rec","Drink + size + add-ons + qty (built via Builder); computes line price."],
+    ["Order","cls","Order id, lines, and current OrderStatus; validates transitions."],
+    ["OrderStatus","enm","PLACED → PREPARING → READY → COMPLETED (CANCELLED only from PLACED)."],
+    ["Receipt","rec","Immutable bill summary (subtotal, tax, total)."],
+    ["ReceiptFormatter","ifc","Renders a Receipt as text, JSON, or HTML."]],
+   "Barista (worker thread calling startNext(), no domain state).",
+   "BUILD · PLACE · QUEUE · STATE · PRINT"],
+
+  [7,1,"scheduler","Task Scheduler (In-Memory)","medium",
+   "Schedule tasks to run after a delay with priority, supporting cancellation and graceful shutdown. <b>Core idea:</b> a dispatcher waits on a min-heap ordered by <code>runAt</code> (waking early if an earlier task arrives), moves due tasks to a priority ready-queue, and workers execute them.",
+   [["TaskScheduler","cls","Public API (schedule, cancel, shutdown); owns heap, ready queue, threads."],
+    ["ScheduledTask","cls","Runnable job + runAt + priority + FIFO seq + AtomicReference status."],
+    ["TaskStatus","enm","SCHEDULED, READY, RUNNING, COMPLETED, FAILED, CANCELLED."],
+    ["Dispatcher","oth","Background thread: awaits earliest runAt on Condition, moves due tasks."],
+    ["Worker","oth","Pool thread: blocks on priority ready-queue and runs tasks safely."]],
+   "Future/TaskHandle (taskId + status() is enough for core scope).",
+   "WHEN-heap · WHICH-queue · WAIT-signal"],
+
+  [8,2,"ratelimiter","Rate Limiter","medium",
+   "Allow at most N requests per window per client/endpoint and return <code>retryAfter</code> when rejected. <b>Core idea:</b> map each key to its own per-key <code>Limiter</code> via <code>computeIfAbsent</code>, refill/slide lazily using an injected <code>Clock</code>, and synchronize per key.",
+   [["RateLimiter","cls","Facade: resolves rule, fetches/creates per-key Limiter, returns Decision."],
+    ["RuleConfig","rec","Algorithm type, max requests, and window/refill rate."],
+    ["Limiter","ifc","Per-key state: tryAcquire(now) → Decision."],
+    ["TokenBucket / SlidingWindowLog","cls","Concrete algorithms (lazy token refill vs exact timestamp log)."],
+    ["Decision","rec","allowed flag, remaining quota, retryAfterMs."],
+    ["Clock","ifc","Injectable time source for deterministic unit tests."]],
+   "Request / Client objects (only key string + timestamp matter).",
+   "KEY · RULE · BUCKET · DECIDE"],
+
+  [9,2,"chess","Chess Game","hard",
+   "Enforce chess rules on an 8×8 board, rejecting moves that leave your own king in check and detecting checkmate/stalemate. <b>Core idea:</b> each <code>Piece</code> checks movement geometry, <code>Board</code> checks path blocking, and <code>ChessGame</code> checks king safety via make-move → <code>isAttacked</code> → unmake.",
+   [["ChessGame","cls","Owns turn, status, move history; enforces king safety and mate/stalemate."],
+    ["Board","cls","8×8 Piece grid; checks clear paths, locates kings, tests square attacks."],
+    ["Piece (+6 subclasses)","cls","Abstract color + polymorphic canMove() geometry per piece type."],
+    ["Position","rec","Immutable (row, col) value object (parses 'e2')."],
+    ["Move","rec","Command object storing from, to, moved/captured piece for undo/unmake."],
+    ["Color / GameStatus","enm","WHITE, BLACK; ACTIVE, CHECK, CHECKMATE, STALEMATE."]],
+   "Square/Cell (nullable Piece[][] is simpler), MoveValidator (split cleanly across Piece + Game).",
+   "GEOMETRY · PATH · SAFETY · STATUS"],
+
+  [10,2,"waitlist","Restaurant Waitlist API","medium",
+   "Walk-in parties join a waitlist, get notified when a fitting table opens, and forfeit the hold if late. <b>Core idea:</b> group waiting parties into FIFO queues by party size, scan only size buckets that fit the freed table, pick earliest arrival, and place a timed hold.",
+   [["WaitlistService","cls","Facade: join, cancel, status, seat, onTableFreed, expireHolds."],
+    ["Party","cls","Id, name, size, arrival seq, PartyStatus, offered table + hold expiry."],
+    ["Table","cls","Table id, seat capacity, and free/occupied state."],
+    ["PartyStatus","enm","WAITING → NOTIFIED (held) → SEATED, or CANCELLED / NO_SHOW."],
+    ["WaitInfo","rec","Read model: queue position, estimated wait, current status."],
+    ["Notifier / Clock","ifc","Sends SMS/push outside lock; provides testable time for hold expiry."]],
+   "Waitlist (just the size-bucket map in service).",
+   "BUCKET · FIT · FIRST · HOLD"],
+
+  [11,2,"meetingrooms","Meeting Room Booking System","medium",
+   "Book a suitable free room for a time slot and headcount with zero double-bookings. <b>Core idea:</b> filter rooms by capacity/features, rank via strategy, and do an O(log n) neighbour overlap check + insert inside that room's <code>TreeMap</code> lock using half-open <code>[start, end)</code> intervals.",
+   [["BookingService","cls","Facade: book auto-picked room, book specific room, cancel, list free rooms."],
+    ["Room","rec","Room id, capacity, and feature set (e.g. PROJECTOR)."],
+    ["RoomCalendar","cls","Per-room TreeMap<start, Booking> + lock; atomic floor/ceiling tryAdd."],
+    ["Booking","rec","Booking id, roomId, Interval, organiser, headcount."],
+    ["Interval","rec","Validated half-open [start, end); overlaps iff s1 < e2 && s2 < e1."],
+    ["RoomSelectionStrategy","ifc","Orders eligible rooms (e.g. smallest fitting capacity first)."]],
+   "30-min grid slots (wastes space and can't express arbitrary times like 10:15–10:40).",
+   "FILTER · ORDER · FLOOR-CEIL · LOCK"],
+
+  [12,2,"rental","Vehicle Renting System","medium",
+   "Search available vehicles by branch/type/dates, reserve, pick up, and return with late-fee calculation. <b>Core idea:</b> availability is a per-vehicle reservation calendar (never a boolean); atomically hold non-overlapping periods per vehicle and freeze the price quote.",
+   [["RentalService","cls","Facade: search, reserve, pickUp, returnVehicle, cancel."],
+    ["Vehicle","cls","Id, VehicleType, branchId, reservation list, and atomic tryHold lock."],
+    ["Reservation","cls","Customer, vehicle, Period, frozen quote, ReservationStatus, final bill."],
+    ["Period","rec","Half-open [start, end) date-time range with overlap check."],
+    ["PricingStrategy","ifc","Computes base trip price and late-return fee."],
+    ["VehicleType / ReservationStatus","enm","BIKE, CAR, SUV; RESERVED → ACTIVE → COMPLETED / CANCELLED."]],
+   "Car/SUV subclasses (differ only in rate data, so enum + rate table wins).",
+   "SEARCH · HOLD · PRICE · LIFECYCLE"],
+
+  [13,2,"movies","Movie Ticket Booking System","hard",
+   "Hold chosen seats for 10 minutes during payment, then confirm or auto-release with zero double-booking. <b>Core idea:</b> two-phase reservation under a per-<code>Show</code> lock — atomically hold ALL requested seats with an expiry timestamp, treat expired holds as free lazily, and make <code>confirm(holdId)</code> idempotent.",
+   [["BookingService","cls","Facade: holdSeats, confirm, release, getAvailableSeats."],
+    ["Show","cls","Movie + screen + start time; owns seat-state map and the show lock."],
+    ["Seat","rec","Seat id ('A1') and SeatType (REGULAR, PREMIUM)."],
+    ["SeatState","enm","AVAILABLE → HELD (with TTL) → BOOKED."],
+    ["Hold","rec","Temporary claim: holdId, seats, userId, expiresAt, quoted amount."],
+    ["Booking","rec","Final confirmed ticket record tied to holdId and paymentRef."],
+    ["PricingStrategy / Clock","ifc","Calculates seat prices; supplies time for lazy hold expiry."]],
+   "ShowSeat wrapper class (maps inside Show avoid per-seat object bloat).",
+   "HOLD · PAY · CONFIRM · or EXPIRE"],
+
+  [14,2,"pubsub","Pub-Sub System for Delivery Drivers","medium",
+   "Broadcast zone order offers to matching online drivers without blocking on slow apps; first driver to accept wins. <b>Core idea:</b> topic → copy-on-write subscription list with predicates, non-blocking bounded inbox per subscriber with drop policy, and atomic <code>putIfAbsent</code> order claim.",
+   [["Broker","cls","Manages topic → subscriptions; publishes matching messages non-blockingly."],
+    ["DispatchService","cls","Domain layer: zone topics, driver location updates, atomic acceptOffer."],
+    ["Subscription","rec","Pairs a Subscriber with a message Filter predicate on a topic."],
+    ["Subscriber","cls","Bounded inbox queue + OverflowPolicy (represents driver/customer app)."],
+    ["Message","rec","Immutable id, topic name, and payload."],
+    ["OverflowPolicy","enm","DROP_OLDEST or DROP_NEWEST when a subscriber's inbox is full."]],
+   "Topic class (a map key → CopyOnWriteArrayList is enough in memory).",
+   "TOPIC · FILTER · INBOX · CLAIM"],
+
+  [15,3,"packages","Package System with Dependencies","medium",
+   "Install packages after their dependencies, reject circular dependencies with the cycle path, block unsafe uninstalls, and clean up orphans. <b>Core idea:</b> DFS post-order gives install order, White/Gray/Black colouring catches cycles, and reverse-dependency edges guard uninstall + orphan cleanup.",
+   [["PackageManager","cls","install, uninstall, plan; tracks installed, explicit set, reverse dependents."],
+    ["Registry","cls","Catalogue of available Packages by name."],
+    ["Package","rec","Immutable name, version, and list of dependency names."],
+    ["CycleException","oth","Thrown with the exact cycle path when DFS hits a GRAY node."]],
+   "Graph / Node wrapper classes (Package.dependsOn + reverse map IS the graph).",
+   "PLAN · COLOUR (W-G-B) · REVERSE · ORPHANS"],
+
+  [16,3,"cache","Configurable Cache","medium",
+   "Fixed-capacity in-memory key-value cache with pluggable LRU/LFU/FIFO eviction, lazy TTL expiry, read-through loader, and stats. <b>Core idea:</b> <code>Cache</code> owns storage and TTL checks while delegating victim choice to an O(1) <code>EvictionPolicy</code> configured via a Builder.",
+   [["Cache<K,V>","cls","Thread-safe get/put/remove, lazy TTL check on read, hit/miss counters."],
+    ["EvictionPolicy<K>","ifc","Hooks: onInsert, onAccess, onRemove, and evictVictim()."],
+    ["LruPolicy / LfuPolicy / FifoPolicy","cls","O(1) policies (linked hash order, freq buckets + minFreq, FIFO queue)."],
+    ["Cache.Builder","cls","Validates capacity, policy, TTL, loader, and builds Cache."],
+    ["CacheStats","rec","Immutable snapshot of hits, misses, evictions."],
+    ["Clock","ifc","Time source for deterministic TTL expiry tests."]],
+   "Public Entry class (kept private; callers only pass keys and values).",
+   "STORE · HOOK · VICTIM · EXPIRE"],
+
+  [17,3,"find","Linux Find Command API","medium",
+   "Walk a directory tree up to <code>maxDepth</code> and return files matching composable criteria (name glob, size, type, AND/OR/NOT). <b>Core idea:</b> iterative stack DFS walks directories while <b>Specification + Composite</b> lets filters combine arbitrarily without touching traversal code.",
+   [["FindCommand","cls","Iterative stack DFS respecting maxDepth; tests each node with Filter."],
+    ["FindQuery (+Builder)","rec","Validated root node, root Filter, and maxDepth."],
+    ["Filter","ifc","matches(entry) + fluent and() / or() / negate() combinators."],
+    ["NameFilter / SizeFilter / TypeFilter","cls","Leaf specifications (glob regex, size comparison, file vs dir)."],
+    ["AndFilter / OrFilter / NotFilter","cls","Composite filters combining child Filters."],
+    ["FileEntry","cls","File or directory node with name, size, isDirectory, children."]],
+   "Visitor over tree (plain DFS + Filter is much simpler for a single search op).",
+   "WALK · TEST · COMBINE"],
+
+  [18,3,"coaster","Roller Coaster Simulator","medium",
+   "Simulate riders queueing and fixed-capacity cars loading one at a time, departing when full or after <code>maxWait</code>, riding, and unloading in order. <b>Core idea:</b> controller owns time via deterministic <code>step()</code> executing five phases in strict order each tick.",
+   [["RollerCoaster","cls","Owns rider queue, car queue, loading platform, and tick step()."],
+    ["Car","cls","Capacity, current riders, CarState, ride ticks left, platform wait ticks."],
+    ["CarState","enm","WAITING → LOADING → RUNNING → UNLOADING."],
+    ["Rider","rec","Rider id and arrivalTick (used to compute wait-time stats)."]],
+   "Track / Clock classes (ride duration is an int; tick counter IS the clock).",
+   "U-A-P-B-D every tick"],
+
+  [19,3,"elevator","Elevator System","medium",
+   "Dispatch hall calls (floor + up/down) across multiple elevators and move cars efficiently without starving floors. <b>Core idea:</b> <code>DispatchStrategy</code> picks the best car (committed on-the-way > idle > nearest), and each <code>Elevator</code> sweeps floors using the <b>SCAN</b> algorithm.",
+   [["ElevatorController","cls","Accepts hall calls, delegates car choice to DispatchStrategy, runs step()."],
+    ["Elevator","cls","Current floor, Direction, active Request set; executes 1-floor SCAN step."],
+    ["Request","rec","Value object (floor, RequestType) so duplicate button presses deduplicate."],
+    ["Direction / RequestType","enm","UP, DOWN, IDLE; PICKUP_UP, PICKUP_DOWN, DESTINATION."],
+    ["DispatchStrategy","ifc","Selects which elevator serves a hall call (tiered direction-aware)."]],
+   "Floor / Button classes (floor is just an int; methods represent button presses).",
+   "TRAVEL blind · STOP aware · REVERSE when clear"],
+
+  [20,3,"parking","Parking Lot Management System","easy",
+   "Assign entering vehicles the nearest best-fitting spot, issue a ticket, and charge by duration on exit. <b>Core idea:</b> keep a sorted <code>TreeSet</code> of free spots per <code>SpotType</code>; pop the nearest fitting spot atomically on entry and return it on exit.",
+   [["ParkingLot","cls","Facade: park, unpark, availability; maps active ticketId → Ticket."],
+    ["SpotAllocator","cls","Per-SpotType TreeSet of free spots; atomic pollFirst / release."],
+    ["Spot","rec","Spot id, level, spotNumber (sort key), and SpotType."],
+    ["Vehicle","rec","License plate and VehicleType."],
+    ["VehicleType / SpotType","enm","MOTORCYCLE, CAR, LARGE — encodes ordered fitting SpotTypes."],
+    ["Ticket / Receipt","rec","Entry record (spot, entryTime); exit record (+ exitTime, feeCents)."],
+    ["PricingStrategy","ifc","Computes fee in cents from VehicleType and parked minutes."]],
+   "Vehicle subclasses or Gate classes (enum fit rules + concurrent park() calls suffice).",
+   "FIT · NEAREST · TICKET · PRICE"],
+
+  [21,3,"spreadsheet","Spreadsheet Engine","hard",
+   "Support numbers and formulas like <code>=SUM(A1:B2)*2</code>, recompute only affected cells in dependency order, and reject cycles. <b>Core idea:</b> parse formulas once into an <b>AST</b>, maintain two-way dependency edges, check cycles on write, and recalculate dirty dependents in topological order.",
+   [["Spreadsheet","cls","Owns cell map + dependents graph; validates cycles and runs topo recalc."],
+    ["Cell","cls","Raw text, parsed Expr AST, cached value/CellError, current dependencies."],
+    ["Parser","cls","Tokenizer + recursive-descent parser respecting operator precedence."],
+    ["Expr (Num, Ref, Neg, Bin, Range, Func)","ifc","AST nodes implementing eval(sheet) and refs()."],
+    ["CellError / CycleException","oth","Propagated cell value (#DIV/0!) vs rejected circular edit."]],
+   "Row / Column classes ('A1' string keys are sparse and simpler).",
+   "PARSE · LINK · CHECK · ORDER · EVAL"],
+
+  [22,4,"datetime","Date and Time Library","hard",
+   "Immutable java.time-style dates, times, UTC instants, offsets, exact vs calendar math, and pattern format/parse. <b>Core idea:</b> separate timeline (<code>Instant</code>) from wall-clock (<code>LocalDateTime</code>) and exact <code>Duration</code> from calendar-clamping <code>Period</code>; do date math via epoch-day integers.",
+   [["LocalDate","cls","Validated (y, m, d); O(1) epoch-day conversion and month-clamped math."],
+    ["LocalDateTime","rec","LocalDate + secondOfDay; handles day carry on plus(Duration)."],
+    ["Instant","rec","Epoch seconds on the universal UTC timeline."],
+    ["OffsetDateTime","rec","LocalDateTime + UTC offsetSeconds; bridges to/from Instant."],
+    ["Duration / Period","rec","Exact seconds vs calendar (years, months, days)."],
+    ["DateTimeFormatter","cls","Compiles pattern ('yyyy-MM-dd HH:mm') into tokens for format & strict parse."]],
+   "Mutable Calendar (thread-unsafe trap that java.time replaced).",
+   "I-L-O + D≠P, via EPOCH"],
+
+  [23,4,"cron","Task Scheduler II (Cron, Retries & Workers)","hard",
+   "Run recurring cron/fixed-rate jobs across multiple planners and workers without duplicate runs or lost crashes. <b>Core idea:</b> planners idempotently insert runs using unique key <code>(jobId, scheduledAt)</code>; workers claim due runs with a timed <b>lease + fencing token</b> and retry failures with exponential backoff.",
+   [["Planner","cls","Computes next fire times via Schedule and inserts unique JobRuns."],
+    ["Worker","cls","Claims due/expired-lease runs, executes handler, reports fenced result."],
+    ["JobStore","cls","Durable run table: insertIfAbsent, claimDue, fenced succeed/fail."],
+    ["JobDef","rec","Job id, Schedule, handler, maxAttempts, baseBackoff."],
+    ["JobRun","cls","One execution: natural key, state, attempt, leaseOwner, leaseExpiry, token."],
+    ["Schedule (Cron, FixedRate)","ifc","nextAfter(instant) → next fire timestamp."]],
+   "Separate RetryRun entity (a retry is the same JobRun with attempt+1 and new availableAt).",
+   "PLAN-once · CLAIM-lease · FENCE-finish · RETRY-or-DEAD"],
+
+  [24,4,"ingestion","Document Ingestion Engine (RAG)","hard",
+   "Ingest PDF/HTML/Markdown/Slack docs into clean, metadata-rich chunks and sync edits incrementally to a vector index. <b>Core idea:</b> registry picks a format <code>Parser</code> → cleaner chain → content hash check → section-aware <code>Chunker</code> → content-addressed chunk IDs so re-ingesting diffs only changed chunks.",
+   [["IngestionPipeline","cls","Orchestrates parse → clean → hash → chunk → id → version diff."],
+    ["Parser (Md/Html/Slack/Pdf)","ifc","Converts raw bytes into structured Sections by MIME type."],
+    ["Section","rec","Heading path, body text, and source metadata (page, author, ACL)."],
+    ["TextCleaner","ifc","Composable cleaning step (whitespace, boilerplate, PII redaction)."],
+    ["Chunker (Recursive/Semantic)","ifc","Splits section text into bounded chunks."],
+    ["Embedder","ifc","Maps chunk text to float vector."],
+    ["Chunk / IngestResult","rec","Stable hash id + text + metadata; diff summary (added/removed ids)."],
+    ["VersionStore / DocVersion","cls","Tracks per-doc content hash and active chunk ids for incremental diff."]],
+   "Ordinal chunk IDs like doc_0, doc_1 (inserting 1 paragraph shifts all IDs and re-embeds everything).",
+   "P-C-H-C-I-D (Parse · Clean · Hash · Chunk · Id · Diff)"],
+
+  [25,4,"hybrid","Modular Hybrid Search Retriever","hard",
+   "Combine keyword BM25 search and dense vector search, fuse rankings, and cross-encoder rerank the top candidates. <b>Core idea:</b> fan out metadata-filtered query to sparse + dense <code>Retriever</code>s, merge by rank via <b>Reciprocal Rank Fusion</b> (avoids raw-score mismatch), and rerank only top-M.",
+   [["HybridRetriever","cls","Pipeline facade: fan-out retrievers → FusionStrategy → Reranker → top-k."],
+    ["Retriever (Bm25, Dense)","ifc","search(query, k, filter) → ranked Scored candidates."],
+    ["Embedder","ifc","Encodes queries and documents into dense vectors."],
+    ["FusionStrategy (Rrf, Weighted)","ifc","Combines multiple ranked lists (RRF: Σ 1/(60 + rank))."],
+    ["Reranker","ifc","Cross-encoder joint scorer applied only to top-M fused docs."],
+    ["Doc / Scored / Result","rec","Corpus document; (docId, score); final item with per-stage rank breakdown."]],
+   "Raw score addition bm25 + cosine (uncalibrated scales break per query).",
+   "FAN-OUT · FUSE by RANK · RERANK the FEW"],
+
+  [26,4,"ragfsm","Multi-turn RAG Conversation State Machine","hard",
+   "Handle follow-up chat turns by routing between history, tool call, clarification, or rewritten retrieval with self-grading retries. <b>Core idea:</b> explicit per-turn <b>State Machine</b> routes first, rewrites pronouns using conversation history, grades retrieved docs, and bounds retry loops before honest fallback.",
+   [["ConversationManager","cls","Executes the state machine per user turn and updates history."],
+    ["ConversationHistory","cls","Recent turn window, rolling summary, active focus entity, grounded doc ids."],
+    ["TurnContext","cls","Mutable state of one turn: raw/rewritten query, route, docs, retries, path."],
+    ["State / Route","enm","ROUTE, REWRITE, RETRIEVE, GRADE, GENERATE, FALLBACK; route types."],
+    ["Router / QueryRewriter / RelevanceGrader","ifc","Pluggable step policies (classify intent, resolve coreference, grade docs)."],
+    ["Retriever / Tool / Generator","ifc","Action interfaces for KB search, live tool calls, and answer synthesis."],
+    ["Turn / KbDoc","rec","Stored turn record with telemetry path; knowledge-base chunk."]],
+   "Single mega-prompt doing routing + retrieval + grading (untestable and unbounded).",
+   "R-R-R-G-G (Route · Rewrite · Retrieve · Grade · Generate)"],
+
+  [27,4,"grounding","Post-generation Grounding Validation Layer","hard",
+   "Verify every factual sentence in an LLM answer against retrieved chunks, fix citations, and strip or abstain on hallucinations. <b>Core idea:</b> split answer into sentences, skip non-claims, score each claim against chunks (entailment + exact numbers), compute confidence, and run a fallback policy if ungrounded.",
+   [["Validator","cls","Pipeline: split → detect claims → score against chunks → confidence → fallback."],
+    ["ClaimDetector","ifc","Filters factual claims vs greetings/hedges."],
+    ["SupportScorer","ifc","Scores (sentence, chunk) support ∈ [0,1] + checks numeric/entity match."],
+    ["FallbackPolicy (Strip, Abstain)","ifc","Removes unsupported sentences or abstains safely when below threshold."],
+    ["SentenceCheck / ValidationReport","rec","Per-sentence best chunk + verdict; final answer, confidence, action taken."],
+    ["Chunk / Verdict / Action","enm","Evidence chunk; SUPPORTED/UNSUPPORTED/CONTRADICTED; PASS/STRIPPED/ABSTAINED."]],
+   "One whole-answer similarity score (can't pinpoint bad sentences or fix citations).",
+   "SPLIT · SKIP · SCORE · VERDICT · CONFIDENCE · FALLBACK"]
+];
+
+const KIND_LABEL = {cls:"class", rec:"record", ifc:"interface", enm:"enum", oth:"role / err"};
+
+(function render(){
+  const byPart = {1:[],2:[],3:[],4:[]};
+  DATA.forEach(d => byPart[d[1]].push(d));
+
+  let html = "";
+  PARTS.forEach(([pNum, pTitle]) => {
+    html += `<div class="part-hdr" id="part${pNum}">${pTitle}</div>`;
+    let navHtml = "";
+    byPart[pNum].forEach(d => {
+      const [num, part, slug, title, lvl, exp, ents, skip, mn] = d;
+      navHtml += `<a href="#p${num}">#${num} ${title}</a>`;
+      const rows = ents.map(([e,k,def]) =>
+        `<tr><td>${e.replace(/</g,"&lt;")}</td><td><span class="k ${k}">${KIND_LABEL[k]}</span></td><td>${def}</td></tr>`
+      ).join("");
+      html += `<section class="prob" id="p${num}" data-search="${(num+' '+title+' '+exp+' '+ents.map(x=>x[0]+' '+x[2]).join(' ')).toLowerCase().replace(/"/g,'')}">
+        <div class="ph">
+          <h3><span class="num">#${num}</span> ${title}</h3>
+          <span class="lvl ${lvl}">${lvl[0].toUpperCase()+lvl.slice(1)}</span>
+          <a class="full" href="part-${part}.html#${slug}">Full notes →</a>
+        </div>
+        <div class="exp">${exp}</div>
+        <div class="ents">
+          <table><thead><tr><th>Entity</th><th>Kind</th><th>Definition (single responsibility)</th></tr></thead><tbody>${rows}</tbody></table>
+          <div class="foot">
+            <span><b>Skip (not a class):</b> ${skip}</span>
+            <span class="mn">Memory hook: ${mn}</span>
+          </div>
+        </div>
+      </section>`;
+    });
+    document.getElementById("nav"+pNum).innerHTML = navHtml;
+  });
+  document.getElementById("content").innerHTML = html;
+
+  document.getElementById("q").addEventListener("input", e => {
+    const v = e.target.value.trim().toLowerCase();
+    document.querySelectorAll(".prob").forEach(el => {
+      el.style.display = (!v || el.dataset.search.includes(v)) ? "" : "none";
+    });
+  });
+
+  const btn = document.getElementById("quizBtn");
+  btn.addEventListener("click", () => {
+    const on = document.body.classList.toggle("quiz");
+    if (!on) document.querySelectorAll(".prob.peek").forEach(el => el.classList.remove("peek"));
+    btn.textContent = "Quiz mode: " + (on ? "ON (click card to reveal)" : "OFF");
+    btn.classList.toggle("on", on);
+  });
+
+  document.getElementById("content").addEventListener("click", e => {
+    if (!document.body.classList.contains("quiz")) return;
+    const card = e.target.closest(".prob");
+    if (card && !e.target.closest("a")) card.classList.toggle("peek");
+  });
+})();
+</script>
+</body></html>
