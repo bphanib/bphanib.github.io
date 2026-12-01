@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 3: Locking Strategies</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 3</h1>
+<p class="sub">How pessimistic row locks and optimistic version checks prevent lost updates, and how to choose between them. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li class="now">Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two clerks and one passbook</h3>
+<p>Imagine an old-fashioned bank branch where each account has a physical passbook. Two clerks both need to update the same account at the same time.</p>
+<p>The pessimistic clerk walks to the shelf, physically takes the passbook into his office, and closes the door. Until he finishes and puts it back, no other clerk can update that account. Safe, simple, and annoying if he starts making phone calls while holding the book.</p>
+<p>The optimistic clerk does not take the book. He copies the page number and balance onto his worksheet, calculates the update, and walks to the counter. At the counter there is a stamp showing the current page version. If the page changed since he copied it, the counter clerk says: "Someone else updated this while you were working — copy it again and redo your calculation." If nobody changed it, the update is accepted.</p>
+<p>Those two clerks are the two great locking strategies in databases. Neither is morally better. Each wins in a different kind of crowd.</p>
+
+<h3>The baseline bug: the lost update</h3>
+<p>Before choosing a strategy, understand the bug they prevent. An account has balance 100. Two payments arrive: one adds 50, one adds 30. The correct final balance is 180. Now watch the classic read-modify-write race.</p>
+<pre>time  transaction A                    transaction B
+----  -------------------------------  -------------------------------
+t1    READ balance = 100
+t2                                     READ balance = 100
+t3    calculate 100 + 50 = 150
+t4                                     calculate 100 + 30 = 130
+t5    WRITE balance = 150
+t6                                     WRITE balance = 130
+t7    COMMIT
+t8                                     COMMIT</pre>
+<p>Final balance: 130. The 50-credit vanished. If B writes first and A second, the final balance is 150 and the 30-credit vanishes. Either way, one update is lost because both transactions calculated from the same stale starting point.</p>
+
+<div class="card callout">
+  <span class="tag">New word: lost update</span>
+  <p>A lost update happens when two transactions read the same value, both compute a new value in application memory, and the later write silently overwrites the earlier one. The database committed both transactions, yet one business effect disappeared.</p>
+</div>
+
+<p>The key insight is that the database never saw the real operation "add 50". It only saw "write 150". Your application hid the meaning of the update by doing arithmetic outside the database.</p>
+
+<h3>Pessimistic locking: SELECT ... FOR UPDATE</h3>
+<p>Pessimistic locking assumes conflict is likely, so it prevents conflict up front. In PostgreSQL or MySQL, the core tool is a row lock.</p>
+<pre>BEGIN;
+
+SELECT balance
+FROM account
+WHERE id = 42
+FOR UPDATE;
+
+-- application checks limits and calculates
+UPDATE account
+SET balance = balance + 50
+WHERE id = 42;
+
+COMMIT;</pre>
+<p>The words <code>FOR UPDATE</code> mean: lock this row as if I intend to write it. Another transaction trying to lock or write the same row waits until the first transaction commits or rolls back. Now the second payment cannot read-then-update in parallel; it effectively queues behind the first. The additions happen one after another, and 180 is preserved.</p>
+<p>For hot rows — and a merchant settlement account can be very hot — this is often the correct design. It is easy to reason about, and correctness matters more than elegance. But there is a price: lock time is throughput. If you hold the row lock for 5 milliseconds, one account can support at most roughly 200 such serialized transactions per second. If you hold it while calling a network service, throughput collapses and other transactions pile up behind you.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: do not hold database locks across network calls</span>
+  <p>A row lock is not a small local variable. Every millisecond you hold it is a millisecond other writers cannot use that row. Validate inputs, call slow external services, and prepare data before the locking transaction whenever possible. Keep the transaction short.</p>
+</div>
+
+<p>A correct transfer pattern locks the accounts, checks balances, updates them, inserts ledger rows, and commits — all inside one transaction, with no unnecessary work inside.</p>
+<pre>BEGIN;
+
+SELECT id, balance
+FROM account
+WHERE id IN (42, 43)
+ORDER BY id
+FOR UPDATE;
+
+UPDATE account SET balance = balance - 10000 WHERE id = 42;
+UPDATE account SET balance = balance + 10000 WHERE id = 43;
+
+INSERT INTO ledger_entry (...) VALUES (...), (...);
+
+COMMIT;</pre>
+<p>The exact balance check is often folded into conditional updates, which Part 6 covers. The point here is the shape: lock, decide, write, commit. Nothing slow belongs between lock and commit.</p>
+
+<h3>NOWAIT and SKIP LOCKED</h3>
+<p>Sometimes waiting is the wrong behavior. PostgreSQL offers useful variants.</p>
+<pre>SELECT id, balance
+FROM account
+WHERE id = 42
+FOR UPDATE NOWAIT;</pre>
+<p><code>NOWAIT</code> means "if I cannot get the lock immediately, fail instead of queueing". That is useful when a fast rejection is better than a large backlog, or when the caller can retry deliberately.</p>
+<p>The interview favorite is different.</p>
+<pre>SELECT id
+FROM jobs
+WHERE status = 'PENDING'
+ORDER BY id
+LIMIT 10
+FOR UPDATE SKIP LOCKED;</pre>
+<p>Imagine ten worker processes pulling jobs from one database table. Without <code>SKIP LOCKED</code>, every worker asks for the first pending rows, all of them collide on the same rows, and most workers wait behind one another. With <code>SKIP LOCKED</code>, a worker says: "give me pending rows, but if another worker has already locked a row, skip it and give me the next one." Each worker receives a different batch without forming a single queue behind the first row.</p>
+
+<div class="card callout">
+  <span class="tag">New word: SKIP LOCKED</span>
+  <p><code>SKIP LOCKED</code> tells the database to ignore rows already locked by another transaction instead of waiting for them. It turns a table into a practical work queue because workers naturally grab different rows.</p>
+</div>
+
+<p>This pattern is loved in interviews because it is concrete, operational, and non-obvious. It also connects naturally to the outbox relay in Part 9.</p>
+
+<h3>Optimistic locking: no waiting, but redo if the world changed</h3>
+<p>Optimistic locking assumes conflicts are rare. It does not lock the row while the application thinks. Instead it adds a version number.</p>
+<pre>UPDATE account
+SET balance = balance + 50,
+    version = version + 1
+WHERE id = 42
+  AND version = 17;</pre>
+<p>The application previously read version 17. The update says: "change this row only if it is still exactly the version I based my work on." If one row is updated, you won. If zero rows are updated, someone else changed the row first. Your work was based on stale reality, so you reload and retry.</p>
+<p>In Java systems using JPA or Hibernate, this is often automatic.</p>
+<pre>@Entity
+class Account {
+    @Id
+    private Long id;
+
+    private long balanceMinor;
+
+    @Version
+    private long version;
+}</pre>
+<p>You do not manually write the version comparison in the normal update path. Hibernate includes it for you and throws an optimistic locking exception when the row has changed underneath you. That convenience is useful, but interviews reward knowing the SQL shape underneath the annotation.</p>
+
+<div class="card callout">
+  <span class="tag">New word: optimistic locking</span>
+  <p>Optimistic locking detects conflict at write time by checking a version or timestamp. It does not prevent two people from starting work concurrently; it prevents both stale writes from succeeding.</p>
+</div>
+
+<p>Optimistic locking shines when the user thinks for a long time. Imagine a support agent editing a merchant profile in a web form. The agent may stare at the screen for five minutes. You cannot hold a database row lock across five minutes of human think-time. Instead you read version 8, let the agent think, and submit with "where version = 8". If another agent saved first, you reject or merge. No database resources were held during the thinking.</p>
+
+<p>Retry design matters. A retry loop should reload the row, redo the business validation, and retry only a bounded number of times. A little jittered backoff — waiting random small amounts before retrying — prevents all losers from colliding again in lockstep. And sometimes the correct response is not retry at all: if the other transaction changed data that invalidates the user's intent, you should show a conflict to the user.</p>
+
+<h3>How to choose</h3>
+<table>
+  <tr><th>Situation</th><th>Better default</th><th>Why</th></tr>
+  <tr><td>Hot money row, short transaction</td><td>Pessimistic</td><td>Conflicts are likely, and retries can become more expensive than orderly waiting.</td></tr>
+  <tr><td>Low-conflict updates</td><td>Optimistic</td><td>No blocking, no lock holding, and very little cost when versions usually match.</td></tr>
+  <tr><td>Long human or workflow think-time</td><td>Optimistic</td><td>You cannot hold database locks across seconds or minutes.</td></tr>
+  <tr><td>Worker queue polling</td><td>FOR UPDATE SKIP LOCKED</td><td>Workers claim different rows without waiting on each other.</td></tr>
+  <tr><td>Multi-row money transfer</td><td>Pessimistic with consistent ordering</td><td>Correctness is paramount, but lock ordering is required to avoid deadlocks.</td></tr>
+</table>
+
+<h3>The dangers interviewers expect you to mention</h3>
+<p>Pessimistic locking introduces deadlock risk. If transaction A locks account 42 and then wants account 43, while transaction B locks account 43 and then wants account 42, neither can proceed. The database detects the cycle and kills one victim. The prevention is consistent lock ordering: always acquire accounts in a deterministic order such as ascending id. Part 4 returns to deadlocks, and Part 13 makes you design deadlock-free in-memory locking by hand.</p>
+<div class="card callout">
+  <span class="tag">New word: lock escalation</span>
+  <p>Lock escalation is a database implementation behavior in which many fine-grained locks are converted into a coarser lock, like a librarian stopping shelf-by-shelf locking and simply locking the whole room. Some database engines use escalation in some situations, but PostgreSQL does not turn many row locks into a full table lock; when interviews mention escalation, ask which database they mean instead of repeating it as a universal law.</p>
+</div>
+
+<p>The related myth is that <code>SELECT ... FOR UPDATE</code> locks the entire table. In PostgreSQL it locks selected rows, though the transaction also takes ordinary table-level intention locks that prevent incompatible schema operations. The practical throughput problem is usually contention on the same rows, not magical table-wide escalation.</p>
+
+<p>Optimistic locking has the opposite disease. On a truly hot row, every transaction may keep losing the version race. One retry loses to a newer write, retries, loses again, and the system burns CPU without committing useful work. This is a retry storm or livelock: everyone is moving, nobody is finishing. When contention is high, orderly waiting can be kinder than endless optimistic retrying.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: synchronized does not solve this</span>
+  <p>A Java <code>synchronized</code> block or <code>ReentrantLock</code> protects only one JVM process. Real services run multiple instances. Requests for the same account can land on different machines, so the database must be the shared arbiter of correctness.</p>
+</div>
+
+<p>The mature answer is not "pessimistic is safe" or "optimistic is scalable". It is: choose based on contention and transaction duration, keep critical sections short, bound retries, and know exactly which failure mode you chose.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>A lost update</strong> happens when two transactions both read 100 and overwrite each other's calculated result.</li>
+    <li><strong><code>SELECT ... FOR UPDATE</code></strong> blocks concurrent writers and is right for hot rows in short transactions.</li>
+    <li><strong><code>SKIP LOCKED</code></strong> lets many workers pull different rows from the same queue without waiting behind one another.</li>
+    <li><strong>Optimistic locking</strong> uses <code>WHERE version = ?</code>; zero rows updated means conflict, reload and retry or report.</li>
+    <li><strong>Choose by contention and duration:</strong> high contention and short work favors pessimistic; low contention or long think-time favors optimistic.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Pessimistic locking serializes access by holding database row locks, so it is appropriate for hot rows when transactions are short. Optimistic locking avoids blocking with a version check, which is better when conflicts are rare or the business transaction includes long think-time, but conflicts must be retried deliberately."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. When exactly does optimistic locking fail badly?</summary>
+  <div class="answer">
+    <p>It fails badly on a hot row where conflicts are normal rather than exceptional. Every transaction reads the current version, calculates, and tries to update. Only one can win a given version; all the others get zero rows updated and must retry.</p>
+    <p>If new writers keep arriving, losers can collide repeatedly. The system spends CPU and database round trips on work that never commits. This is the retry-storm livelock: progress exists somewhere, but many requests are effectively starving.</p>
+    <p>For a hot account balance, bounded retries are not enough comfort. A pessimistic row lock may be better because waiting in line can be cheaper and more predictable than recomputing forever.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Design a worker queue with SKIP LOCKED. What actually happens?</summary>
+  <div class="answer">
+    <p>Each worker begins a transaction, selects a small batch of rows in <code>PENDING</code> status, and uses <code>FOR UPDATE SKIP LOCKED</code>. Rows already locked by another worker are skipped, so worker one might receive jobs 1-10 while worker two receives jobs 11-20 even though both issued almost identical queries.</p>
+    <p>The worker then marks those rows as processing or completed inside the transaction and commits, releasing the locks. If the worker crashes before commit, the transaction rolls back and the jobs become visible to other workers again.</p>
+    <p>This gives you a simple database-backed queue with at-least-once behavior. It does not remove the need for idempotent job processing, because failure after the business effect but before status update can still cause reprocessing.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Why not just synchronize the transfer method in Java?</summary>
+  <div class="answer">
+    <p>Because the lock would exist only inside one application instance. In production there are usually several instances behind a load balancer. Two requests for the same account can land on different machines, and neither machine's local lock knows anything about the other.</p>
+    <p>Even inside one instance, synchronization does not coordinate database transactions crash-safely or provide row-level semantics across all writers, including batch jobs and operational scripts.</p>
+    <p>The database is the shared arbiter because all writers must pass through it. Application locks can be useful local optimizations, but they cannot be the correctness mechanism for shared persistent money state.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Balance starts at 100. Transaction A reads 100 and writes 150 after adding 50. Transaction B reads 100 and writes 130 after adding 30. B commits last. What is the final balance, and what should it have been?</p>
+  <ol>
+    <li>180 final, 180 expected.</li>
+    <li>130 final, 180 expected.</li>
+    <li>150 final, 180 expected.</li>
+    <li>130 final, 160 expected.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Hibernate updates an entity with <code>@Version</code>, but zero rows match the generated update. What does that mean?</p>
+  <ol>
+    <li>The table is missing a primary key.</li>
+    <li>The transaction isolation level is too low.</li>
+    <li>The entity was definitely deleted by the current transaction.</li>
+    <li>The row changed or disappeared after you read it, so your update was based on stale state and must be retried or rejected.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Three workers concurrently select ten pending job rows with <code>FOR UPDATE SKIP LOCKED</code>. What behavior should you expect?</p>
+  <ol>
+    <li>Workers receive mostly disjoint batches because locked rows are skipped rather than waited on.</li>
+    <li>All three receive the same ten rows, but only one may commit.</li>
+    <li>Two workers block until the first finishes the entire queue.</li>
+    <li>The database randomly fails two workers with deadlock errors.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The final write is 130 because B overwrote A's 150, but correct arithmetic is 100 + 50 + 30 = 180. Option A ignores the overwrite. Option C reverses the commit order described in the question. Option D uses incorrect expected arithmetic.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> The version in the database no longer matches the version you read, or the row no longer exists. Either way, your calculation is based on obsolete state. Options A and B are unrelated causes, and option C is wrong because the current transaction is the one observing the failed update, not necessarily the deleter.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> This is exactly the point of <code>SKIP LOCKED</code>: workers do not all pile onto the same first rows. Option B would create massive contention and duplication risk. Option C describes ordinary blocking behavior. Option D is not the intended or normal result.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 3. Say "next" for Part 4: Isolation Levels.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflows - Part 2: Delayed Execution</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Job Scheduler &amp; Workflow Orchestrator &mdash; Part 2</h1>
+<p class="sub">Timing wheels, sorted queues, late firing, clock traps, and how millions of timers become ready without scanning the world. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: jobs, workflows, and why one machine's alarm clock fails</li>
+  <li class="now">Part 2 &mdash; Delayed Execution: how to fire millions of timers at the right second</li>
+  <li>Part 3 &mdash; Leases and Heartbeats: recovering work when a worker dies mid-job</li>
+  <li>Part 4 &mdash; Idempotency: making a job safe to run twice</li>
+  <li>Part 5 &mdash; Durable Workflows: multi-step processes that survive any crash</li>
+  <li>Part 6 &mdash; Partition Scaling: spreading millions of jobs across machines</li>
+  <li>Part 7 &mdash; Timeouts, Retries, and Sagas: the reliability details</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: Temporal, Step Functions, and how teams run them</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The hotel board, now with 500,000 rooms</h3>
+<p>Remember the hotel wake-up board from Part 1? Now imagine the hotel chain grows to 500,000 rooms. The board is huge. Behind the desk sits a receptionist whose only job is to keep asking, for every sticky note, "is it time yet? is it time yet? is it time yet?"</p>
+<p>Most notes say things like "wake this guest in six days" or "next month". Almost every scan is almost entirely wasted effort. Even worse, at midnight hundreds of notes become due at the same second, and the receptionist has to find them all instantly while still checking everything else.</p>
+<p>This is the delayed execution problem. Sleeping jobs are cheap &mdash; they are just rows in a database. The expensive part is noticing, at the right moment, exactly which rows woke up, without continuously touching all the rows that are still asleep.</p>
+
+<h3>The naive answer: scan the table</h3>
+<p>The first design everyone writes is simple. Keep a <code>jobs</code> table with a <code>fire_time</code> column. Every second, a dispatcher runs:</p>
+<pre>
+SELECT id FROM jobs
+WHERE state = 'sleeping'
+  AND fire_time &lt;= now()
+ORDER BY fire_time
+LIMIT 1000;
+</pre>
+<p>Now scale it. You have hundreds of millions of timers, and most will not fire for days. Once per second is 86,400 scans per day. Even with an index, the database keeps answering almost the same question over and over. At midnight, the head of the index becomes a hot spot: thousands of rows share nearly the same fire time, every dispatcher wants them, and each one must be locked, claimed, and updated. Your timer table has become a drum that the whole system beats every second.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Hot spot</span>
+  <p>A <strong>hot spot</strong> is one small piece of the system that receives a wildly unfair share of the traffic. Imagine a stadium with twenty entrances but everyone tries to enter through the same door because it is alphabetically first. In a timer index, the "now" end of the index is that door: every dispatcher keeps touching it, especially during midnight bursts.</p>
+</div>
+
+
+<h3>The better mental model: a round clock face</h3>
+<p>A <strong>timing wheel</strong> replaces the endless scanning with a ring of buckets. Picture a circular clock face divided into 60 buckets, one bucket per second. A timer due 12 seconds from now goes into the bucket 12 positions ahead. A dispatcher does not scan everything. Once per second it advances the hand by one position and looks only inside the current bucket.</p>
+<pre>
+             bucket 0
+        bucket 59      bucket 1
+      bucket 58          bucket 2
+            ...            ...
+      bucket 31 -- current tick --&gt; only this bucket is examined
+</pre>
+<p>That is the entire trick. Instead of asking the whole database "who is due?" every second, time itself tells you where to look. If the current bucket contains 40 timers, you process 40 timers. If it is empty, you do almost nothing.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Timing wheel</span>
+  <p>A <strong>timing wheel</strong> is a ring of time slots, like the numbered spaces around a board game. Each timer is placed in the slot for its due time. When the hand reaches that slot, the timer is due. The important benefit is that you touch only the current slot, not every sleeping timer in the world.</p>
+</div>
+
+<p>But what about a timer due next Tuesday? A 60-slot wheel cannot hold it directly. This is where the calendar analogy helps. In an office, papers for future months are not pinned to today's wall. They sit in a folder marked "this year". When March arrives, someone opens the folder and files March dates into the March planner. When March 12th arrives, those dates are filed into the day.</p>
+<p>Timing wheels do the same thing. Far-future timers live in a coarse overflow wheel: perhaps one bucket per hour, per day, or per month. As their time approaches, they are <strong>cascaded</strong> down into finer wheels. A timer due in 25 hours starts in the day-level wheel, then moves into the hour-level wheel, then into the minute or second wheel. This is called a <strong>hierarchical timing wheel</strong>.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Cascading</span>
+  <p><strong>Cascading</strong> means moving a timer from a coarse bucket into a more precise bucket as its due time gets closer. Think of a birthday card you buy in January for a June birthday. First it goes in the "June" folder. On June 1st it moves to the correct week's tray. On the day itself it lands on your desk. Nothing is checked every day for five months.</p>
+</div>
+
+<p>The wheel can be implemented in memory inside timer-dispatcher processes, while the durable database remains the source of truth. The dispatcher loads a window of timers ahead of time, arranges them in buckets, and writes due jobs back as ready. If the dispatcher crashes, another dispatcher reconstructs the window from the store. The wheel is an accelerator, not the memory.</p>
+
+<h3>The other reasonable answer: a sorted queue</h3>
+<p>Another design is a sorted structure: a priority queue, heap, or sorted index where the nearest due timer is always at the front. The dispatcher asks, "when is the next timer?" If the answer is 10:15:30, it sleeps until then, wakes up, pulls everything due, then sleeps until the new nearest time.</p>
+<p>This is elegant because the dispatcher is idle when nothing is due. It is like a receptionist who sets one alarm for the next wake-up call instead of patrolling the corridors. So why is it not always the winner?</p>
+<ul>
+  <li><strong>Midnight bursts.</strong> The nearest-time answer is fine until 20,000 timers share that nearest time. The front of the sorted structure becomes a hot row or hot key range.</li>
+  <li><strong>Distributed ownership.</strong> A single in-memory heap belongs to one process. If that process dies, ownership must move, and the heap must be rebuilt carefully from durable state.</li>
+  <li><strong>Updates and cancellations.</strong> Heaps are cheap for finding the minimum, but arbitrary cancellation can be awkward unless you keep extra indexes or use lazy deletion.</li>
+</ul>
+
+<h3>Who owns which timer?</h3>
+<p>At large scale one timer dispatcher is not enough. The natural next step is to divide the timer space into partitions, like giving each receptionist a floor of the hotel. Partition 1 owns timers whose IDs hash to 1, partition 2 owns another slice, and so on. Each partition has a dispatcher that reads only its own timers.</p>
+<p>This gives you two wins. First, the work scales horizontally: add machines, assign partitions, spread the ticking. Second, a midnight burst is spread across many machines instead of hammering one index endpoint. But ownership brings the hard questions: what if a dispatcher dies, what if two dispatchers think they own the same partition, and how do you move a partition without firing a timer twice? Hold that thought. Part 6 is all about partitioning, and Part 3's fencing idea will come back to help.</p>
+
+<h3>Being exactly on time is impossible</h3>
+<p>Here is a sentence seniors say calmly: <strong>timers do not fire exactly at their due time; they fire within a promised lateness.</strong> Maybe your service-level objective is "within 5 seconds of due time" or "within 30 seconds". The exact number is a product decision, not a law of nature.</p>
+
+<div class="card callout">
+  <span class="tag">New word: SLO</span>
+  <p>An <strong>SLO</strong>, or service-level objective, is a measurable promise like "99.9% of timers become ready within 10 seconds of their due time." Think of a pizza place promising delivery within 40 minutes. It does not promise the exact second the doorbell rings; it promises a lateness boundary you can measure.</p>
+</div>
+
+<p>Now imagine the system is down for six hours. When it recovers, millions of timers are overdue. Should they all fire immediately? If you say yes, you have built a recovery storm. Every user gets a delayed email at once, every downstream service is hit at once, and the system may fall over again.</p>
+<p>The correct behavior is: mark overdue jobs due, but feed them into workers at a controlled rate. You can stagger them over minutes, prioritize truly urgent classes, and drop or compact jobs where the business says only the latest state matters. For example, if five reminder recalculations are overdue, perhaps only one fresh recalculation is needed.</p>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>"On recovery, fire everything overdue immediately" sounds loyal and correct. It is actually a self-inflicted distributed denial-of-service attack. Recovery must be draining, not detonating.</p>
+</div>
+
+<h3>Clocks: small topic, big incidents</h3>
+<p>Different servers disagree about the time. One machine thinks it is 10:00:00; another thinks it is 10:00:02. If each machine uses its own clock to decide whether a lease or timer expired, you get inconsistent decisions. Use one authority where possible: database time, store-generated timestamps, or monotonic clocks for measuring elapsed durations.</p>
+<p>There are also two different kinds of timers, and mixing them up causes real bugs:</p>
+<ul>
+  <li><strong>Elapsed-time timers</strong> mean "fire after 24 hours have passed." If you create one at 4 pm Monday, it fires at 4 pm Tuesday no matter what daylight-saving rules did.</li>
+  <li><strong>Wall-clock timers</strong> mean "fire when the user's clock says 9 am on Tuesday." This depends on timezone and calendar rules. On daylight-saving days, 2:30 am may not exist at all, or may happen twice.</li>
+</ul>
+<p>Leap seconds are rarer, but they teach the same lesson: civil time is a human rule system, not a smooth machine counter. Store the timezone and the intended policy explicitly.</p>
+
+<h3>The design you should be able to sketch</h3>
+<pre>
+  create timer
+       |
+       v
+  durable timer row: id, fire_time, type, timezone policy, partition
+       |
+       v
+  per-partition dispatcher loads a small near-future window
+       |
+       v
+  in-memory timing wheel or sorted near-term queue
+       |
+       v
+  due rows become READY with atomic updates
+       |
+       v
+  workers pull and execute them under leases
+</pre>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>The naive scan</strong> asks the whole timer table "who is due?" every second. It is fine small, wasteful large, and hot at round-hour bursts.</li>
+    <li><strong>A timing wheel</strong> puts timers into time buckets and examines only the current bucket; far-future timers live in coarse wheels and cascade down.</li>
+    <li><strong>A sorted near-term queue</strong> is a valid alternative, especially for loading windows, but the hot nearest edge and distributed ownership must be handled.</li>
+    <li><strong>Timers have lateness SLOs</strong>, not exact-on-time guarantees; overdue recovery must be rate-limited rather than explosive.</li>
+    <li><strong>Elapsed time is not wall-clock time.</strong> Twenty-four hours and "tomorrow at 9 am in Berlin" are different meanings.</li>
+  </ul>
+  <div class="script">Say this out loud: "I would store timers durably with explicit fire-time semantics, then use partitioned dispatchers that load near-term windows into timing wheels or sorted structures instead of scanning all timers every second. I would promise bounded lateness rather than exact firing, and I would drain overdue backlogs gradually so recovery does not create a second outage."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. With 10 million timers, how do you choose between scanning and a timing wheel?</summary>
+  <div class="answer">
+    <p>Start with numbers rather than fashion. Ten million rows is not huge for a database, but scanning or even touching the due edge every second forever is repeated operational load. Ask: how many fire per second, how far ahead they are created, how clustered the fire times are, and how strict the lateness SLO is.</p>
+    <p>If only a few timers fire each minute and simplicity matters, an indexed scan may be perfectly adequate. If thousands fire per second, or there are big bursts, use a wheel-like dispatcher. A practical hybrid is common: the database remains the durable sorted source; dispatchers atomically claim a small future window, arrange it in memory by buckets, tick through it, and mark jobs ready. That gives you database durability without making the database participate in every single tick.</p>
+    <p>The tradeoff is complexity. Wheels introduce window loading, ownership, recovery, and cascading logic. Scanning is boring but easy. A strong answer says exactly when you would pay the complexity cost.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. The system is down for six hours. Two million timers are overdue. What happens when it comes back?</summary>
+  <div class="answer">
+    <p>First, correctness: every overdue timer is still durable and must not vanish. On recovery, dispatchers scan the overdue edge once, mark or enqueue the timers as due, and ownership is re-established.</p>
+    <p>Second, safety: they must not all execute at once. Put them through normal admission control &mdash; worker capacity, per-queue rate limits, per-tenant caps, and priority. You might spread them over 30 minutes, or process critical payment-expiry timers before low-priority analytics. For jobs where newer input replaces older input, compaction can collapse repeated work.</p>
+    <p>The key interview phrase is <strong>controlled drain</strong>. Recovery is not just "the system is up"; it is a traffic-shape problem. If you fire the whole backlog instantly, downstream databases and APIs see a synchronized spike and the recovery can fail again.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Why not create one operating-system timer or one sleeping thread per job?</summary>
+  <div class="answer">
+    <p>Because that keeps the schedule in process memory and spends operating-system resources on mostly sleeping work. A million timers become a million thread, timer, or callback registrations inside one or a few processes. Deploys and crashes erase them unless you rebuild them, and rebuild storms are themselves expensive.</p>
+    <p>Durable rows are different. A sleeping timer is just data: cheap, queryable, replicated, and independent of any worker. The dispatcher only needs enough in-memory timers to cover a small window ahead. If it dies, the next dispatcher reconstructs that window.</p>
+    <p>Using OS timers for the nearest handful of events inside a dispatcher is fine. Using them as the system of record for millions of jobs is not.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A timer due in eight months is inserted into a timing-wheel system. What is the best behavior?</p>
+  <ol>
+    <li>Put it in the current minute bucket so it will be noticed quickly.</li>
+    <li>Keep checking it every second until eight months pass.</li>
+    <li>Store it in a coarse far-future bucket or slow lane, then cascade it into finer buckets as its due time approaches.</li>
+    <li>Reject it because timing wheels cannot represent more than one hour.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. After a six-hour outage, hundreds of thousands of timers are overdue. What should the recovered system do?</p>
+  <ol>
+    <li>Fire all of them immediately because they are already late.</li>
+    <li>Delete them because their original times have passed.</li>
+    <li>Fire only the first one and ignore the rest.</li>
+    <li>Mark them due but drain them through normal worker capacity, rate limits, and priorities.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A user in Berlin schedules a job for "tomorrow at 2:30 am" on a daylight-saving transition night. Another job is scheduled for "24 hours from now." What is the correct view?</p>
+  <ol>
+    <li>They are the same thing because both are about tomorrow.</li>
+    <li>The first is wall-clock calendar scheduling and may need a policy because 2:30 am can be skipped or repeated; the second is elapsed-time scheduling and fires after 24 real hours.</li>
+    <li>The first should always use the worker's local timezone; the second should always use daylight-saving time.</li>
+    <li>Daylight-saving time only matters for jobs scheduled years ahead.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> The wheel's precision comes in layers. Far-future work lives cheaply in coarse storage and becomes more precise as time approaches. A and B destroy the whole point by touching cold work constantly; D confuses a single small wheel with a hierarchical wheel.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Late work still matters, but recovery must not become a thundering herd. A is the classic recovery storm. B loses durable commitments. C makes no semantic sense. Controlled draining is the senior answer.</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> Wall-clock and elapsed-time timers answer different questions. "At 2:30 in Berlin" needs timezone and calendar rules; "after 24 hours" simply measures elapsed duration. A erases the difference, C makes machine location leak into user meaning, and D underestimates how soon calendar edge cases appear.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 2. Say "next" for Part 3: Leases and Heartbeats.</p>
+</main>
+</body>
+</html>

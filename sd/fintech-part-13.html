@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 13: LLD: Transfer Service</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 13</h1>
+<p class="sub">An in-memory Java transfer service: per-account locking, the deadlock trap, ordered lock acquisition, and invariant testing. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li class="now">Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two tellers, two cash drawers</h3>
+<p>Imagine a bank branch where moving money between two accounts means holding both cash drawers at once &mdash; you take cash out of one and put it into the other, and nobody else may touch either drawer while you do it. Two tellers, two transfers, at the same moment. Teller one handles a transfer from account A to B: she grabs drawer A first, then reaches for drawer B. Teller two handles B to A: he grabs drawer B first, then reaches for drawer A.</p>
+<p>Now they freeze. She holds A and waits for B. He holds B and waits for A. Neither will ever let go &mdash; they are polite tellers, and they wait forever. The branch is deadlocked. Now imagine the branch manager institutes one rule: <strong>"whoever you are, always take the lower-numbered drawer first."</strong> Watch what happens: both tellers now reach for A first. One wins, finishes, releases both; the other proceeds. Nobody can ever wait in a circle, because everyone grabs drawers in the same order. That one rule &mdash; global lock ordering &mdash; is the single most important idea in this design.</p>
+
+<h3>The naive versions: one big lock, or no lock at all</h3>
+<p>The exercise: an in-memory transfer service. Accounts live in a map, transfers debit one account and credit another, and many threads do this concurrently. The interviewer wants to watch you reason about concurrency, not framework magic.</p>
+<p>Version zero &mdash; one giant lock around the whole transfer method:</p>
+<pre>public class NaiveTransferService {
+  private final Map&lt;String, Long&gt; balances = new HashMap&lt;&gt;();
+
+  public synchronized void transfer(String from, String to, long amount) {
+    validateFunds(from, amount);
+    balances.put(from, balances.get(from) - amount);
+    balances.put(to,   balances.get(to)   + amount);
+  }
+}</pre>
+<p>This is correct &mdash; genuinely. Every transfer is atomic, no money is created or destroyed. But it is a branch with one teller: every transfer in the whole system waits in a single line. Throughput of one. For an in-memory service where the whole point is speed, you have serialized the world. Mention it as the correct baseline &mdash; "correct but sequential" is a great phrase to say aloud &mdash; and then improve it.</p>
+<p>The opposite mistake: no locking, or assuming <code>ConcurrentHashMap</code> handles it. More on that shortly &mdash; it is the most important wrong answer in this design.</p>
+
+<h3>Per-account locking and the deadlock trap</h3>
+<p>The natural improvement: lock only the two accounts involved, so transfers touching disjoint accounts proceed in parallel. And here is where everyone walks into the trap:</p>
+<pre>// TRAP &mdash; do not ship this ordering
+lock(from);
+lock(to);
+try { /* debit, credit */ }
+finally { unlock(to); unlock(from); }</pre>
+<p>Follow the timeline. Thread 1 runs <code>transfer(A, B)</code> &mdash; it locks A. Thread 2 runs <code>transfer(B, A)</code> &mdash; it locks B. Thread 1 now tries to lock B: held. Thread 2 tries to lock A: held. Both wait forever. This is circular wait &mdash; one of the four classic deadlock conditions, and the only one you can reliably design away.</p>
+<div class="card callout"><span class="tag">New word: circular wait</span><p>A deadlock condition where each thread holds a resource the next one needs, forming a cycle &mdash; like the two tellers. Deadlocks need four conditions at once (mutual exclusion, holding while waiting, no forced release, circular wait). Break any one and deadlock is impossible. Global lock ordering attacks circular wait because a circle cannot exist when everyone acquires in the same order.</p></div>
+<div class="card warn"><span class="tag">Trap: "it works in my testing"</span><p>Deadlocks are timing-dependent. A test suite with low concurrency will pass a deadlocking design for months. At scale &mdash; thousands of transfers per second across random account pairs &mdash; the fatal interleaving is a statistical certainty, usually first appearing in production at peak traffic. That is why the invariant-based hammer test at the end of this part is not optional.</p></div>
+
+<h3>The fix: ordered lock acquisition</h3>
+<p>The teller rule, in Java. Before locking, sort the two accounts by a stable ordering &mdash; their ids. Whoever calls transfer, in whichever direction, the first lock taken is always the smaller id. A circular wait requires someone to hold a high lock while waiting for a low one; the ordering rule makes exactly that impossible, so no circle can ever form.</p>
+<pre>public class TransferService {
+  private final Map&lt;String, Account&gt; accounts = new ConcurrentHashMap&lt;&gt;();
+  private final Set&lt;String&gt; seenTransferKeys = ConcurrentHashMap.newKeySet();
+
+  public void transfer(String key, String fromId, String toId, long amount) {
+    if (!seenTransferKeys.add(key)) return;      // idempotent retry: already done
+    if (fromId.equals(toId)) return;             // or throw &mdash; a self-transfer is nonsense
+
+    Account a = accounts.get(fromId);
+    Account b = accounts.get(toId);
+    Account first  = fromId.compareTo(toId) &lt; 0 ? a : b;
+    Account second = fromId.compareTo(toId) &lt; 0 ? b : a;
+
+    synchronized (first) {
+      synchronized (second) {
+        if (a.balance &lt; amount) throw new InsufficientFundsException(fromId);
+        a.balance -= amount;
+        b.balance += amount;
+      }
+    }
+  }
+}</pre>
+<p>Details to narrate while writing this on the whiteboard:</p>
+<ul>
+  <li><strong>Validation inside the lock.</strong> The sufficient-funds check must happen in the critical section &mdash; checking before locking reintroduces the race where two concurrent withdrawals both pass the check against the same balance.</li>
+  <li><strong>Debit then credit within one critical section.</strong> Both mutations happen while both locks are held, so no observer can ever see money missing from A but not yet in B. Inside the lock, the pair is atomic for in-memory purposes.</li>
+  <li><strong>Idempotency key per transfer.</strong> Clients retry. The <code>key</code> parameter dedupes: a retried transfer returns without reapplying. In a real system this key lives in durable storage &mdash; here it demonstrates the habit.</li>
+  <li><strong>Exceptions mid-transfer.</strong> In memory, the critical section is atomic enough &mdash; but notice the funds check happens before any mutation, so there is no partial state. In durable systems this is exactly where real transactions and the ledger take over; name the boundary of the exercise honestly.</li>
+</ul>
+
+<h3>Why ConcurrentHashMap alone is not enough &mdash; the interviewer's favorite probe</h3>
+<p>Say the map operations are thread-safe. <code>ConcurrentHashMap</code> guarantees each individual operation &mdash; get, put, compute &mdash; is atomic and thread-safe. But a transfer is not an individual operation. It is a compound: read two balances, validate, mutate both. Nothing in ConcurrentHashMap makes that sequence atomic. Two concurrent transfers can interleave between your gets and puts, and money appears or vanishes &mdash; even though every single map operation was perfectly thread-safe. Thread-safe parts do not compose into thread-safe wholes automatically. Compound operations need their own synchronization. This sentence is worth saying verbatim in interviews; it is the most commonly fumbled point in this exercise.</p>
+<div class="card callout"><span class="tag">New word: compound atomicity</span><p>Atomicity of a multi-step operation, not just its parts. Debit-plus-credit is meaningful only as a unit. Thread-safe building blocks give you safe bricks; compound atomicity is the mortar you must add yourself.</p></div>
+<p>Alternatives worth mentioning when asked "what else?": striped locking (a fixed array of locks, same ordering discipline), or an actor-style single-writer-per-account model where transfers are messages. Both are legitimate; ordered locking remains the expected first answer.</p>
+
+<h3>Testing: hammer it, and assert the invariant</h3>
+<p>Here is the pro move. You cannot assert exact final balances under random concurrency &mdash; interleavings are nondeterministic. But you can assert what must always be true: <strong>the invariant</strong>. In a closed system, transfers move money but never create or destroy it, so the sum of all balances is constant before and after any number of transfers.</p>
+<pre>@Test
+void hammerTest() throws InterruptedException {
+  int accounts = 50, threads = 16, opsPerThread = 10_000;
+  long initialSum = totalBalance();
+  ExecutorService pool = Executors.newFixedThreadPool(threads);
+  for (int t = 0; t &lt; threads; t++) {
+    pool.submit(() -&gt; {
+      ThreadLocalRandom r = ThreadLocalRandom.current();
+      for (int i = 0; i &lt; opsPerThread; i++) {
+        String a = "acc" + r.nextInt(accounts);
+        String b = "acc" + r.nextInt(accounts);
+        try { service.transfer(UUID.randomUUID().toString(), a, b, 1); }
+        catch (InsufficientFundsException | IllegalArgumentException ignored) {}
+      }
+    });
+  }
+  pool.shutdown();
+  pool.awaitTermination(2, TimeUnit.MINUTES);
+  assertEquals(initialSum, totalBalance());   // the invariant
+}</pre>
+<p>Run it in a loop. A deadlocking or racy implementation hangs or corrupts the sum within seconds. Invariant-based testing &mdash; "what must always be true" rather than "what exactly happens" &mdash; is how you test concurrent and distributed systems generally, and naming that principle aloud is worth real interview points.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Baseline:</strong> one global lock is correct but serializes everything &mdash; throughput of one teller.</li>
+    <li><strong>Trap:</strong> per-account locking in caller order deadlocks &mdash; transfer(A,B) vs transfer(B,A) freeze in circular wait.</li>
+    <li><strong>Fix:</strong> ordered lock acquisition &mdash; always lock the lower-id account first; no cycle is possible when everyone acquires in the same global order.</li>
+    <li><strong>Details:</strong> validate funds inside the lock, debit+credit in one critical section, idempotency key per transfer.</li>
+    <li><strong>ConcurrentHashMap is not enough:</strong> thread-safe parts do not compose into compound atomicity. And test with a hammer plus invariant &mdash; the total balance never changes.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I lock accounts in a global order &mdash; lower id first &mdash; so circular wait is impossible by construction, and I validate funds inside the critical section so the check and the mutation are atomic. ConcurrentHashMap alone cannot help because a transfer is a compound operation, and I verify correctness with a hammer test asserting the invariant that total money is conserved."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Explain precisely why ConcurrentHashMap is insufficient for transfers. It is thread-safe, isn't it?</summary>
+  <div class="answer">
+    <p>It is thread-safe per operation &mdash; and a transfer is not one operation. Walk the interleaving with two concurrent transfers touching the same payer:</p>
+    <ul>
+      <li>Transfer 1 reads A's balance: 100. Transfer 2 reads A's balance: 100. Both individual gets are perfectly thread-safe.</li>
+      <li>Both validate: 100 is enough for each one's 80. Both debit: A goes to 20, then to -60 &mdash; or worse, both write 20, and one debit evaporates entirely while both credits land. Money created from nothing, in a data structure that never once misbehaved.</li>
+    </ul>
+    <p>The principle: thread safety does not compose. A collection of individually-atomic operations, interleaved arbitrarily, is not an atomic whole. You need synchronization around the compound operation &mdash; the read-check-mutate sequence spanning both accounts. You could use <code>compute</code> on one account atomically, but a transfer spans two accounts, and no single-key atomic operation can cover that. That is why explicit locking (or actors, or stripes) is unavoidable &mdash; the compound operation needs its own atomicity boundary, and someone must design it. That someone is you.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why does lock ordering actually prevent deadlock? Give me the intuition, not just the rule.</summary>
+  <div class="answer">
+    <p>Deadlock needs circular wait: thread 1 holds X and waits for Y, thread 2 holds Y and waits for X. For that circle to exist, someone must hold a higher-ordered lock while waiting for a lower-ordered one &mdash; because in any cycle, following the waits around the circle means at least one edge goes "backwards" in the ordering.</p>
+    <ul>
+      <li>Global ordering makes exactly that impossible: every thread acquires locks strictly in ascending order. You can only ever wait for a lock higher than everything you hold.</li>
+      <li>So waits can only flow "upward" through the ordering &mdash; and an upward-only flow cannot loop back on itself. No circle, no deadlock. It is not probability or timing; it is a structural impossibility.</li>
+      <li>Of the four deadlock conditions, circular wait is the one you can design away &mdash; mutual exclusion is required, holding-while-waiting is inherent to transfers, and forcible lock removal is not a real option. So ordering is not one fix among many; it is the attack on the only attackable condition.</li>
+    </ul>
+    <p>The coffee-shop version: if everyone in a city must enter rooms in ascending room-number order, two people can never end up each in a doorway the other needs &mdash; because both would have had to enter the lower room first, and one of them got there first and finished.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How does idempotency interact with in-memory transfer retries? What are the limits?</summary>
+  <div class="answer">
+    <p>The key insight: the idempotency check must be atomic with the transfer outcome, or you just move the race. In the exercise, <code>seenTransferKeys.add(key)</code> is atomic &mdash; the set add itself is the gate. First caller gets true and proceeds; every retry gets false and returns. But notice the subtle window: if the transfer throws after the key was added &mdash; insufficient funds discovered inside the lock &mdash; the key is consumed but nothing happened. Is that correct? It depends on semantics you must state: if the failure is final (insufficient funds will not change), consuming the key is correct &mdash; the retry would fail identically, and returning the recorded outcome is honest. If failures can be transient, the design needs to record outcomes, not just keys, and return the recorded outcome on retry &mdash; success or failure.</p>
+    <ul>
+      <li>The deeper limit: an in-memory key set evaporates on restart. In the real system, the idempotency record must be durable and atomically tied to the ledger write &mdash; the Part 2 pattern. In-memory idempotency is a demonstration of the shape, not production truth.</li>
+      <li>And note what idempotency does not solve: it dedupes retries of the same logical transfer. Two genuinely different transfers &mdash; different keys &mdash; that happen to move the same amount are legitimate and must both execute. Idempotency is about intention identity, not amount matching.</li>
+    </ul>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Thread 1 executes transfer(A, B) and locks A. Thread 2 executes transfer(B, A) and locks B. Both then attempt their second lock. What happens, and what is the root cause?</p>
+  <ol>
+    <li>Both proceed after a short wait &mdash; locks queue fairly.</li>
+    <li>Deadlock &mdash; each holds what the other needs, circular wait formed because lock acquisition order depended on transfer direction rather than a global order.</li>
+    <li>One thread is forced to restart by the JVM.</li>
+    <li>Deadlock, caused by using synchronized instead of ReentrantLock.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. After a correct hammer test &mdash; 16 threads, 160,000 random transfers between 50 accounts, no exceptions uncaught &mdash; what must be true?</p>
+  <ol>
+    <li>Every account balance is unchanged, because transfers cancel out.</li>
+    <li>All balances are positive.</li>
+    <li>Transfers executed in the order they were submitted.</li>
+    <li>The sum of all balances is exactly what it was before the test &mdash; money is conserved even though individual balances shifted unpredictably.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. You order locks by account id, but two account objects can have equal identity hash codes or the ids can tie in some schemes. How should tie cases be handled?</p>
+  <ol>
+    <li>Ties are impossible in practice and can be ignored.</li>
+    <li>Lock both simultaneously using a single atomic operation.</li>
+    <li>Fall back to a tiebreaker &mdash; for example identity hash code, then a per-JVM unique sequence &mdash; so the ordering is total; and if both accounts are actually the same object, lock it only once.</li>
+    <li>Use random lock ordering for ties to reduce contention.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Textbook circular wait: thread 1 holds A waiting for B, thread 2 holds B waiting for A, and neither will ever release &mdash; there is no timeout in plain synchronized. Option D is the subtle trap: ReentrantLock changes nothing fundamental, because the deadlock comes from acquisition order, not the lock primitive (though tryLock with timeout can detect it, that treats the symptom). Option C describes behavior the JVM does not have. The fix is the global ordering rule, not a different lock flavor.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Conservation of money is the invariant &mdash; transfers move value, they never create or destroy it. Option A sounds plausible but is wrong: random transfers do not cancel out per account; balances wander, only the sum is fixed. Option B fails because accounts can legitimately go negative or hit zero depending on setup. Option C is impossible by definition under concurrency. The skill being tested: in concurrent systems you assert invariants, not exact outcomes, because exact interleavings are nondeterministic.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> Ordering must be total &mdash; any ties must resolve deterministically, or two threads can order the same pair oppositely and the deadlock returns through the back door. Common chain: natural id, then identity hash, then a unique sequence as final tiebreak. And the same-object case is real: locking the same monitor twice with synchronized is actually reentrant and harmless in Java, but with ReentrantLock you must avoid double-locking confusion &mdash; cleanest is to detect equality and lock once. Option A is how production deadlocks are born; D reintroduces the exact problem ordering exists to kill.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 13. Say "next" for Part 14: DSA: Sliding Window.</p>
+</main>
+</body>
+</html>

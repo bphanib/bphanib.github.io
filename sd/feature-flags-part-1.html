@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Flags - Part 1: The Big Picture</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Feature Flag Service &mdash; Part 1</h1>
+<p class="sub">The Big Picture: what a feature flag is, the pieces of a flag service, and the one idea that makes it fast and safe. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li class="now">Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li>Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li>Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li>Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li>Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li>Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li>Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the light switch</h3>
+<p>An electrician puts new lights in your house. The wires are in the wall. The bulbs are in place. But the lights are <strong>off</strong>.</p>
+<p>Later, you flip a switch on the wall. The light comes on. You did not call the electrician again. You did not open the wall.</p>
+<p>If the bulb flickers badly, you flip the switch off. One second. Problem gone.</p>
+<p>A <strong>feature flag</strong> is that switch, but for code.</p>
+<ul>
+  <li>Putting in the wires = <strong>deploy</strong>. The new code is on the servers.</li>
+  <li>Flipping the switch = <strong>release</strong>. Users start to see the feature.</li>
+</ul>
+<p>Without flags, deploy and release are the same moment. With flags, they are two separate steps. That is the whole point.</p>
+
+<h3>What a flag looks like in code</h3>
+<pre>
+if (flags.isEnabled("new-checkout", user, false)) {
+    showNewCheckout();
+} else {
+    showOldCheckout();
+}
+</pre>
+<p>It is an <code>if</code> statement. The special part: the answer does not come from the code. It comes <strong>from outside</strong>, and it can change while the program is running.</p>
+<p>Look at the three inputs:</p>
+<ul>
+  <li><code>"new-checkout"</code> &mdash; the flag's name. Called the <strong>flag key</strong>.</li>
+  <li><code>user</code> &mdash; facts about who is asking. Called the <strong>context</strong>. For example: user ID, country, plan.</li>
+  <li><code>false</code> &mdash; the <strong>default value</strong>. The safe answer to use if anything goes wrong.</li>
+</ul>
+
+<div class="card callout">
+  <span class="tag">New word: Default value</span>
+  <p>The <strong>default</strong> is the answer written in the code itself, used when the flag system cannot give one. Like the emergency lights in a building: when the power fails, they come on by themselves. Every flag check must have one.</p>
+</div>
+
+<h3>Why teams use flags</h3>
+<table>
+  <tr><th>Use</th><th>What it means</th><th>Daily-life example</th></tr>
+  <tr><td><strong>Slow rollout</strong></td><td>Turn the feature on for 1% of users, then 10%, then all</td><td>A cook tastes one spoon before serving the pot</td></tr>
+  <tr><td><strong>Kill switch</strong></td><td>Turn a broken feature off in seconds, with no deploy</td><td>The fuse box in your house</td></tr>
+  <tr><td><strong>Testing ideas</strong></td><td>Half the users see button A, half see button B. Which works better?</td><td>A shop trying two window displays</td></tr>
+  <tr><td><strong>Plans</strong></td><td>Paid customers get a feature, free ones do not</td><td>A gym pass that opens the pool door or not</td></tr>
+  <tr><td><strong>Live settings</strong></td><td>Change a timeout or a limit without a restart</td><td>Turning the volume knob while the song plays</td></tr>
+</table>
+
+<h3>Flag or config? Same pipes</h3>
+<p><strong>Config</strong> (configuration) is any setting that the program reads: a timeout of 3 seconds, a database address, a limit of 100.</p>
+<p>A <strong>feature flag</strong> is one kind of config. It decides "on or off", often differently for different users.</p>
+<p>They travel through the <strong>same system</strong>. That is why the topic is called "distributed configuration and feature flag service". If you can deliver one safely to 10,000 servers, you can deliver the other.</p>
+
+<h3>The three pieces</h3>
+<pre>
+   People (engineers, product managers)
+            |
+            v
+   +------------------+
+   |  CONTROL PLANE   |    website + API + database
+   |  "change flags"  |    stores every flag and every past version
+   +--------+---------+
+            |
+            v
+   +------------------+
+   |  DELIVERY LAYER  |    carries changes out to every app
+   |  "spread news"   |    (Parts 3 and 4)
+   +--------+---------+
+            |
+     +------+-------+-----------+
+     v              v           v
+ +--------+    +--------+   +--------+
+ |  SDK   |    |  SDK   |   |  SDK   |     a small library inside each app
+ | in app |    | in app |   | in app |     keeps all flags in memory
+ +--------+    +--------+   +--------+     answers every flag check locally
+</pre>
+
+<p><strong>1. Control plane.</strong> Where people change flags. It has a website, an API, and a database. It checks each change and saves it as a new version. It is the manager who writes today's menu.</p>
+
+<p><strong>2. Delivery layer.</strong> It carries each change to every running app, in seconds. It is the messenger.</p>
+
+<p><strong>3. SDK.</strong> A small library that lives <strong>inside your app</strong>. It holds a copy of all the flags in memory and answers each flag check.</p>
+
+<div class="card callout">
+  <span class="tag">New word: SDK</span>
+  <p>An <strong>SDK</strong> is ready-made code you add to your program to talk to a service. Like a power adapter that comes with a device: you just plug it in. Here, the SDK is the part of the flag service that sits inside every app.</p>
+</div>
+
+<h3>The one idea to remember: answer from memory</h3>
+<p>This is the most important sentence in Part 1:</p>
+<div class="card warn">
+  <span class="tag">Key point for interviews</span>
+  <p><strong>A flag check is never a network call.</strong> The SDK already has all the flags in the app's own memory. A check is just a quick look-up there.</p>
+</div>
+<p>Think of a waiter with a small notebook. In the morning, the kitchen tells the waiters today's specials. Each waiter writes them down. When a guest asks, the waiter reads the notebook. He does not run to the kitchen for every question.</p>
+<p>If the menu changes at noon, the kitchen sends word, and each waiter updates the notebook.</p>
+<p>Why this matters so much:</p>
+<ul>
+  <li><strong>Speed.</strong> A busy service may check flags a million times a second. A look-up in memory takes far less than a millisecond. A network call each time would be thousands of times slower.</li>
+  <li><strong>Safety.</strong> If the flag service goes down, apps keep working. They still have the notebook. They only miss new changes for a while.</li>
+</ul>
+<p>The whole design in the next parts comes from this: <strong>reads are local, changes are pushed</strong>.</p>
+
+<h3>Two journeys</h3>
+
+<p><strong>Journey A &mdash; a flag change (rare, a few per minute):</strong></p>
+<ol>
+  <li>A product manager turns <code>new-checkout</code> on for 10% of users.</li>
+  <li>The control plane checks the change and saves it as <strong>version 42</strong>.</li>
+  <li>The delivery layer sends version 42 to every connected SDK.</li>
+  <li>Each SDK swaps its in-memory copy to version 42.</li>
+  <li>The very next flag check uses the new rule. Total time: a few seconds.</li>
+</ol>
+
+<p><strong>Journey B &mdash; a flag check (constant, millions per second):</strong></p>
+<ol>
+  <li>The code calls <code>isEnabled("new-checkout", user, false)</code>.</li>
+  <li>The SDK finds the flag in memory.</li>
+  <li>It applies the flag's rules to this user. (Part 2.)</li>
+  <li>It returns true or false.</li>
+  <li>If the flag is missing or anything fails, it returns the default. It never throws an error into your app.</li>
+</ol>
+
+<h3>The shape of the load</h3>
+<table>
+  <tr><th></th><th>Flag changes (writes)</th><th>Flag checks (reads)</th></tr>
+  <tr><td><strong>How many</strong></td><td>A few per minute</td><td>Millions per second, across all apps</td></tr>
+  <tr><td><strong>Who</strong></td><td>People</td><td>Programs</td></tr>
+  <tr><td><strong>Needs</strong></td><td>Correct, checked, recorded</td><td>Instant, and always available</td></tr>
+  <tr><td><strong>Where it runs</strong></td><td>Control plane</td><td>Inside each app (SDK)</td></tr>
+</table>
+<p>Reads beat writes by a factor of millions. So you design the two paths very differently. This is the same control plane and data plane split you saw in the API Gateway topic.</p>
+
+<h3>Server apps and phone apps are different</h3>
+<p>There are two kinds of SDK.</p>
+<ul>
+  <li><strong>Server-side SDK.</strong> Runs on your own servers. It gets <strong>all the rules</strong> and decides locally. Your servers are trusted.</li>
+  <li><strong>Client-side SDK.</strong> Runs in a browser or a phone app. That device belongs to the user. Anything you send there can be read by the user.</li>
+</ul>
+<p>So you must <strong>not</strong> send the full rules to a phone or browser. The rules may hold a list of beta customers' emails, or the name of a secret feature. Instead, a server decides for that one user and sends back only the <strong>answers</strong>: "for you, new-checkout is on".</p>
+<p>Like a quiz: the teacher keeps the answer sheet. Each student only gets their own result.</p>
+
+<h3>The dangers</h3>
+<p>Flags are powerful. Power cuts both ways.</p>
+<ul>
+  <li><strong>A flag change is faster than a deploy.</strong> A bad click reaches every server in seconds. So a flag change needs the same care as a code change: versions, a slow rollout, and a quick way back. (Part 6.)</li>
+  <li><strong>The flag service touches every app.</strong> If apps <em>depend</em> on it being up, it becomes the one thing that can break the whole company. So apps must keep working without it. (Part 7.)</li>
+  <li><strong>Old flags pile up.</strong> A flag for a finished rollout is dead weight. Each one is an extra <code>if</code> that nobody remembers. This is called <strong>flag debt</strong>. Like old boxes in the garage. Flags need an owner and an end date.</li>
+</ul>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Feature flag</strong> = an <code>if</code> whose answer comes from outside the code and can change live. It splits <strong>deploy</strong> from <strong>release</strong>.</li>
+    <li><strong>Three pieces:</strong> control plane (change flags), delivery layer (spread changes), SDK (inside each app).</li>
+    <li><strong>Flag checks are local.</strong> The SDK answers from memory. Never a network call per check.</li>
+    <li><strong>Every check has a default</strong> in code, used when anything goes wrong.</li>
+    <li><strong>Reads are millions per second, writes are a few per minute.</strong> Phone and browser apps get only answers, never the full rules.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "A feature flag service separates deploy from release: a control plane stores versioned flag rules and pushes them to an SDK inside every app, which evaluates flags from local memory with no network call. That makes checks fast and keeps apps running on their last known flags, or code defaults, even if the flag service is down."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why not just read the flag from a database or Redis each time the code checks it? It is simpler.</summary>
+  <div class="answer">
+    <p>Three problems.</p>
+    <ul>
+      <li><strong>Speed.</strong> A network call takes about a millisecond. One request may check 20 flags. That is 20 ms added to every request, for nothing.</li>
+      <li><strong>Load.</strong> Millions of checks per second would all hit that one store. You would need a huge cluster just to answer "is this still on?".</li>
+      <li><strong>Shared fate.</strong> If that store is slow or down, every app in the company is slow or down at the same moment. You have built one switch that can turn off everything.</li>
+    </ul>
+    <p>Flags change rarely and are read all the time. So the right shape is: keep a copy in each app's memory, and push the rare changes to it.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. We already have config files and a deploy pipeline. Why do we need a flag service at all?</summary>
+  <div class="answer">
+    <p>A config file changes only when you deploy. A deploy takes minutes to hours and restarts servers.</p>
+    <ul>
+      <li><strong>Turning something off in an emergency</strong> should take seconds, not a deploy.</li>
+      <li><strong>A slow rollout by user</strong> (1%, then 10%) is not something a file can do. A file is the same for everyone on that server.</li>
+      <li><strong>Non-engineers</strong>, like product managers, can flip a flag with the right permission. They cannot run a deploy.</li>
+      <li><strong>Many services at once.</strong> One flag can change behavior in 50 services at the same time. 50 deploys cannot.</li>
+    </ul>
+    <p>Files are still fine for settings that rarely change and need a restart anyway, like which port to listen on.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Feature flags sound great. What can go wrong with them?</summary>
+  <div class="answer">
+    <ul>
+      <li><strong>A bad change spreads in seconds.</strong> Faster than any deploy. I guard with review for risky flags, versions, slow rollout of the flag change itself, and one-click rollback.</li>
+      <li><strong>The service becomes a single point of failure</strong> if apps need it to start or to answer. I guard with local evaluation, a saved copy on disk, and defaults in code.</li>
+      <li><strong>Flag debt.</strong> Old flags stay in code forever. I give each flag an owner and an end date, and alert on flags that have not changed in months.</li>
+      <li><strong>Too many combinations.</strong> 10 flags give over a thousand possible mixes. Nobody tests them all. I keep release flags short-lived and avoid flags that depend on other flags.</li>
+      <li><strong>Different answers in different services</strong> for a short time, while a change spreads. Part 5 deals with this.</li>
+    </ul>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The code checks <code>isEnabled("new-chekout", user, false)</code>. Note the typo in the name. No such flag exists. What should the SDK do?</p>
+  <ol>
+    <li>Throw an error so the developer notices.</li>
+    <li>Return the default, <code>false</code>, and record a warning.</li>
+    <li>Call the control plane to ask if the flag exists.</li>
+    <li>Return <code>true</code>, because unknown flags should be on.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A flag is on only for a list of 200 beta customers' emails. A mobile app needs this flag. Where should the rule be evaluated?</p>
+  <ol>
+    <li>In the mobile app, with the full rule downloaded, for speed.</li>
+    <li>In the mobile app, but with the email list hidden in the app's code.</li>
+    <li>Nowhere. Mobile apps cannot use flags.</li>
+    <li>On a server, which sends the app only the answer for that one user.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A service checks flags 50,000 times per second. The flag service's control plane is down for 30 seconds. What happens to those checks?</p>
+  <ol>
+    <li>Nothing. They are answered from memory as before. Only new changes are delayed.</li>
+    <li>They all return the default values for 30 seconds.</li>
+    <li>They wait until the control plane is back.</li>
+    <li>They fail with an error.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> A flag check must never break the app. An error thrown here (A) could crash the checkout page because of a typo. The SDK returns the default and logs a warning, so the mistake is seen in testing. C puts a network call in the read path, which is exactly what we avoid.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Anything sent to a phone can be read by its owner. The full rule would leak 200 customers' emails. "Hidden in the app" (B) is not hidden: apps can be opened and read. So a server evaluates for that user and returns only "on" or "off".</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> The SDK holds the last flags it received. It keeps using them. B is the common wrong answer: defaults are only for when the SDK has <em>no</em> value at all, for example a missing flag or a first start with nothing saved. Falling back to defaults during every short outage would flip features on and off for users.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 1. Say "next" for Part 2: Flag Evaluation (rules, targeting, percentage rollouts).</p>
+
+</main>
+</body>
+</html>

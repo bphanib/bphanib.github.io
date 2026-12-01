@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webhooks - Part 3: Retries</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 3</h1>
+<p class="sub">Retries. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li>Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li class="now">Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li>Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li>Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li>Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li>Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: knocking on the door</h3>
+<p>Imagine a courier arrives at your door and nobody answers. What does a sensible courier do? He does not stand there knocking a hundred times per minute. That would not open the door. It would only annoy the neighbors, exhaust the courier, and maybe break the doorbell.</p>
+<p>A sensible courier comes back in an hour. If nobody answers, tomorrow morning. Then perhaps next week. And here is a subtler detail: he does not choose exactly 9:00 for every house, because every other courier chooses exactly 9:00 too. If all the couriers return to the same street at the same moment, they jam the road.</p>
+<p>That is retry design. Waiting longer between attempts is exponential backoff. Not choosing the same instant is jitter. Knowing when to stop is a retry budget. Get these wrong and your reliability system becomes an accidental attack machine.</p>
+
+<h3>Why immediate retry is useless and harmful</h3>
+<p>When a webhook fails, the reason is usually not a one-millisecond hiccup. The endpoint is down, overloaded, deploying, misconfigured, or its database is struggling. Sending the same request again immediately almost never helps. The thing that was broken one millisecond ago is almost always still broken now.</p>
+<p>Worse, immediate retries hurt three parties at once. They waste your workers, so healthy tenants wait longer. They hammer the sick endpoint, making recovery harder. And if the endpoint was overloaded rather than dead, retries add fresh load at the exact moment it can least cope. This is how a small incident becomes a full collapse.</p>
+<div class="card warn">
+  <span class="tag">Trap: retry storm</span>
+  <p>A <strong>retry storm</strong> happens when failures create retries, retries create more load, and the extra load creates more failures. It is the system version of shouting "are you okay?" at someone so loudly and continuously that they cannot stand up.</p>
+</div>
+
+<h3>Exponential backoff in plain numbers</h3>
+<p><strong>Exponential backoff</strong> means every retry waits longer than the one before, usually by multiplying the delay. Start with one minute. Double it each time: two minutes, four, eight, sixteen. You give the endpoint more and more room to recover, while spending fewer and fewer worker resources on it.</p>
+<p>You do not let the delay grow forever. You cap it — perhaps at one hour or several hours. Otherwise attempt fifteen would be scheduled sometime after the heat death of the business relationship.</p>
+<table>
+  <tr><th>Attempt</th><th>Delay before it</th><th>Approximate total elapsed</th></tr>
+  <tr><td>1</td><td>0</td><td>0</td></tr>
+  <tr><td>2</td><td>1 minute</td><td>1 minute</td></tr>
+  <tr><td>3</td><td>2 minutes</td><td>3 minutes</td></tr>
+  <tr><td>4</td><td>4 minutes</td><td>7 minutes</td></tr>
+  <tr><td>5</td><td>8 minutes</td><td>15 minutes</td></tr>
+  <tr><td>6</td><td>16 minutes</td><td>31 minutes</td></tr>
+  <tr><td>7</td><td>32 minutes</td><td>63 minutes</td></tr>
+  <tr><td>8</td><td>60 minutes (capped)</td><td>about 2 hours</td></tr>
+</table>
+<div class="card callout">
+  <span class="tag">New word: Exponential backoff</span>
+  <p><strong>Exponential backoff</strong> means waiting geometrically longer after each failure: one minute, then two, then four, then eight. Like checking on a sleeping friend first after a minute, then giving them more and more time instead of shaking them continuously.</p>
+</div>
+
+<h3>Jitter: the detail everyone forgets</h3>
+<p>Now the interesting part. Pure backoff is not enough.</p>
+<p>Imagine an endpoint crashes at 10:00. At that moment you have ten thousand undelivered events for it. They all fail around the same time, so they all schedule retry number two for 10:01. At 10:01 they all fail again and schedule retry number three for 10:03. They march together like an army.</p>
+<p>At 10:20 the endpoint finally comes back up. It is fragile. It is warming caches. It is trying to breathe. And at exactly the same second, ten thousand synchronized retries arrive. The endpoint falls over again. Those failures create another synchronized wave, which returns together, which kills the endpoint again. This is the lockstep death loop.</p>
+<div class="card callout">
+  <span class="tag">New word: Thundering herd</span>
+  <p>A <strong>thundering herd</strong> is a crowd of clients or tasks all waking up and rushing the same resource at the same moment. Like every shopper at a mall sprinting through one door when it opens — nobody intended harm, but the doorway collapses anyway.</p>
+</div>
+<p><strong>Jitter</strong> means adding controlled randomness to retry delays. Instead of retrying exactly after 8 minutes, retry at a random time between 0 and 8 minutes, or around 8 minutes plus or minus a random amount. The army stops marching in step and becomes ordinary foot traffic.</p>
+<p>There are different flavors. <strong>Full jitter</strong> picks randomly anywhere between zero and the computed backoff. <strong>Decorrelated jitter</strong> chooses the next delay based partly on the previous actual delay, which tends to spread retries even more smoothly. You do not need formulas in an interview; you need the insight that synchronized retries can murder a recovering endpoint.</p>
+
+<h3>Max attempts: why infinite retries are poison</h3>
+<p>At first, infinite retries sound loyal. "We never give up on your events." In production they are poison.</p>
+<p>Imagine a tenant deleted an endpoint six months ago and forgot to unregister it. Events keep arriving. If you retry forever, those messages never leave the system. They consume queue space, scheduler work, worker time, observability noise, and money. Multiply by hundreds of forgotten endpoints and your system becomes a landfill that occasionally delivers mail.</p>
+<p>A typical policy is something like five to ten attempts over twenty-four to seventy-two hours, then the message goes to the dead letter queue. The exact numbers depend on the business. A payment event may deserve days of patience. A "typing indicator" deserves almost none.</p>
+<div class="card callout">
+  <span class="tag">New word: Retry budget</span>
+  <p>A <strong>retry budget</strong> is the maximum amount of retry work you are willing to spend — often expressed as attempts, time window, or both. It is like telling a courier, "Try for three days, then bring the package back to the depot."</p>
+</div>
+
+<h3>Not every failure deserves a retry</h3>
+<p>Think like the courier. Some failures mean "not now." Some mean "never, because something about the package itself is wrong."</p>
+<ul>
+  <li><strong>500, 502, 503, 504:</strong> the endpoint is having server trouble. Retry later.</li>
+  <li><strong>Timeout or connection refused:</strong> cannot reach a healthy answer. Retry later.</li>
+  <li><strong>429 Too Many Requests:</strong> the endpoint is explicitly asking you to slow down. Retry, but respect the <code>Retry-After</code> header if present.</li>
+  <li><strong>400, 401, 403, 404, 410, 422:</strong> the endpoint is rejecting this request itself. Retrying the exact same bytes usually changes nothing. Fail fast toward the DLQ or error workflow.</li>
+  <li><strong>TLS or DNS failure:</strong> retry may help for temporary resolver issues, but a certificate that has been wrong for weeks is configuration failure, not a momentary cough.</li>
+</ul>
+<p>The distinction is transient versus permanent. A transient failure is about time. A permanent failure is about content, permission, or configuration. Retrying a permanent failure is like knocking on the door of a house that has been demolished. It does not matter how politely or how often you knock.</p>
+<div class="card warn">
+  <span class="tag">Trap</span>
+  <p>Respect <code>Retry-After</code> on a 429. The receiver is not merely sick; it is giving you instructions. Ignoring those instructions makes you the problem.</p>
+</div>
+
+<h3>Resetting backoff after success</h3>
+<p>Some endpoints flap: down for a minute, up for a minute, down again. If an endpoint succeeds, do you reset the backoff schedule?</p>
+<p>For an individual message, success means its journey is over. For endpoint health, a success is evidence the door is opening again. But you should not forget instantly that the endpoint was sick. Many systems keep endpoint-level failure counts and decay them over time, rather than snapping from "terrible" to "perfect" after one lucky response. That matters when we talk about circuit breakers in Part 7.</p>
+<p>The important idea here is that backoff state lives in two places: per message, because this particular delivery has a retry schedule; and per endpoint, because the endpoint's recent health influences how aggressively you should keep knocking.</p>
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Immediate retry is usually harmful.</strong> If the endpoint is down or overloaded, hammering it delays recovery and burns your workers.</li>
+    <li><strong>Exponential backoff spaces attempts.</strong> One minute, two, four, eight, capped at hours, gives endpoints time to recover.</li>
+    <li><strong>Jitter prevents synchronized waves.</strong> Without randomness, thousands of retries return in lockstep and knock the recovering endpoint down again.</li>
+    <li><strong>Retries must end.</strong> Infinite retries turn forgotten dead endpoints into permanent system clog; use attempts plus a time budget, then DLQ.</li>
+    <li><strong>Failure type matters.</strong> Retry 5xx and timeouts; respect 429 and Retry-After; do not pointlessly retry permanent 4xx rejections.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Retries should use capped exponential backoff with jitter, because immediate retries amplify failure and synchronized retries create thundering herds that can knock a recovering endpoint down again. We retry transient failures within a bounded budget, respect Retry-After, and send permanent client errors or exhausted messages to the dead letter queue."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why do synchronized retry waves happen without jitter? Derive it step by step.</summary>
+  <div class="answer">
+<p>Start at the failure moment. A tenant endpoint goes down, and because events are flowing continuously, a large backlog of messages fails within a short window. Those messages all use the same retry policy, so they all compute nearly the same next retry time.</p><p>When that time arrives, they run together and fail together, because the endpoint is still down. They then all compute the same next delay again. Failure synchronizes them. Once synchronized, they stay synchronized.</p><p>Now the endpoint recovers. The wave lands as one giant burst instead of a gentle trickle. The endpoint sees a load spike far beyond normal traffic, falls over, and the cycle repeats. Jitter breaks the synchronization by spreading retry times randomly across a window. It is not decoration. It is self-defense.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Should you retry a 401 Unauthorized?</summary>
+  <div class="answer">
+<p>Usually no, not the same request in the same form. A 401 means authentication failed — perhaps the secret is wrong, the signature is invalid, or the endpoint expects a different credential. Sending identical bytes ten times will produce the same answer ten times.</p><p>There is a small nuance: the receiver may fix configuration, so a much later manual redrive after the tenant corrects the endpoint can succeed. But that is different from automatic retry. Automatic retry assumes time itself heals the problem. A wrong credential does not heal with time.</p><p>The same logic applies to 400, 403, 404, 410, and many 422 responses. Those are messages about the request or resource, not about temporary capacity. Fail fast, record the reason visibly, and let the endpoint owner fix the real problem.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you choose max attempts?</summary>
+  <div class="answer">
+<p>You balance business patience against system cost. Ask: how late can this event arrive and still matter? A fraud alert or payment confirmation may still be valuable hours later. A transient presence notification is useless after a minute.</p><p>Then ask: what does endless patience cost? Every retry consumes scheduler storage, worker time, endpoint load, and operational attention. Forgotten endpoints never recover, so unlimited patience means guaranteed permanent garbage.</p><p>A practical answer is a bounded window: several attempts spread over one to three days for valuable business events, fewer for low-value notifications, then DLQ with visibility and redrive. The exact number is less important than explaining that the budget comes from business lateness tolerance plus the cost of clogging the engine.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Ten thousand messages fail at nearly the same time because an endpoint is down. They all use identical exponential backoff with no jitter. What is the biggest danger when the endpoint recovers?</p>
+  <ol>
+    <li>All messages are silently dropped because their backoff values match.</li>
+    <li>The broker permanently reorders the messages.</li>
+    <li>The endpoint refuses to accept any retry after the first failure.</li>
+    <li>Retries arrive in synchronized waves and may immediately overload the endpoint again.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. An endpoint consistently returns 422 Unprocessable Content because the payload schema is invalid for it. What should the retry policy do?</p>
+  <ol>
+    <li>Treat it as non-retryable or fail fast, because repeating identical bytes will not fix a content problem.</li>
+    <li>Retry forever because reliability matters.</li>
+    <li>Retry every second until the schema becomes valid.</li>
+    <li>Double the payload size and try again.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why does full jitter help a fleet of retrying workers?</p>
+  <ol>
+    <li>It makes every retry happen sooner.</li>
+    <li>It guarantees events arrive in order.</li>
+    <li>It spreads retry times randomly so workers do not all hit a recovering endpoint at once.</li>
+    <li>It removes the need for maximum attempts.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; D.</strong> Shared failure times plus identical deterministic delays produce synchronized retry waves. Silent dropping is not caused merely by matching backoff values, permanent reordering is not the central danger, and endpoints do not magically refuse all retries after one failure.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> A 422 says the request content is unacceptable. Time does not change the bytes. Infinite retry creates endless poison work, aggressive retry amplifies the problem, and changing payload size randomly is not schema repair. The fix is schema correction and controlled redrive after the receiver can accept it.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> Jitter decorrelates the retry schedule. It does not necessarily make retries sooner, does not provide ordering, and certainly does not remove the need for a retry budget. Its job is to prevent lockstep traffic surges.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 3. Say "next" for Part 4: Fair Queuing.</p>
+</main>
+</body>
+</html>

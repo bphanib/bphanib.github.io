@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflows - Part 8: Putting It Together</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Job Scheduler &amp; Workflow Orchestrator &mdash; Part 8</h1>
+<p class="sub">The full interview answer: architecture, lifecycle walks, failure table, tradeoffs, metrics, mistakes, and a war story. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: jobs, workflows, and why one machine's alarm clock fails</li>
+  <li>Part 2 &mdash; Delayed Execution: how to fire millions of timers at the right second</li>
+  <li>Part 3 &mdash; Leases and Heartbeats: recovering work when a worker dies mid-job</li>
+  <li>Part 4 &mdash; Idempotency: making a job safe to run twice</li>
+  <li>Part 5 &mdash; Durable Workflows: multi-step processes that survive any crash</li>
+  <li>Part 6 &mdash; Partition Scaling: spreading millions of jobs across machines</li>
+  <li>Part 7 &mdash; Timeouts, Retries, and Sagas: the reliability details</li>
+  <li class="now">Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: Temporal, Step Functions, and how teams run them</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Running the whole hotel chain</h3>
+<p>Imagine you are no longer running one hotel. You are running the whole chain. There are wake-up boards in every building, couriers moving between offices, thousands of guests who all want 6 am calls, staff who get sick mid-shift, VIP guests who cannot be kept waiting, and regional managers who need to know which hotels are falling behind.</p>
+<p>You do not solve this with one heroic receptionist. You solve it with boring pieces that each do one job: a durable board, clear ownership, trained couriers, fair VIP rules, and a morning report that shows trouble before guests complain.</p>
+<p>That is the interview answer. Not a mysterious box called "scheduler service". A chain of understandable mechanisms.</p>
+
+<h3>Step one: clarify before drawing</h3>
+<p>Start with questions, calmly and quickly. You are not stalling; you are choosing the shape of the system.</p>
+<ul>
+  <li><strong>Job volume:</strong> thousands or billions of jobs per day? How many fire per second?</li>
+  <li><strong>Job duration:</strong> milliseconds, minutes, or hours? Do long jobs heartbeat?</li>
+  <li><strong>Timer scale:</strong> how far ahead are jobs scheduled? Exact seconds or broad windows?</li>
+  <li><strong>Workflow complexity:</strong> single jobs, or multi-step processes that wait for days and receive signals?</li>
+  <li><strong>Tenancy:</strong> one internal team, or many tenants with fairness and isolation requirements?</li>
+  <li><strong>Correctness:</strong> what are the side effects &mdash; emails, payments, inventory, internal database writes?</li>
+</ul>
+<p>Then state assumptions. For example: "Let us design for 100 million sleeping timers, 5,000 timer firings per second at peak, job durations from milliseconds to hours, many internal tenants, and durable multi-step workflows."</p>
+
+<h3>Step two: draw the whole system</h3>
+<pre>
+Clients / internal services
+        |
+        v
++----------------+      +-------------------------------------+
+| Intake API     | ---> | Durable store                       |
+| validation,    |      | jobs | timers | workflow histories  |
+| idempotent     |      | leases | ownership | retry state    |
+| submission     |      +-------------------------------------+
++----------------+            |                 ^
+                              v                 |
+                     +------------------+       |
+                     | Timer dispatchers|-------+
+                     | one or more per   |
+                     | owned partition   |
+                     +------------------+
+                              |
+                              v
+                        ready queues
+                              |
+                              v
+                     +------------------+
+                     | Worker fleets    |
+                     | pull leases,     |
+                     | run activities,  |
+                     | heartbeat,       |
+                     | checkpoint       |
+                     +------------------+
+                              |
+                              v
+                     external services,
+                     databases, payment,
+                     email, warehouses
+
+Control plane: dashboards, pause/resume, tenant caps, DLQ inspection,
+manual workflow intervention, ownership rebalancing.
+</pre>
+<p>Explain the separation as you draw. The intake API validates and writes durable intent. The store is memory. Timer dispatchers convert sleeping timers into ready work. Workers are replaceable hands. The control plane is for humans and policy.</p>
+
+<h3>Step three: walk one simple delayed job</h3>
+<p>Use a concrete example: "send trial-ending email to user 42 in three days."</p>
+<ol>
+  <li>The signup service calls the intake API with the job type, payload, fire time, timezone policy if relevant, and an idempotency key such as <code>trial-email-user-42</code>.</li>
+  <li>The intake validates and writes the job durably. Only then does it return success. If the caller retries submission, the same key prevents duplicate scheduling.</li>
+  <li>The job sleeps as data. It does not hold a thread or a worker for three days.</li>
+  <li>The owning timer dispatcher loads it into a near-term window as its due time approaches. A wheel or sorted structure tracks the exact tick.</li>
+  <li>At the due window, the dispatcher atomically changes the job to ready. If the system was down, overdue work is drained at controlled speed rather than detonated all at once.</li>
+  <li>A worker pulls the job using a conditional lease claim. It executes the email activity, heartbeating if needed.</li>
+  <li>The email logic uses the stable key and whatever provider idempotency exists. Success is written back with the same lease ownership. If the worker crashes, lease expiry makes the job visible again.</li>
+</ol>
+<p>Say the important sentence while walking it: "at every boundary, the state transition is atomic and ownership-aware."</p>
+
+<h3>Step four: walk a workflow through a crash</h3>
+<p>Now use order fulfillment. The workflow charges payment, reserves inventory, waits for warehouse confirmation, books shipment, and sends confirmation.</p>
+<ol>
+  <li>The intake starts workflow <code>order-99</code>. Its input and identity are written as the first history events.</li>
+  <li>A worker executes deterministic workflow code. It does not charge the card directly. It emits a command to schedule the payment activity.</li>
+  <li>An activity worker charges the card using key <code>order-99-payment</code> and returns <code>ch_123</code>. The completion and result are appended to history.</li>
+  <li>The workflow schedules the inventory activity. Halfway through this point, the workflow worker crashes. Nothing dramatic happens.</li>
+  <li>Another worker picks up the workflow task. It replays the workflow function. When the function asks for payment, the recorded answer <code>ch_123</code> is returned from history. The activity is not blindly repeated. Replay reaches the inventory step and execution continues.</li>
+  <li>Later the workflow waits one day. That wait is a durable timer, not a sleeping thread. If the warehouse sends approval early, a signal enters the workflow history and wakes it.</li>
+</ol>
+<p>This walk-through shows almost everything: durable state, replay, activity idempotency, timers, signals, and replaceable workers. Practice it until it sounds natural.</p>
+
+<h3>Step five: fill in the failure table</h3>
+<p>Interviewers love failure tables because they force you out of the happy path.</p>
+<table>
+  <tr><th>Failure</th><th>What the system observes</th><th>Correct behavior</th></tr>
+  <tr><td>Store primary down</td><td>Cannot write claims, completions, or history</td><td>Fail over to replica using the database's consistency mechanism; intake may pause; no worker claims ownership using stale local memory</td></tr>
+  <tr><td>Worker zombie or partition</td><td>Heartbeats stop, lease expires, but worker may still be alive elsewhere</td><td>Job becomes claimable; fencing rejects stale writes where possible; idempotency makes repeated external effects safe</td></tr>
+  <tr><td>Timer dispatcher crash</td><td>A partition stops converting due timers to ready work</td><td>Ownership moves to another dispatcher with a new epoch; it reconstructs due and near-future state from the durable store</td></tr>
+  <tr><td>Midnight storm</td><td>Huge number of timers due in the same seconds</td><td>Jittered schedules, per-partition dispatch limits, worker admission control, downstream backpressure</td></tr>
+  <tr><td>Hot tenant flood</td><td>One tenant's jobs dominate ready queues</td><td>Per-tenant fairness caps, reserved slots, lower priority bulk pools, or dedicated partitions and worker fleets</td></tr>
+  <tr><td>Workflow code deploy mid-flight</td><td>Old histories may be replayed by new code</td><td>Version-aware patches, old-worker draining, replay tests, and deployment discipline</td></tr>
+  <tr><td>Poison job crashing workers</td><td>Workers die soon after claiming the same payload</td><td>Attempt counting, quarantine, process isolation, DLQ, and alerting before the job destroys fleet capacity</td></tr>
+</table>
+<p>Notice the pattern: observe through state, recover through ownership and leases, protect side effects through idempotency and fencing, protect capacity through admission control.</p>
+
+<h3>Step six: discuss tradeoffs like an adult</h3>
+<p><strong>Lease length.</strong> Short leases recover crashed work quickly but create false takeover during pauses. Long leases reduce false positives but delay real recovery. Heartbeats soften this tradeoff for long-running jobs.</p>
+<p><strong>Pull versus push.</strong> Pull self-balances heterogeneous worker capacity and is simpler to operate. Push can reduce assignment latency in specialized cases but centralizes worker-state knowledge.</p>
+<p><strong>Partition count.</strong> More partitions make ownership movement finer-grained but increase metadata and operational complexity. Too few create large blast radius and coarse rebalancing.</p>
+<p><strong>Exactly-once theater versus idempotency reality.</strong> Do not claim the network can guarantee exactly-once execution. Explain that the system achieves effectively-once business effects through keys, atomic state transitions, provider support, and careful operation design.</p>
+<p><strong>Determinism burden.</strong> Durable workflow frameworks make powerful promises, but developers must respect rules: no hidden randomness, direct time, or side effects in workflow logic. Platform power is never free.</p>
+
+<h3>Step seven: name the metrics</h3>
+<p>A design without measurement is just a drawing. Mention metrics grouped by what they detect:</p>
+<ul>
+  <li><strong>Timer health:</strong> timer fire latency relative to due time, overdue timer count, dispatcher lag, per-partition timer backlog.</li>
+  <li><strong>Execution health:</strong> lease claim latency, worker utilization, job duration percentiles, retry rate, completion rate.</li>
+  <li><strong>Recovery health:</strong> stuck-lease count, expired lease reclaims, heartbeat lag, zombie-write rejections, orphan count.</li>
+  <li><strong>Workflow health:</strong> open workflow count by age, replay latency, activity retry rates, stuck workflows awaiting signals or timers.</li>
+  <li><strong>Fairness and scale:</strong> partition skew, per-tenant queue depth, execution slot usage, DLQ ingress, downstream throttling.</li>
+</ul>
+<p>Tie each metric to an action. Overdue timers mean dispatcher or capacity trouble. DLQ ingress means poison or downstream failures. Partition skew means hot keys or bad ownership balance.</p>
+
+<h3>The war story: daylight saving at 2:30 am</h3>
+<p>Here is a story you can tell in a minute. A company schedules invoice-preparation jobs at 2:30 am local time for every customer. On a spring daylight-saving transition, 2:30 am does not exist in one timezone. Some jobs never fire because the scheduling logic silently skips the impossible time. Operations notices only when finance asks why invoices are missing.</p>
+<p>Minute one of the incident: dashboards show a drop in job creations, not a spike, which makes it harder to see. Minute five: support tickets arrive from one region only. Minute ten: engineers discover that cron-style wall-clock conversion treated the nonexistent time as invalid instead of applying a documented policy. Minute twenty: the team manually backfills jobs using a controlled drain, because firing them all at once would overload invoice generation. Later, the permanent fix stores timezone and DST policy explicitly: if the local time is skipped, fire at the first valid time after it, or shift to 3:00 am, depending on business meaning.</p>
+<p>The lesson is not merely "timezones are hard". It is that scheduling semantics are part of the API, and missing work can be quieter than duplicate work.</p>
+
+<h3>Mistakes that cost points</h3>
+<ul>
+  <li>Drawing workers as the source of truth. Workers are replaceable; the store is memory.</li>
+  <li>Saying "exactly once" without explaining idempotency and atomic effects.</li>
+  <li>Assuming failure detection can distinguish slow from dead.</li>
+  <li>Scanning all timers forever without discussing scale or bursts.</li>
+  <li>Ignoring rebalancing and double ownership during partition movement.</li>
+  <li>Forgetting workflow replay when discussing deployments.</li>
+  <li>Claiming rollback can undo emails, payments, or physical world effects.</li>
+  <li>Having no metrics, no DLQ, and no human intervention path.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">The one rule</span>
+  <p><strong>Workers are replaceable, the store is memory, and everything else is mechanics.</strong> If an answer ever depends on a worker remembering something privately, you have found a bug in the design.</p>
+</div>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Clarify</strong> volume, durations, timer semantics, workflow complexity, tenancy, and side effects before drawing.</li>
+    <li><strong>The core architecture</strong> is intake &rarr; durable store &rarr; partitioned timer dispatch &rarr; ready queues &rarr; pull-based leased workers &rarr; control plane.</li>
+    <li><strong>Workflow recovery</strong> uses deterministic replay against history; completed activities are not blindly repeated.</li>
+    <li><strong>Failure handling</strong> combines failover, leases, fencing, idempotency, controlled drains, fairness, and quarantine.</li>
+    <li><strong>Metrics must map to action</strong>: timer lateness, stuck leases, replay lag, partition skew, retry storms, and DLQ ingress.</li>
+  </ul>
+  <div class="script">Say this out loud: "I would make the durable store the memory, surround it with simple replaceable machinery for intake, timer dispatch, leased execution, and control-plane operations, then walk both a delayed job and a replayed workflow through crashes. The quality of the design is proven in the failure table: ownership movement, duplicate suppression, controlled recovery, tenant fairness, and measurable operational health."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How would you open the answer in the first two minutes of the interview?</summary>
+  <div class="answer">
+    <p>Start with scope. Say you are designing a system that accepts durable delayed jobs and multi-step workflows, executes them at least once, and survives machine failure without losing state. Ask about scale, durations, timer accuracy, tenants, and whether full workflow orchestration is required.</p>
+    <p>Then state the central principle before drawing: "all scheduling and workflow memory lives in a durable store; workers are replaceable executors." This frames every later mechanism. Finally, sketch the pipeline at a high level and promise to drill into delayed execution, crash recovery, scaling, and workflow replay.</p>
+    <p>A weak opening jumps straight into technology names. A strong opening establishes correctness invariants first.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. If the interviewer asks for exactly-once execution, what do you say?</summary>
+  <div class="answer">
+    <p>Say the honest version clearly: exactly-once physical execution is impossible in the presence of crashes and lost responses, because the system cannot distinguish success-then-crash from crash-before-success. What can be achieved is effectively-once business effect.</p>
+    <p>Then enumerate the tools: stable idempotency keys, atomic conditional state transitions, unique constraints, provider idempotency support, transactional checkpoints, fencing at scheduler-owned boundaries, and careful design of absolute state transitions rather than unsafe deltas.</p>
+    <p>This answer sounds more confident, not less, because it shows you know where the theoretical boundary is and how real systems engineer around it.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you prove the design is operable rather than just correct on paper?</summary>
+  <div class="answer">
+    <p>Talk about visibility and control. Visibility means dashboards for timer lateness, queue depth, lease expiry, worker utilization, workflow age, retries, DLQ ingress, partition skew, and per-tenant consumption. Control means the ability to pause queues, throttle tenants, replay dead-lettered jobs, move partitions, cancel or signal workflows, and intervene manually.</p>
+    <p>Then discuss drills and tests: kill workers mid-job, stop dispatchers, replay workflow changes against production-like histories, inject duplicate delivery, and simulate backlog recovery. Correctness that has never been tested under a crash is a rumor.</p>
+    <p>Operability is not an extra section. It is the difference between a diagram and a system people can run at 3 am.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. What is the strongest opening principle for the whole design?</p>
+  <ol>
+    <li>Workers are the memory; the database is only an optimization.</li>
+    <li>Exactly-once delivery removes the need for idempotency.</li>
+    <li>Workers are replaceable; durable store state is the memory, and execution safety comes from leases plus idempotent effects.</li>
+    <li>The fastest worker should own every job.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A timer dispatcher crashes. What is the correct recovery?</p>
+  <ol>
+    <li>All timers in its partition are lost forever.</li>
+    <li>Another owner takes over under a new epoch and reconstructs due and near-future state from durable storage.</li>
+    <li>Workers guess which timers were due.</li>
+    <li>The system waits for the original dispatcher because only it may ever know the schedule.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which metric most directly measures whether timers are firing on time?</p>
+  <ol>
+    <li>Total lines of workflow code deployed.</li>
+    <li>Number of workers currently running.</li>
+    <li>Database disk color.</li>
+    <li>Timer fire latency relative to due time, plus overdue timer count.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> This is the invariant that organizes the entire answer. A reverses the architecture, B is impossible without idempotent effects, and D is not even a meaningful correctness principle.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> Dispatchers are replaceable because durable state and ownership epochs exist. A violates durability, C replaces state with guessing, and D recreates the single-point-of-failure problem.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Lateness must be measured against the promised due time. Worker count alone does not say whether timers are late, and the other options are noise. Good metrics are tied to user-visible promises.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Say "next" for Part 9: Production Tools.</p>
+</main>
+</body>
+</html>

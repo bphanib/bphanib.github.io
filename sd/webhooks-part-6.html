@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webhooks - Part 6: HMAC Signing</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 6</h1>
+<p class="sub">HMAC Signing. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li>Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li>Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li>Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li>Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li class="now">Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li>Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: uniform, seal, and the thief</h3>
+<p>Imagine a courier knocks on your door and says, "I have a package for you." How do you know he really is the courier? He wears a uniform. But uniforms can be copied. So you also look at the package: it has a tamper-evident seal. If anyone opened it or changed the label, the seal would no longer match.</p>
+<p>Now imagine a thief knows you are expecting a package. He knocks and says, "Your payment succeeded," even though no payment ever happened. If you believe him, you ship goods for free. This is exactly why webhook receivers cannot trust a request merely because it arrives at the right URL.</p>
+<p>HMAC signing is the tamper-evident seal. In this part we build it slowly.</p>
+
+<h3>The threat model, in plain words</h3>
+<p>A webhook endpoint is often not very secret. Developers mention URLs in logs, documentation, configuration files, or test environments. Even if the exact URL is obscure, obscurity is not a security strategy.</p>
+<p>Once an attacker knows the endpoint, they can POST anything to it. If your receiver blindly trusts the body, the attacker can invent reality: "payment succeeded", "user upgraded", "order refunded", "password reset confirmed". For some businesses this is direct financial fraud.</p>
+<p>So the receiver must answer two questions before acting:</p>
+<ul>
+  <li>Did this exact message really come from the webhook provider?</li>
+  <li>Is it a fresh message, or an old valid message being replayed?</li>
+</ul>
+
+<h3>The shared secret</h3>
+<p>When a tenant registers an endpoint, the provider creates a secret — a long random string known only to the provider and that tenant. Ideally each endpoint gets its own secret, so one leaked secret does not compromise everyone.</p>
+<p>Think of it as a shared password, but never sent inside the message. Instead, both sides use it to compute a fingerprint.</p>
+<div class="card callout">
+  <span class="tag">New word: Shared secret</span>
+  <p>A <strong>shared secret</strong> is a random value known by two parties and nobody else. Like a secret knock agreed between friends: if the person at the door knows the knock, you have evidence they are really your friend.</p>
+</div>
+
+<h3>HMAC in coffee-shop language</h3>
+<p><strong>HMAC</strong> is a mathematical recipe. You mix the secret with the exact bytes of the message. Out comes a fingerprint — a short string that looks random.</p>
+<p>The sender computes the fingerprint and puts it in a header. The receiver takes the raw body it received, mixes it with the same secret, and computes the fingerprint again. If the two fingerprints match, the receiver learns two things:</p>
+<ul>
+  <li>The sender knows the secret.</li>
+  <li>The body was not altered after signing, because changing even one byte changes the fingerprint.</li>
+</ul>
+<p>An attacker who does not know the secret cannot produce the correct fingerprint for a fake message. And if the attacker changes even one character in a real message, the old fingerprint no longer matches.</p>
+<div class="card callout">
+  <span class="tag">New word: HMAC</span>
+  <p><strong>HMAC</strong> is a keyed message fingerprint: a cryptographic way to prove that someone who knows the secret approved these exact bytes. It is like a wax seal on an envelope — except the seal mathematically depends on every letter inside.</p>
+</div>
+<p>Important: HMAC is not encryption. The payload is still readable to anyone who intercepts it. It is more like a wax seal on a postcard than a locked box. TLS protects the channel while it travels; HMAC proves who signed these exact bytes.</p>
+
+<h3>Sign the exact bytes, not your memory of them</h3>
+<p>This is where many implementations quietly break. The signature must cover the exact raw body bytes that are sent over the network.</p>
+<p>Imagine the sender signs the JSON body, then a serializer pretty-prints it: adds spaces, changes key order, or formats numbers differently. The meaning may look the same to a human, but the bytes are different. The receiver recomputes the fingerprint over the bytes it actually received and gets a different answer. Verification fails.</p>
+<div class="card warn">
+  <span class="tag">Trap</span>
+  <p>Do not sign one representation of the JSON and transmit another. Create the exact body bytes first, sign those bytes, send those bytes, and have the receiver verify the raw received body before parsing it.</p>
+</div>
+
+<h3>The timestamp trick: stopping replay</h3>
+<p>A valid signature alone is not enough. Suppose an attacker cannot forge a signature, but can capture one real webhook as it travels or from a leaked log. The attacker cannot change it — the seal would break — but can send the exact same valid message again later.</p>
+<p>That is a <strong>replay attack</strong>. If the original said "payment succeeded", replaying it might make the receiver ship the same order twice or reapply an old state.</p>
+<div class="card callout">
+  <span class="tag">New word: Replay attack</span>
+  <p>A <strong>replay attack</strong> means reusing a genuine captured message later, unchanged, so its valid-looking proof tricks the receiver. Like copying a valid concert ticket: you did not forge the artwork, but you are trying to enter twice with the same ticket.</p>
+</div>
+<p>The common defense is to include a timestamp in the signed material. The sender adds a header containing the time, then signs something like timestamp plus body. The receiver verifies the signature and also checks that the timestamp is recent — say within five minutes, allowing for clock differences.</p>
+<p>Stripe popularized a header shape similar to this:</p>
+<pre>
+  X-Signature: t=1700000000,v1=abc123...
+</pre>
+<p>Here <code>t</code> is the timestamp and <code>v1</code> is the fingerprint. The exact header names vary, but the pattern is the same: signed freshness plus signed content.</p>
+<p>Timestamp windows do not replace idempotency. Within those five minutes, retries are expected, so the receiver still uses the event ID to recognize duplicates. The timestamp simply prevents a captured message from being useful weeks later.</p>
+
+<h3>Constant-time comparison</h3>
+<p>After computing the fingerprint, the receiver must compare it with the one in the header. Sounds trivial. It is not.</p>
+<p>A normal string comparison often works character by character and stops at the first mismatch. That means the comparison takes slightly longer when more leading characters match. An attacker who can measure many tiny timing differences can use the duration as a clue: "this guess matched one more byte than the last guess." Byte by byte, they can sometimes infer the correct signature.</p>
+<p>This is called a <strong>timing attack</strong>. The defense is a constant-time comparison function: it examines the full values without revealing through timing where the first difference occurred.</p>
+<div class="card callout">
+  <span class="tag">New word: Timing attack</span>
+  <p>A <strong>timing attack</strong> extracts secrets by measuring how long operations take. It is like guessing a safe combination and listening for a slightly louder click when one more digit is correct.</p>
+</div>
+<p>In an interview you do not need to implement it. You need to say: use the platform's constant-time comparison function; do not compare signatures with ordinary equality.</p>
+
+<h3>Key rotation without breaking the world</h3>
+<p>Secrets leak. Employees leave. Logs accidentally capture things. So secrets must be rotatable.</p>
+<p>The trick is overlap. When rotating, create a new secret but keep the old one accepted for a limited window. The provider signs new webhooks with the current secret. The receiver accepts either the current or previous secret during the overlap. After receivers update their configuration, the old secret is retired.</p>
+<p>This mirrors key-rotation ideas you may know from JWT signing keys and JWKS: never flip the world in one instant, because some part of the world will always be halfway through changing.</p>
+
+<h3>Common mistakes</h3>
+<ul>
+  <li><strong>Using one secret for every tenant.</strong> One leak compromises everyone. Per-endpoint secrets contain blast radius.</li>
+  <li><strong>Logging secrets or full signatures casually.</strong> Logs are forever, and they travel to places you do not expect.</li>
+  <li><strong>Signing then modifying serialization.</strong> The seal no longer matches the envelope.</li>
+  <li><strong>Verifying after parsing and re-serializing.</strong> Verify the raw body first.</li>
+  <li><strong>No replay protection.</strong> A valid old message is still an old message.</li>
+</ul>
+
+<h3>Why not just TLS or IP allowlisting?</h3>
+<p>TLS is essential, but it solves a different problem. TLS protects data in transit and authenticates the server to the client. It does not by itself tell the receiver which client is calling, because anyone can open a TLS connection to a public endpoint.</p>
+<p>IP allowlisting sounds tempting: "only accept requests from the provider's IPs." But provider egress IPs can change, scale, or be shared with other systems. Managing them correctly at internet scale is brittle. It can be an extra layer, not the foundation.</p>
+<p>Mutual TLS can authenticate clients strongly, but it is operationally heavier for thousands of ordinary tenants. HMAC is simple, cheap, and good enough for the webhook threat model when implemented carefully.</p>
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>The endpoint URL is not proof of identity.</strong> Attackers who discover it can submit forged business events unless the receiver verifies signatures.</li>
+    <li><strong>HMAC is authentication, not encryption.</strong> Anyone can read the payload, but only someone with the secret can produce a valid fingerprint for those exact bytes.</li>
+    <li><strong>Sign exact raw bytes.</strong> Pretty-printing, key reordering, or parsing and re-serializing can break verification even when the JSON looks equivalent.</li>
+    <li><strong>Timestamps stop old valid messages being replayed.</strong> Sign timestamp plus body and reject messages outside a small freshness window.</li>
+    <li><strong>Compare safely and rotate gracefully.</strong> Use constant-time comparison and accept old plus new secrets during a bounded rotation window.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "HMAC signing lets the receiver prove that a webhook was produced by someone holding the shared secret and that the exact body bytes were not altered. We sign raw bytes together with a timestamp, compare with constant-time equality, and rotate secrets through an overlap window."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk me through a replay attack and the defense.</summary>
+  <div class="answer">
+<p>An attacker captures a genuine webhook: "payment 123 succeeded". The signature is valid because the message is genuine. The attacker cannot alter the amount or order ID, because any byte change invalidates the signature.</p><p>But the attacker does not need to alter it. They simply send the same request again tomorrow. If the receiver only verifies the signature, the request passes and may reapply the old event.</p><p>The defense is to include a timestamp in the signed content and reject stale timestamps. A captured message becomes useless after the freshness window. Within the window, duplicate handling still matters, so event IDs and idempotency remain necessary. Timestamping and idempotency solve different parts of the problem.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why not rely on TLS or source IP allowlisting instead of signatures?</summary>
+  <div class="answer">
+<p>TLS protects the channel, but it does not tell the receiver who the caller is. Anyone on the internet can establish a TLS connection to a public endpoint unless additional client authentication is used.</p><p>Source IP allowlisting is brittle because large providers use changing fleets, NAT gateways, autoscaling groups, or shared egress infrastructure. It may be a useful extra restriction in a tightly controlled environment, but it is weak as the primary identity mechanism.</p><p>Mutual TLS can provide strong client identity, but distributing and rotating client certificates across thousands of tenants is operationally heavy. HMAC hits the practical sweet spot: simple for receivers, independent of network location, and directly tied to the exact payload bytes.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What happens if a signing secret leaks?</summary>
+  <div class="answer">
+<p>Assume the attacker can now forge valid webhooks for that endpoint until rotation completes. This is serious. The response is rotation, not prayer.</p><p>Create a new secret, update the receiver configuration, sign with the new secret, and retire the leaked one after the overlap window. Because per-endpoint secrets are isolated, the blast radius is limited to that endpoint rather than every customer.</p><p>You should also review recent deliveries for suspicious accepted events, rotate any affected receiver-side credentials, and investigate how the leak happened — especially logs. This is why operational details like secret storage and log redaction are part of security design, not janitorial afterthoughts.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A sender signs a JSON object, then pretty-prints it with different whitespace before sending. The receiver verifies the raw received bytes. What happens?</p>
+  <ol>
+    <li>Verification succeeds because JSON meaning is unchanged.</li>
+    <li>Verification succeeds because whitespace is ignored by HMAC.</li>
+    <li>The receiver can fix it by sorting keys alphabetically.</li>
+    <li>Verification fails because the signed bytes differ from the transmitted bytes.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. An attacker captures a complete valid signed webhook and resends it unchanged a week later. Which defense most directly helps?</p>
+  <ol>
+    <li>Increasing the JSON payload size.</li>
+    <li>Using HTTPS only.</li>
+    <li>A signed timestamp plus receiver-side freshness validation.</li>
+    <li>Making the endpoint URL longer.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why is ordinary string equality dangerous for comparing signatures?</p>
+  <ol>
+    <li>It cannot compare hexadecimal strings.</li>
+    <li>It may reveal how many leading bytes match through tiny timing differences.</li>
+    <li>It automatically logs the secret.</li>
+    <li>It changes the HMAC algorithm.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; D.</strong> HMAC covers bytes, not semantic meaning. Options based on unchanged JSON meaning or whitespace-insensitive HMAC misunderstand what is signed, and alphabetically sorting keys cannot reconstruct the original transmitted bytes.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> HTTPS protects transit but does not prevent reuse of a captured valid request. Payload size is irrelevant, and a longer URL is obscurity rather than freshness. A signed timestamp makes old captures expire.</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> Ordinary equality may exit at the first mismatch, making duration depend on the correct prefix length. That is the timing side channel. It can compare hexadecimal strings, does not inherently log secrets, and does not alter the HMAC algorithm.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 6. Say "next" for Part 7: The Receiving End.</p>
+</main>
+</body>
+</html>

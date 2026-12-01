@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 9: Production Tools</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 9</h1>
+<p class="sub">The real products teams use for counters, gateways, metering, resilience, and day-to-day limit operations. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li>Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li>Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li>Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li>Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li>Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li>Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li class="now">Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: buying ovens for the restaurant kitchen</h3>
+<p>By now you know the recipes. You understand counting, regions, hot tenants, failures, leases, and billing. But in a real company you rarely start by forging your own oven.</p>
+<p>You walk into a restaurant-supply store. Some ovens are cheap and simple. Some are powerful but need a trained kitchen team. Some restaurants do not buy ovens at all; they rent a fully serviced kitchen.</p>
+<p>Rate limiting is the same. The senior interview answer is not a brand list recited like a poem. It is: "Here is the capability I need, here are tools in that category, and here is what I would still have to build or operate myself."</p>
+
+<div class="card warn">
+  <span class="tag">A fair warning</span>
+  <p>Tools change with each version. Features move between open-source, enterprise, and cloud tiers. Use this page to understand what kind of thing each tool is. Check current documentation before repeating a specific feature detail in an interview or design document.</p>
+</div>
+
+<h3>The counter store: Redis, Valkey, and managed variants</h3>
+<p>The hot counter store is usually Redis or a Redis-compatible system. Valkey is an open-source fork in the same broad family. Cloud providers also offer managed Redis-compatible services.</p>
+<p>Why this family? Because you need very fast in-memory reads and writes, atomic operations, key expiry, and often Lua-style server-side scripting. Those features match tiny hot counters better than a general relational database.</p>
+<p>Managed services reduce operational work: patching, failover, backups, and monitoring. But "managed" does not mean magic. You still need to understand key distribution, failover behavior, eviction settings, slow scripts, and hot shards. A managed hot key is still a hot key.</p>
+
+<div class="card callout">
+  <span class="tag">New word: managed service</span>
+  <p>A <strong>managed service</strong> is infrastructure run by someone else. Like renting a serviced office instead of owning the building. You still decide how to use the rooms, but someone else fixes the elevator.</p>
+</div>
+
+<h3>Envoy and the Lyft rate limit service</h3>
+<p>Envoy is a widely used proxy. It supports local rate limiting inside each proxy and can also call an external rate limit service. The open-source service commonly associated with this pattern is the Lyft rate limit service, often called <code>ratelimit</code>.</p>
+<p>The important architecture idea is the split: the proxy asks a dedicated service, and that service uses a shared backing store such as Redis. This is very close to the standalone quota-service shape from this course.</p>
+<p>But hedge appropriately. The exact algorithms, configuration features, and production suitability depend on version and deployment. Do not claim it implements your ideal adaptive hierarchical leasing design out of the box. Say: "It is a useful starting point or reference implementation, and I would evaluate whether its window semantics, hot-key behavior, observability, and failure modes meet our needs."</p>
+
+<h3>Kong, NGINX, and APISIX plugins</h3>
+<p>Kong, NGINX, and Apache APISIX all have rate-limiting capabilities or plugins. They are useful when the limiter is closely tied to a gateway. Some plugins can use shared storage; others are node-local or have different window behavior.</p>
+<p>The interview-safe phrasing is not "Kong solves rate limiting". Say:</p>
+<ul>
+  <li>"I would check whether the plugin supports the algorithm I need."</li>
+  <li>"I would verify whether state is local or shared."</li>
+  <li>"I would test behavior under Redis failure and high-cardinality tenants."</li>
+  <li>"If the plugin semantics do not fit, I would use a plugin hook to call our centralized quota service."</li>
+</ul>
+<p>This is the same pattern as the rest of the course: understand the mechanism, then evaluate the product.</p>
+
+<h3>Cloud API gateways and usage plans</h3>
+<p>Cloud API management products provide built-in throttling and quota features. Examples include AWS API Gateway usage plans and throttling controls, Google Apigee quota policies, and Azure API Management rate-limit-by-key or quota-by-key style policies. Names and exact capabilities change, so check docs.</p>
+<p>These are excellent when your API boundary is already inside that product and your needs match the product's model. They are much less attractive when you need cross-service custom quotas.</p>
+<p>Why? Imagine requests can enter through three paths: public API gateway, internal batch worker, and partner-import pipeline. A cloud gateway usage plan sees only one door. It cannot easily enforce one tenant budget across all doors unless every path integrates with it. The centralized quota service exists because the budget belongs to the tenant, not to one gateway product.</p>
+
+<h3>Metered billing pipelines</h3>
+<p>For usage-based billing, companies use durable event pipelines. Kafka is a common event log. Flink, Spark, or similar stream-processing systems aggregate events into hourly or daily usage. The results land in billing databases or specialized billing systems.</p>
+<p>There are also metering-oriented products and open-source projects, including names such as OpenMeter. Treat this category carefully. It is younger and more variable than Redis or Kafka. The safe interview line is: "I would consider a metering-as-a-service or open-source metering layer, but I would evaluate data model fit, durability, integration cost, and operational maturity."</p>
+<p>The key architecture remains the same regardless of vendor: enforcement is fast and possibly approximate; metering is durable, replayable, auditable, and reconciled.</p>
+
+<h3>Client-side throttling and Resilience4j</h3>
+<p>Resilience4j is a Java library for resilience patterns such as rate limiting, circuit breaking, retries, and bulkheads. Similar libraries exist in other languages.</p>
+<p>These tools are useful for protecting a dependency. For example, a service can throttle how fast it calls a downstream API. But client-side throttling is not a substitute for centralized tenant quota enforcement. Each client only sees its own behavior. It cannot know whether ten other services are spending the same tenant's budget.</p>
+<p>Use both when appropriate: local throttling to be polite and resilient, centralized quota service for shared truth.</p>
+
+<h3>Idea-to-tool map</h3>
+<table>
+  <tr><th>Course idea</th><th>Typical tools or product categories</th></tr>
+  <tr><td>Hot atomic counters</td><td>Redis, Valkey, managed Redis-compatible services</td></tr>
+  <tr><td>Gateway integration</td><td>Envoy rate limit service APIs, Kong plugins, APISIX plugins, NGINX controls</td></tr>
+  <tr><td>Cloud-native public API quotas</td><td>AWS API Gateway usage plans, Apigee quota policies, Azure API Management policies</td></tr>
+  <tr><td>Custom cross-service quota decisions</td><td>Your own quota service plus client SDKs or sidecars</td></tr>
+  <tr><td>Durable metering</td><td>Kafka-like logs, stream processors, billing stores, metering platforms</td></tr>
+  <tr><td>Client resilience</td><td>Resilience4j and language-specific circuit breaker or throttler libraries</td></tr>
+  <tr><td>Rules and rollout</td><td>GitOps, databases, control-plane services, feature-flag or config distribution systems</td></tr>
+  <tr><td>Observability</td><td>Prometheus, Grafana, OpenTelemetry, logs, tracing, tenant-level dashboards</td></tr>
+</table>
+
+<h3>How teams manage limits in real life</h3>
+
+<p><strong>1. Limits are code.</strong> Teams put rate-limit rules and quota policies in Git. Changes go through review and automatic validation. Nobody should be editing production limits by hand at 2 am unless it is an emergency.</p>
+<p>This is often called <strong>GitOps</strong>. Git is the notebook of record. If a tenant's limit changed, you can see who changed it, when, why, and which rollout carried it.</p>
+
+<p><strong>2. Per-tenant overrides live in a controlled database.</strong> Sales and support need exceptions: one enterprise tenant gets a temporary burst increase, another tenant is in abuse review. These overrides should be explicit, time-bounded, approved, and visible. A hidden spreadsheet is not a control plane.</p>
+
+<p><strong>3. Limit reductions are gradual.</strong> Do not cut a tenant from 10,000 to 1,000 requests per second overnight unless abuse requires it. Warn first. Apply a soft limit or warning period. Communicate what traffic shape is acceptable. Sudden limit reductions create customer incidents even when the new limit is technically correct.</p>
+
+<p><strong>4. Dashboards are per tenant but carefully bounded.</strong> Watch usage, rejection rate, quota consumption, lease behavior, and regional distribution for important tenants. Avoid unlimited high-cardinality metrics for every tiny label combination, or the monitoring system becomes the next noisy-neighbor incident.</p>
+
+<p><strong>5. Alert on fallback activation.</strong> If callers enter degraded mode, that is not a footnote. It means the real centralized protection is partially offline. Measure frequency, duration, and affected operations.</p>
+
+<p><strong>6. Practice killing Redis.</strong> Run game days. Terminate a node, partition traffic, add artificial latency, or disable the control plane in a controlled environment. Verify that the designed behavior happens. The goal is not cruelty. The goal is confidence.</p>
+
+<p><strong>7. Do cost analysis.</strong> The limiter costs machines, storage, network calls, and engineering time. Compare that with revenue protected, abuse prevented, infrastructure saved, and customer trust preserved. A perfect system that costs more than the problem it prevents is not a victory.</p>
+
+<p><strong>8. Publish public limits clearly.</strong> API documentation should include limits, windows, burst behavior, headers, retry guidance, and what happens when quotas are exhausted. Customers can help you when they understand the rules. Surprise limits create support tickets and resentment.</p>
+
+<h3>Build, buy, or rent?</h3>
+<table>
+  <tr><th></th><th>Use cloud gateway quotas</th><th>Assemble open-source pieces</th><th>Build a centralized quota service</th></tr>
+  <tr><td><strong>Like</strong></td><td>Ordering a fixed restaurant menu</td><td>Cooking with professional equipment</td><td>Designing the kitchen workflow yourself</td></tr>
+  <tr><td><strong>Best fit</strong></td><td>Simple public APIs with standard needs</td><td>Teams that can operate infrastructure and accept plugin constraints</td><td>Multi-service, multi-region, tenant-aware, billing-linked quota needs</td></tr>
+  <tr><td><strong>Control</strong></td><td>Low to medium</td><td>Medium to high</td><td>Very high</td></tr>
+  <tr><td><strong>Operational burden</strong></td><td>Low</td><td>Medium</td><td>High</td></tr>
+  <tr><td><strong>Main risk</strong></td><td>Product model does not match your real enforcement points</td><td>Plugin semantics and scaling surprises</td><td>You now own a critical production dependency</td></tr>
+</table>
+<p>A mature answer often mixes all three. Use cloud or gateway features at the edge. Use Redis-compatible infrastructure for counters. Use Kafka-like infrastructure for metering. Build only the tenant-aware decision and control-plane logic that makes your business unique.</p>
+
+<h3>One example stack to say out loud</h3>
+<pre>
+Counter store      Redis-compatible clustered service, replication, careful failover settings
+Decision path      custom quota service, tiny Lua scripts, prepaid leases in client SDKs
+Gateway hook       Envoy external rate-limit integration or custom filter
+Regional control   control plane allocations, bounded slices, gradual rebalancing
+Metering           Kafka-like event log, stream aggregation, billing database
+Client behavior    rate-limit headers, Retry-After, backoff and jitter guidance
+Resilience         aggressive deadlines, circuit breakers, degraded local fallback
+Operations         limits in Git, tenant override database, dashboards, game days
+</pre>
+<p>You do not need this exact stack. You need one coherent stack where every box has a reason and every reason connects back to the course.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Redis or Valkey-like stores</strong> fit hot atomic counters, but managed infrastructure does not remove hot-key and failover design work.</li>
+    <li><strong>Envoy, Kong, NGINX, and APISIX</strong> provide useful hooks or plugins, but exact algorithm and state semantics must be checked.</li>
+    <li><strong>Cloud gateway quotas</strong> are convenient at one API boundary and often insufficient for custom cross-service tenant budgets.</li>
+    <li><strong>Metering pipelines</strong> use durable logs and asynchronous aggregation; they are separate from fast enforcement.</li>
+    <li><strong>Operate limits as code</strong> with reviewed changes, tenant overrides, gradual reductions, dashboards, fallback alerts, game days, and public documentation.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I would use proven infrastructure for counters, gateways, and metering, while building only the tenant-aware quota control plane and decision semantics that are specific to the business. I would manage limits through Git-backed review, per-tenant override workflows, strong observability, and regular failure drills."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why not simply use the built-in quotas in a cloud API gateway?</summary>
+  <div class="answer">
+    <p>If all traffic enters through that gateway and its quota model fits your product, you absolutely should consider it. It is less code to own.</p>
+    <p>The problem appears when entitlement is broader than the gateway. Internal services, batch jobs, partner imports, multiple gateways, or multiple regions may all consume the same tenant budget. A gateway-local usage plan does not naturally coordinate all those paths.</p>
+    <p>Another issue is semantics. You may need hierarchical leasing, tenant-specific adaptive behavior, custom fallback, multi-resource quotas, or deep metering integration. At that point the gateway feature is one enforcement point, not the whole quota system.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why put limit changes in Git? They are just numbers.</summary>
+  <div class="answer">
+    <p>Because numbers can be outages. A missing zero can cut a customer to one tenth of their promised capacity. An extra zero can remove protection entirely.</p>
+    <p>Git gives review, validation, history, attribution, and rollback. It also lets you require checks such as "enterprise tenants cannot be reduced without an override approval" or "public documented limits must match docs".</p>
+    <p>Emergency changes can still happen, but they should create the same audit trail through an expedited path. The goal is not bureaucracy. The goal is avoiding invisible production surgery.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you choose between open-source ratelimit infrastructure and building your own?</summary>
+  <div class="answer">
+    <p>I start by comparing required semantics. Does the existing tool support the right windows, atomic behavior, multi-key checks, hot-tenant strategy, regional behavior, failure posture, and observability? If yes, using it is attractive.</p>
+    <p>If the gap is small, extend or wrap it rather than replacing it. If the core model is wrong, wrapping it can become more complicated than building the small decision layer yourself.</p>
+    <p>I also include team cost. A quota service is critical infrastructure. Building it means owning incidents, scaling, migrations, documentation, and customer support tooling. The build decision is an organizational commitment, not just a coding challenge.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Why might a cloud gateway's built-in quota feature fail to fit a company's needs?</p>
+  <ol>
+    <li>Cloud gateways cannot count requests.</li>
+    <li>Built-in quotas are always billed per tenant.</li>
+    <li>The tenant budget may span multiple services and entry points outside that one gateway's visibility.</li>
+    <li>Cloud products never support rate limiting.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. What is the strongest reason to manage limit changes through Git-backed review?</p>
+  <ol>
+    <li>Limit numbers can cause outages or remove protection, so they need validation, history, attribution, and rollback.</li>
+    <li>Git automatically makes Redis faster.</li>
+    <li>Customers require open-source configuration files.</li>
+    <li>It prevents all abuse attacks.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which statement about production tools is most responsible in an interview?</p>
+  <ol>
+    <li>Memorize one vendor and claim it solves every rate-limiting problem.</li>
+    <li>Assume every rate-limit plugin uses token bucket semantics.</li>
+    <li>Avoid tools entirely because custom code is always more correct.</li>
+    <li>Name the capability first, mention representative tools second, and hedge version-specific details until documentation is checked.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Built-in gateway quotas are boundary-local unless integrated broadly. A and D are false. B is not the architectural issue.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> Configuration is production behavior. B is false, C is not generally true, and D overclaims because configuration management does not stop attackers.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Capability-first language is accurate and mature. A is vendor worship. B is unsafe because algorithms vary. C ignores the cost and risk of rebuilding mature infrastructure.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 9. You have finished the Rate Limiter topic. Go back to Part 1 and try all the Q&amp;A out loud without clicking.</p>
+</main>
+</body>
+</html>

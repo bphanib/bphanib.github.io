@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 5: Fail Open vs Fail Closed</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 5</h1>
+<p class="sub">How to decide what happens when the protection system itself becomes sick. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li>Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li>Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li>Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li class="now">Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li>Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li>Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the bouncer's radio dies</h3>
+<p>It is Friday night. The nightclub's bouncers use radios to coordinate the shared count. Suddenly the radio system dies. The front door cannot ask, "Are we full?"</p>
+<p>What should the front bouncer do?</p>
+<p>If this is a nightclub, maybe he keeps letting people in slowly while counting heads at his own door. Annoying, imperfect, but the business stays open.</p>
+<p>If this is a bank vault, the answer is different. No one enters until the radio works. A short closure is bad. A robbery is worse.</p>
+<p>That is the entire fail open versus fail closed question. There is no universal right answer. There is only a right answer for what the door protects.</p>
+
+<div class="card callout">
+  <span class="tag">New words: fail open and fail closed</span>
+  <p><strong>Fail open</strong> means that when the protection system cannot decide, the request is allowed. Like a broken ticket gate that opens. <strong>Fail closed</strong> means the request is denied. Like a locked safe whose electronics fail.</p>
+</div>
+
+<h3>The naive answers are both dangerous</h3>
+<p><strong>Pure fail open:</strong> if the limiter is unreachable, allow everything. Customers stay happy. But abuse, expensive operations, and overload are now unprotected.</p>
+<p><strong>Pure fail closed:</strong> if the limiter is unreachable, deny everything. You have perfect protection and no product. A small counter outage becomes a company-wide outage. Your safety system has become the most dangerous component.</p>
+<p>In real systems, the answer is usually neither extreme. The answer is <strong>degraded mode</strong>: continue operating with a simpler, rougher, more conservative form of protection.</p>
+
+<h3>The deep insight: failures correlate</h3>
+<p>Here is the uncomfortable part. The incident that breaks the limiter may be the same incident causing the traffic spike.</p>
+<p>Imagine a retry storm starts because a backend is slow. Clients retry harder. Queues grow. Redis becomes overloaded. Now the rate limiter cannot respond. If every caller fails open at that exact moment, the flood grows precisely when the system is least able to handle it.</p>
+<p>This is called a <strong>correlated failure</strong>: two bad things happen together because they share a cause. Like a storm knocking out both the power and the road you would use to reach the generator.</p>
+<div class="card warn">
+  <span class="tag">Trap: fail open when you need protection most</span>
+  <p>Pure fail open has a cruel timing problem. Normal traffic does not need perfect limiting. Abnormal traffic does. But abnormal traffic is also what stresses the limiter. So pure fail open often disables protection exactly during the emergency it was built for.</p>
+</div>
+
+<h3>So what does degraded mode look like?</h3>
+<p>Each caller keeps a simple local emergency limiter in memory. It does not know the exact shared count. It does not need to. It is a fire blanket, not a precision scale.</p>
+<p>A common approach is to use a conservative local share:</p>
+<pre>
+local emergency allowance
+  ~= tenant limit / expected node count
+  optionally reduced by a safety factor
+</pre>
+<p>This was rejected as a normal design in Part 1 because traffic is uneven. But emergencies change the question. You are no longer choosing between exact and inexact. You are choosing between rough protection and no protection.</p>
+<p>Degraded mode should be:</p>
+<ul>
+  <li><strong>Conservative:</strong> better to under-serve than to melt the backend.</li>
+  <li><strong>Local:</strong> it must not depend on the thing that is failing.</li>
+  <li><strong>Bounded in time:</strong> acceptable for minutes, worrying for hours.</li>
+  <li><strong>Observable:</strong> dashboards must show that fallback is active.</li>
+</ul>
+
+<h3>Use different answers for different operations</h3>
+<p>Not all requests carry the same risk. A read of public data is not the same as sending an SMS that costs money.</p>
+<table>
+  <tr><th>Operation type</th><th>Good failure posture</th><th>Why</th></tr>
+  <tr><td>Cheap read-only API</td><td>Fail open or degraded</td><td>Availability matters; small over-use is usually tolerable</td></tr>
+  <tr><td>Ordinary product write</td><td>Degraded local limiting</td><td>Protect capacity without creating a total outage</td></tr>
+  <tr><td>Login and password reset</td><td>Fail closed or very strict degraded mode</td><td>Abuse prevention is the point of the limit</td></tr>
+  <tr><td>SMS, email, paid third-party calls</td><td>Fail closed or strict degraded with small caps</td><td>Over-use costs real money or can spam users</td></tr>
+  <tr><td>Billing-critical metered usage</td><td>Prefer closed or tightly bounded degraded</td><td>Incorrect permission can become a financial dispute</td></tr>
+</table>
+<p>This is why the rules need metadata. A limit should know what it protects, not just how large it is.</p>
+
+<h3>Cached decisions help, but only for a bounded time</h3>
+<p>If the limiter recently said, "tenant Acme is far below its quota," a caller may reuse that knowledge briefly. This is called a cached decision. It is like a shopkeeper saying, "The bread delivery arrived five minutes ago, so yes, we probably still have bread."</p>
+<p>But cached permissions go stale. Acme may consume its budget ten seconds later. So cache lifetime must be short and risk-aware. For expensive operations, perhaps do not cache a yes at all. For cheap reads, a few seconds may be acceptable.</p>
+<p>Negative decisions can also be cached. If the tenant is empty until time T, rejecting locally until T saves load. That was useful in Part 2 and becomes even more useful when the central system is sick.</p>
+
+<h3>Down is not the only failure mode</h3>
+<p>A dependency can fail in at least three different ways:</p>
+<table>
+  <tr><th>Failure mode</th><th>What it looks like</th><th>Best response</th></tr>
+  <tr><td><strong>Unreachable</strong></td><td>Connection refused, timeout, no response</td><td>Timeout quickly, circuit-break, use degraded mode</td></tr>
+  <tr><td><strong>Slow</strong></td><td>Eventually answers, but after hundreds of milliseconds or seconds</td><td>Aggressive deadline, circuit breaker, often treat like down</td></tr>
+  <tr><td><strong>Garbage answer</strong></td><td>Malformed response, impossible values, wrong schema</td><td>Validate response; treat invalid data as dependency failure</td></tr>
+</table>
+<p>Validation matters. A response is not trustworthy merely because bytes arrived. Check that the decision field is present, the remaining count is plausible, and timestamps make sense. Otherwise a corrupt proxy or buggy service can silently turn every answer into yes.</p>
+
+<h3>Why a slow limiter is often worse than a dead one</h3>
+<p>A dead dependency fails fast. Your caller notices quickly and switches behavior.</p>
+<p>A slow dependency is sneakier. Every request thread waits. While waiting, the thread cannot serve other work. More requests arrive. More threads pile up. Soon the caller is out of threads, even though the backend itself is healthy.</p>
+<p>Think of a restaurant where the cashier does not say yes or no for ten minutes. The line fills the restaurant. New customers cannot even reach tables that are physically free. A cashier who is absent would at least force the manager to open a different process immediately.</p>
+<p>So use aggressive timeouts. If the normal limiter check takes 2 milliseconds, waiting 2 seconds is absurd. Use a deadline closer to a few tens of milliseconds, depending on your latency budget. Add a circuit breaker.</p>
+
+<div class="card callout">
+  <span class="tag">New word: circuit breaker</span>
+  <p>A <strong>circuit breaker</strong> is a software switch that stops calling a sick dependency after repeated failures. Like the breaker in a house: when a circuit is dangerous, it cuts power so the wires do not overheat. After a pause, it tests whether things are healthy again.</p>
+</div>
+
+<h3>Do not retry-storm the patient</h3>
+<p>When the limiter times out, many teams instinctively retry. Be careful. If ten thousand callers retry immediately, they turn a sick limiter into a dead one.</p>
+<p>Use:</p>
+<ul>
+  <li><strong>Backoff:</strong> wait longer after each failure.</li>
+  <li><strong>Jitter:</strong> add randomness so callers do not retry in lockstep.</li>
+  <li><strong>Retry budgets:</strong> only a small fraction of requests may retry.</li>
+  <li><strong>Per-caller circuit breakers:</strong> stop trying for a while after repeated failures.</li>
+</ul>
+<p>Jitter is simple but important. Without it, every client that failed at 10:00:00 retries at 10:00:01. The dependency sees a perfectly synchronized hammer. With jitter, retries spread out like people arriving at a shop naturally rather than as a marching band.</p>
+
+<h3>Time-box the emergency</h3>
+<p>Failing open for two minutes during a network blip may be reasonable. Failing open for six hours means you no longer have rate limiting.</p>
+<p>So degraded mode needs escalation:</p>
+<ul>
+  <li>After seconds: record metrics and continue degraded.</li>
+  <li>After minutes: page the on-call engineer.</li>
+  <li>After longer: tighten local limits, disable risky operations, or declare an incident.</li>
+</ul>
+<p>Exactly when to tighten depends on business risk. The important design point is that "temporary fallback" cannot become an invisible permanent state.</p>
+
+<h3>Test the fallback before you need it</h3>
+<p>Many fallback paths are dead code dressed as confidence. They exist, but nobody has run them in production-like conditions. The first real outage reveals that the local limiter config is missing, or the fallback accidentally calls Redis too.</p>
+<p>Run game days. Deliberately block Redis in a test environment, then in controlled production slices. Measure whether callers switch to degraded mode, whether local limits behave as expected, and whether dashboards make the state obvious. If you never practice the fire drill, the fire drill is a theory.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>No universal answer:</strong> choose open, closed, or degraded based on what the limit protects.</li>
+    <li><strong>Pure fail open is dangerous</strong> because limiter failure and traffic spikes are often correlated.</li>
+    <li><strong>Pure fail closed creates a self-inflicted outage</strong> when a small dependency failure blocks the whole product.</li>
+    <li><strong>Degraded mode:</strong> conservative local limits, cached decisions for bounded time, aggressive timeouts, and circuit breakers.</li>
+    <li><strong>Slow is often worse than down</strong> because waiting threads pile up; validate responses and never retry without backoff and jitter.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I decide failure behavior per limit based on what the limit protects, using fail closed only for abuse-prone or money-like operations. For ordinary traffic I prefer a time-boxed degraded mode with conservative local limiting, aggressive timeouts, circuit breakers, and careful retry behavior."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. The interviewer says fail closed is always safer. Push back politely.</summary>
+  <div class="answer">
+    <p>Fail closed is safer only for the resource the limit protects. It is not safer for the product as a whole. If a Redis hiccup causes every customer request to be rejected, the protection system has become the outage.</p>
+    <p>I would separate risk types. For login abuse, SMS sending, or billable operations, fail closed or a very tight degraded cap may be right. For cheap reads and ordinary product traffic, a rough local limiter preserves both availability and basic protection.</p>
+    <p>The mature answer is not open versus closed as a religion. It is a decision matrix driven by blast radius, cost, abuse potential, and how long the dependency has been unhealthy.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Is degraded mode really better than fail open during a correlated failure?</summary>
+  <div class="answer">
+    <p>Yes, because pure fail open removes the brakes exactly when the road is icy. During a traffic spike and limiter outage, degraded mode still applies some friction.</p>
+    <p>The local fallback is inaccurate. It may reject users who would normally be allowed, and it may not perfectly enforce a global quota. But its job is different in that moment: prevent collapse while the central system recovers.</p>
+    <p>I would be honest about the trade. Degraded mode is a controlled imperfection. It should be conservative, visible, and time-boxed, not a hidden second rate-limiting system that nobody understands.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you know your fallback actually works?</summary>
+  <div class="answer">
+    <p>You test it deliberately. Unit tests are necessary but insufficient because the failure involves timeouts, thread pools, partial connectivity, and deployment details.</p>
+    <p>Use game days or chaos experiments: block Redis, add artificial latency, return malformed responses, and watch behavior. Verify that callers time out quickly, circuit breakers open, degraded mode activates, metrics show it, and recovery happens cleanly.</p>
+    <p>Also test restoration. Many systems survive failure but collapse when the dependency returns and all callers reconnect or resynchronize simultaneously. Recovery is part of the failure design.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Why is a slow rate limiter often more dangerous than a completely unreachable one?</p>
+  <ol>
+    <li>Slow responses are always malicious.</li>
+    <li>Waiting threads pile up in callers, so the caller can exhaust its own capacity before noticing failure.</li>
+    <li>Unreachable dependencies automatically double traffic.</li>
+    <li>Redis never becomes slow, so the question is impossible.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Which operation most deserves fail-closed or very strict degraded behavior when the quota service is unhealthy?</p>
+  <ol>
+    <li>Reading a public product description.</li>
+    <li>Rendering a cached marketing page.</li>
+    <li>Sending an SMS password-reset code.</li>
+    <li>Searching a low-cost static index.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. The limiter outage begins, and every caller immediately retries every failed check in a tight loop. What is the most likely result?</p>
+  <ol>
+    <li>The retry storm increases load on the sick limiter and delays or prevents recovery.</li>
+    <li>The limiter heals faster because retries keep connections warm.</li>
+    <li>Only failed requests are duplicated, so there is no risk.</li>
+    <li>The callers automatically enter perfect degraded mode.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Slowness consumes caller concurrency and can spread the outage upward. A is unsupported; slowness is usually overload or network trouble. C is backwards. D is false; any dependency can degrade.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> SMS costs money and is a common abuse channel. A, B, and D are usually low-risk enough for degraded or open behavior, depending on the business context.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Synchronized retries amplify load. B confuses health checks with uncontrolled retries. C ignores repeated network and CPU cost. D is wrong because degraded mode must be intentionally designed, not magically produced by retrying.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 5. Say "next" for Part 6: Speed.</p>
+</main>
+</body>
+</html>

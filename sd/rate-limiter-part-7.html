@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 7: Quotas and Budgets</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 7</h1>
+<p class="sub">How monthly allowances, billing pipelines, reset stampedes, and customer disputes really work. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li>Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li>Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li>Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li>Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li>Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li class="now">Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the monthly mobile data plan</h3>
+<p>Think of your mobile phone plan. You get 20 GB per month. On the first day of the month, the counter resets. At 80%, you receive a warning. At 100%, one of three things happens: service stops, speed is throttled, or extra usage is billed.</p>
+<p>And then there is the rollover argument. If you used only 15 GB last month, should the unused 5 GB carry forward? Customers love rollover. Finance teams are less excited.</p>
+<p>That is quota management. It sounds like simple counting, but long-lived budgets create different problems from per-second rate limits. Time windows, billing accuracy, disputes, and the midnight reset rush all appear.</p>
+
+<h3>Fixed windows versus rolling windows</h3>
+<p>A <strong>fixed calendar window</strong> resets at a known boundary: the first day of the month, midnight, or the start of the billing cycle. A <strong>rolling window</strong> always looks backward from now: the previous 30 days, continuously.</p>
+<table>
+  <tr><th></th><th>Fixed calendar window</th><th>Rolling window</th></tr>
+  <tr><td><strong>Example</strong></td><td>100,000 calls per calendar month</td><td>100,000 calls in the last 30 days</td></tr>
+  <tr><td><strong>Customer understanding</strong></td><td>Very easy: resets on the 1st</td><td>Harder: depends on exact past usage</td></tr>
+  <tr><td><strong>Implementation</strong></td><td>Simple counters per period</td><td>Needs time-bucketed or log-like data</td></tr>
+  <tr><td><strong>Operational risk</strong></td><td>Everyone resets at the same moment</td><td>No giant synchronized reset</td></tr>
+</table>
+<p>Most commercial quotas use fixed calendar or billing-cycle windows because customers understand them and finance systems align with them. Their cost is operational: the reset is a thundering herd.</p>
+
+<div class="card callout">
+  <span class="tag">New word: thundering herd</span>
+  <p>A <strong>thundering herd</strong> is a crowd of clients all doing the same thing at the same moment. Like every shopper rushing into the store when the doors open on sale day. The system may handle normal traffic easily but fall over at the synchronized instant.</p>
+</div>
+
+<h3>The midnight problem</h3>
+<p>Free-tier users often write scripts that run when quota resets. If every monthly quota resets at exactly 00:00 on the first day, thousands of scheduled jobs fire together.</p>
+<p>At 00:00:01, dashboards light up. At 00:00:03, queues grow. At 00:00:10, the API is slower not because organic users changed, but because every automated workload waited for the same boundary.</p>
+<p>Mitigations:</p>
+<ul>
+  <li><strong>Stagger billing-cycle starts.</strong> Customers who joined on different days reset on different days.</li>
+  <li><strong>Add deterministic jitter.</strong> Tenant A resets at 00:07, tenant B at 00:13, based on a hash. It must be deterministic so customers can understand and support can explain it.</li>
+  <li><strong>Keep protective rate limits active during quota reset.</strong> A fresh monthly quota does not mean a tenant may consume it all in ten seconds.</li>
+  <li><strong>Pre-scale and test</strong> known boundary periods if the business requires one global reset time.</li>
+</ul>
+<p>The important sentence: monthly quota reset is not permission for an instantaneous burst. Rate limit and quota are separate layers.</p>
+
+<h3>Long windows cannot use lazy expiry in the same way</h3>
+<p>A token bucket for a one-second rate limit can live in a tiny Redis key. When the tenant goes quiet, the key expires and memory returns.</p>
+<p>A monthly quota is different. The count must survive the whole month. You cannot delete it after ten quiet seconds. If the customer returns on day 29, the system must still know what they used on days 1 to 28.</p>
+<p>Now scale this. Millions of tenants, several resources per tenant, many months of history. If you store one event per request forever, storage explodes. If you store only one running total, you lose the detail needed for debugging, proration, and disputes.</p>
+
+<h3>Hierarchical counters: a tree of subtotals</h3>
+<p>The practical answer is a hierarchy of counters:</p>
+<pre>
+monthly total
+  -> daily totals
+       -> hourly totals
+            -> perhaps minute buckets for recent traffic
+</pre>
+<p>Think of a company expense report. The finance department does not keep every coffee receipt in the CEO's summary. Each team produces daily totals, daily totals roll into monthly totals, and detailed receipts are archived separately in case of audit.</p>
+<p>This gives bounded memory. Recent periods can have fine-grained detail. Older periods can be compacted. If nobody asks for minute-level detail from eight months ago, you do not need to keep it hot.</p>
+<p>The accuracy trade is important. If you round, compact, or drop low-value detail, historical reconstruction becomes approximate. For enforcement that may be fine. For billing, you need a durable source of truth before compaction.</p>
+
+<h3>Enforcement and billing are different jobs</h3>
+<p>This is one of the most important design insights in the whole course.</p>
+<p>The enforcement path answers quickly: "May this request happen?" It must be fast, resilient, and willing to use bounded approximations.</p>
+<p>The billing pipeline answers slowly and exactly: "How much did this customer truly use?" It must be durable, auditable, and reconcilable.</p>
+<p>Trying to make one Redis counter be both at once is a mistake. Redis is fast, but it is memory-first infrastructure. Replication, failover, eviction, and persistence settings are not the same as an accounting ledger.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: Redis as the billing ledger</span>
+  <p>Redis is excellent for hot counters, but a billing ledger must survive crashes, failovers, operator mistakes, and disputes. If your only record of metered usage is a volatile counter that can be lost or overwritten, you are building invoices on sand.</p>
+</div>
+
+<h3>The metering pipeline</h3>
+<p>For usage-based billing, emit metering events to a durable log as requests are accepted or completed. Kafka is a common example. The event might contain tenant, operation, quantity, timestamp, region, and a unique request id.</p>
+<pre>
+request accepted
+  -> enforcement decision, fast path
+  -> metering event appended to durable log
+       -> stream processor aggregates usage
+            -> billing store and invoice system
+</pre>
+<p>The log is like the store receipt roll. Even if the cash register display resets, the receipts preserve what happened.</p>
+<p>Aggregation can happen asynchronously using stream processing tools. The result is written to a billing database. That database becomes the exact-ish, durable, auditable record. "Exact-ish" because distributed systems still need deduplication, late-event handling, and clear definitions of what counts as billable.</p>
+
+<div class="card callout">
+  <span class="tag">New word: deduplication</span>
+  <p><strong>Deduplication</strong> means making sure the same event is not counted twice. If a network retry causes two copies of the same receipt, the bookkeeping system should recognize that they are copies. Like checking a serial number before paying an invoice twice.</p>
+</div>
+
+<h3>Optimistic enforcement, exact reconciliation</h3>
+<p>A strong design often works like this:</p>
+<ul>
+  <li><strong>Enforcement is optimistic and fast.</strong> It uses leases and local counters so the product remains responsive.</li>
+  <li><strong>Metering is durable and exact.</strong> Events are written to the log and aggregated independently.</li>
+  <li><strong>Reconciliation compares them.</strong> If enforcement let slightly too much or too little through, billing truth and customer communication follow the metered record.</li>
+</ul>
+<p>Is that inconsistent? Yes, deliberately. You are separating "stop the damage now" from "calculate the final bill correctly". A nightclub bouncer counts heads quickly at the door. The finance office later reconciles ticket stubs. They do not need to be the same mechanical process.</p>
+
+<h3>Hard limits, soft limits, warnings, and grace</h3>
+<p>Not every quota wall should feel the same.</p>
+<table>
+  <tr><th>Concept</th><th>Meaning</th><th>Real-life version</th></tr>
+  <tr><td><strong>Warning threshold</strong></td><td>Notify at 80% or 90%</td><td>Phone warns data is almost used</td></tr>
+  <tr><td><strong>Soft limit</strong></td><td>Allow temporary over-use, perhaps with warnings or degraded service</td><td>Bank account with a small overdraft buffer</td></tr>
+  <tr><td><strong>Hard limit</strong></td><td>Reject when the quota is exhausted</td><td>Prepaid card declines</td></tr>
+  <tr><td><strong>Overage</strong></td><td>Charge extra beyond included quota</td><td>Extra mobile data fee</td></tr>
+  <tr><td><strong>Grace period</strong></td><td>Short time to fix payment or upgrade before enforcement hardens</td><td>Utility company warns before disconnection</td></tr>
+</table>
+<p>These are product decisions, but they have system consequences. A warning at 80% requires accurate-enough near-real-time usage. Overage requires enforcement not to simply stop counting at 100%. Grace requires state machines and auditability, not just counters.</p>
+
+<h3>Rollover and mid-period changes</h3>
+<p>Rollover means unused quota carries forward. It sounds kind, but it complicates entitlement math. Does rolled-over data expire? Is it used before or after the new month's quota? What happens when the customer downgrades?</p>
+<p>Mid-cycle upgrades create similar problems. A customer moves from 100,000 to 1 million calls on day 15. Do they get the full million, a prorated amount, or the old usage credited against the new plan?</p>
+<p>Do not improvise these answers inside counters. Represent them as plan policy in the control plane. The quota service evaluates policy plus usage. Otherwise every operator dashboard and customer support script will disagree about what the number means.</p>
+
+<h3>Multi-resource quotas are vectors, not single numbers</h3>
+<p>A customer plan may include requests, bandwidth, compute-seconds, stored data, and SMS messages. One request can consume several resources at once.</p>
+<pre>
+quota vector:
+  requests remaining        42000
+  bandwidth remaining       3.2 GB
+  compute-seconds remaining 810
+</pre>
+<p>Now the atomicity question returns. If a request needs all three, checking and deducting each separately can create partial deductions: bandwidth was charged, but compute was insufficient, so the request is rejected and bandwidth must be refunded. That is complexity.</p>
+<p>Options:</p>
+<ul>
+  <li>Check all resources atomically in one script when they live together.</li>
+  <li>Charge one dominant resource and meter the others asynchronously.</li>
+  <li>Authorize first, then settle actual usage after completion, especially when bandwidth or compute cost is unknown up front.</li>
+</ul>
+<p>The correct answer depends on whether the resource cost is known before the operation. A request count is known. Bandwidth may not be known until the response finishes.</p>
+
+<h3>The angry customer: "Your count is wrong"</h3>
+<p>Eventually a customer disputes usage. This is where design maturity shows.</p>
+<p>You need evidence: durable metering events, aggregation versions, request ids, timestamps, decision logs, and a clear definition of what counts. You also need replay or audit tools. If your answer is "Redis said so, but the key expired," you have lost the argument before it starts.</p>
+<p>Good quota systems are not merely strict. They are explainable.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Fixed windows</strong> are customer-friendly but create synchronized reset herds; rolling windows avoid that but are harder to explain and implement.</li>
+    <li><strong>Monthly quota reset is not burst permission.</strong> Keep per-second protection limits active and stagger or jitter reset times.</li>
+    <li><strong>Long windows need durable state</strong> and hierarchical counters with compaction, not lazy-expiring hot keys alone.</li>
+    <li><strong>Enforcement can be approximate-fast; billing must be exact-slow.</strong> Send metering events to a durable log and aggregate asynchronously.</li>
+    <li><strong>Warnings, soft limits, overage, rollover, and grace</strong> are product policies that must be explicit, auditable, and explainable.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I separate fast quota enforcement from durable metering and billing, using approximate leased counters for protection and a Kafka-like event log plus asynchronous aggregation for financial truth. I design fixed-window resets carefully because synchronized customer jobs can create a thundering herd."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why not enforce billing-critical quotas through the same fast path only?</summary>
+  <div class="answer">
+    <p>You can enforce through the fast path, and often you should for protection. The mistake is treating that fast counter as the final billing ledger.</p>
+    <p>Fast enforcement uses leases, caches, fallbacks, and failover infrastructure. Those mechanisms deliberately trade tiny inaccuracies for availability and latency. Billing needs durability, deduplication, audit, and correction workflows.</p>
+    <p>The mature design is optimistic enforcement plus exact metering reconciliation. If enforcement and metering disagree, investigate and adjust according to policy. Do not pretend a Redis key is an invoice system.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How do you design against the midnight thundering herd?</summary>
+  <div class="answer">
+    <p>First, avoid making everyone reset at the same instant. Stagger billing cycles where possible or add deterministic tenant-level jitter around the reset boundary.</p>
+    <p>Second, keep rate limits independent from quota resets. A tenant receiving 1 million monthly calls cannot consume them at unlimited speed at 00:00.</p>
+    <p>Third, prepare operationally. Warm caches, pre-scale known hot components, load test reset behavior, and watch queues during boundary windows. If customers can schedule jobs, documentation should encourage jittered start times as well.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. A customer disputes the usage count. What evidence should you have?</summary>
+  <div class="answer">
+    <p>You should have durable metering events with request ids, tenant id, operation, quantity, timestamps, and processing metadata. Aggregated daily or hourly summaries help explain the invoice, but raw events or an auditable archive support investigation.</p>
+    <p>You also need to explain processing semantics: whether failed requests count, how retries are deduplicated, how late events are handled, and what timezone or billing-cycle boundary applies.</p>
+    <p>Finally, maintain correction tooling. In real businesses, sometimes the right answer is a credit or adjustment. The system should make that controlled and auditable, not a manual database edit nobody can trace.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Why is a fixed monthly reset risky operationally?</p>
+  <ol>
+    <li>Customers cannot understand calendar months.</li>
+    <li>Rolling windows always use less storage.</li>
+    <li>Monthly quotas cannot be rate limited.</li>
+    <li>Many automated jobs start at the same reset instant, creating a thundering herd.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why is Redis-only counting a poor billing source of truth?</p>
+  <ol>
+    <li>Redis cannot increment numbers.</li>
+    <li>Volatile hot-counter infrastructure does not provide the durable, auditable ledger needed for invoices and disputes.</li>
+    <li>Redis keys always expire after one second.</li>
+    <li>Billing systems cannot read numbers from Redis.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. What is the main tradeoff of hierarchical counters that roll hourly data into daily and monthly totals?</p>
+  <ol>
+    <li>They make counting impossible.</li>
+    <li>They eliminate the need for any durable event log.</li>
+    <li>They bound storage and speed up summaries, but compacted history may lose fine detail unless raw events are archived.</li>
+    <li>They guarantee every client resets at midnight.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; D.</strong> Fixed windows synchronize automated behavior. A is false; customers understand calendar resets well. B is unrelated and not generally true. C confuses quotas with rate limits.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> Redis is useful for hot enforcement but should not be the sole durable accounting record. A is false. C exaggerates expiry behavior. D misses the durability and audit issue.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> Rollups are a storage and query optimization. A is wrong because they are widely useful. B is dangerous because compacted totals are not a substitute for raw audit evidence. D has nothing to do with hierarchy.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 7. Say "next" for Part 8: Putting It Together.</p>
+</main>
+</body>
+</html>

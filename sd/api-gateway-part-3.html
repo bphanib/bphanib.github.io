@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 3: L1 Token Validation</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 3</h1>
+<p class="sub">L1 Token Validation: how the gateway checks a JWT by itself, where it gets the keys (JWKS), and how keys change safely. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li>Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li class="now">Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li>Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li>Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li>Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li>Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the passport check</h3>
+<p>You land in a new country. The border officer looks at your passport. He checks the photo, the special seal, and the expiry date.</p>
+<p>He does <strong>not</strong> phone your home country to ask "is this person real?". That would take too long for every traveler. The passport itself carries the proof. The seal is very hard to fake.</p>
+<p>That is <strong>L1 validation</strong>. The gateway checks the token <strong>by itself, with no network call</strong>. It is fast, a tiny fraction of a millisecond.</p>
+
+<div class="card callout">
+  <span class="tag">L1 vs L2</span>
+  <p><strong>L1</strong> = a local check. "Is this badge real and not expired?" The gateway does it alone. This part.</p>
+  <p><strong>L2</strong> = a deeper check that asks the token's issuer. "Is this badge still allowed <em>right now</em>?" That is Part 4.</p>
+</div>
+
+<h3>What is a JWT?</h3>
+<p>A <strong>JWT</strong> (say "jot") is a token that carries its own facts and its own proof. It is a string with three parts, split by dots:</p>
+
+<pre>
+eyJhbGciOiJSUzI1NiIsImtpZCI6ImsyIn0 . eyJpc3MiOiJodHRwczovL2F1dGgu... . SflKxwRJSMeKKF2QT4f...
+          HEADER                    .           PAYLOAD               .       SIGNATURE
+</pre>
+
+<ul>
+  <li><strong>Header</strong> &mdash; how it was signed. Which method (<code>alg</code>) and which key (<code>kid</code>).</li>
+  <li><strong>Payload</strong> &mdash; the facts, called <strong>claims</strong>. Who you are, which tenant, when it expires.</li>
+  <li><strong>Signature</strong> &mdash; the seal. It proves nobody changed the first two parts.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Trap: a JWT is not secret</span>
+  <p>The header and payload are only <strong>encoded</strong>, not <strong>encrypted</strong>. Anyone can decode and read them. Think of a postcard with a wax seal. Everyone can read the postcard. The seal only proves who wrote it and that nobody changed it. So never put passwords or private data in a JWT.</p>
+</div>
+
+<h3>The claims that matter</h3>
+<table>
+  <tr><th>Claim</th><th>Meaning</th><th>Passport example</th></tr>
+  <tr><td><code>iss</code></td><td>Issuer. Who made this token</td><td>Which country printed it</td></tr>
+  <tr><td><code>sub</code></td><td>Subject. Which user</td><td>Your name</td></tr>
+  <tr><td><code>aud</code></td><td>Audience. Which API this token is for</td><td>A visa that is only good for one country</td></tr>
+  <tr><td><code>exp</code></td><td>Expiry time</td><td>"Valid until"</td></tr>
+  <tr><td><code>nbf</code></td><td>Not before. Not valid until this time</td><td>A visa that starts next Monday</td></tr>
+  <tr><td><code>tenant_id</code></td><td>Which tenant (a custom claim)</td><td>Which company sent you</td></tr>
+</table>
+
+<h3>How the seal works: two keys</h3>
+<p>The signature uses a <strong>key pair</strong>. Two keys that work together.</p>
+<ul>
+  <li><strong>Private key</strong> &mdash; makes signatures. Only the auth server has it. Kept very secret.</li>
+  <li><strong>Public key</strong> &mdash; checks signatures. Anyone can have it. It cannot make signatures.</li>
+</ul>
+<p>Think of a king's seal ring. Only the king has the ring (private key). But everyone in the land knows what his seal looks like (public key). So anyone can check a letter, but nobody else can seal one.</p>
+<p>This is why the gateway is safe to hold the public key. Even if a hacker steals it from the gateway, he cannot make tokens. Common methods of this kind are <code>RS256</code> and <code>ES256</code>.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Auth server</span>
+  <p>The <strong>auth server</strong> (also called identity provider, or IdP) is the service where users log in. It checks the password and hands out tokens. It is the passport office.</p>
+</div>
+
+<p class="muted">There is another method, <code>HS256</code>, with one shared secret for both signing and checking. That is like giving every guard a copy of the king's ring. Any guard could forge letters. Do not use it at a gateway.</p>
+
+<h3>The check, step by step</h3>
+<p>For each request, the gateway does these steps in order. If any step fails, it answers <code>401 Unauthorized</code>.</p>
+<ol>
+  <li><strong>Split</strong> the token into three parts. Wrong shape? Reject.</li>
+  <li><strong>Check <code>alg</code></strong> against the gateway's own allowed list (for example, only <code>RS256</code>). Not on the list? Reject.</li>
+  <li><strong>Check <code>iss</code></strong> is an issuer the gateway knows. This also tells it which set of keys to use.</li>
+  <li><strong>Find the key</strong> using <code>kid</code> from the header.</li>
+  <li><strong>Verify the signature</strong> with that public key.</li>
+  <li><strong>Check time:</strong> <code>exp</code> is in the future, <code>nbf</code> is in the past.</li>
+  <li><strong>Check <code>aud</code></strong> says "this API".</li>
+  <li><strong>Read <code>tenant_id</code></strong>. Now the gateway knows the tenant and can trust it.</li>
+</ol>
+
+<div class="card warn">
+  <span class="tag">Key point: nothing in the token is trusted before step 5</span>
+  <p>The header is written by whoever sent the token. That may be an attacker. So the gateway never lets the header decide the rules. The allowed <code>alg</code> list comes from the gateway's config. An <code>alg</code> of <code>none</code> ("no signature") is always rejected.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">Small detail: clock skew</span>
+  <p>Two servers' clocks are never exactly the same. Like two wall clocks in a house that are 20 seconds apart. So the gateway allows a small gap, about 30 to 60 seconds, when it checks <code>exp</code> and <code>nbf</code>. This gap is called <strong>clock skew</strong> tolerance.</p>
+</div>
+
+<h3>JWKS: where the gateway gets the public keys</h3>
+<p><strong>JWKS</strong> means "JSON Web Key Set". It is a public web address on the auth server that lists its current public keys.</p>
+<p>Think of a notice board outside the passport office. It shows samples of every seal now in use. Any border officer can look at it.</p>
+
+<pre>
+GET https://auth.example.com/.well-known/jwks.json
+
+{ "keys": [
+    { "kid": "k1", "kty": "RSA", "n": "...", "e": "AQAB" },
+    { "kid": "k2", "kty": "RSA", "n": "...", "e": "AQAB" }
+] }
+</pre>
+
+<p>Each key has a <code>kid</code> (key ID). It is just a name tag. The token header says <code>"kid": "k2"</code>, so the gateway picks key <code>k2</code>.</p>
+<p>The gateway does <strong>not</strong> fetch this for each request. It fetches once, keeps the keys in memory (a <strong>cache</strong>), and refreshes in the background every few minutes.</p>
+
+<h3>Many tenants, many issuers</h3>
+<p>In a multi-tenant system, big tenants often bring their own auth server. Acme logs in with Acme's system. Globex logs in with Globex's.</p>
+<p>So the gateway keeps a map, sent by the control plane:</p>
+<pre>
+issuer https://login.acme.com    ->  tenant acme    ->  JWKS URL A
+issuer https://login.globex.com  ->  tenant globex  ->  JWKS URL B
+</pre>
+<p>Two safety rules:</p>
+<ul>
+  <li><strong>The JWKS address comes from config only.</strong> A token can carry a header that says "get my keys from this URL". Never follow it. That is like a traveler saying "call this number, my friend will confirm my passport".</li>
+  <li><strong>Each issuer's keys only prove that issuer's tenant.</strong> A token signed by Acme's key that claims <code>tenant_id: globex</code> must be rejected. Acme's passport office cannot print Globex passports.</li>
+</ul>
+
+<h3>Key rotation: changing the keys safely</h3>
+<p><strong>Key rotation</strong> means swapping the old signing key for a new one, on a schedule. For example every 90 days.</p>
+<p>Why? If a key leaks one day, the damage is limited. Like changing your door lock from time to time.</p>
+<p>The danger: if you swap too fast, gateways still have the old key list. Good tokens signed with the new key get rejected. Users are locked out.</p>
+<p>The safe way has an <strong>overlap</strong>. Think of new banknotes. The bank shows the new design to shops first. Then it starts printing. Old notes are still accepted for a while.</p>
+
+<pre>
+Step 1  Publish new key k2 in JWKS.        Still sign with k1.     JWKS = [k1, k2]
+Step 2  Wait longer than the gateways' cache refresh time.
+Step 3  Start signing with k2.                                     JWKS = [k1, k2]
+Step 4  Wait until every k1 token has expired (longest token life).
+Step 5  Remove k1 from JWKS.                                       JWKS = [k2]
+</pre>
+
+<p>Remember it as: <strong>publish first, sign later, remove last</strong>.</p>
+
+<h3>What if the gateway sees a kid it does not know?</h3>
+<p>Maybe the key is brand new and the cache is a bit old. So the gateway fetches the JWKS again, right away, and looks once more.</p>
+<p>But there is a trap. An attacker can send a million tokens with made-up <code>kid</code> values. If each one causes a fetch, the gateway hammers the auth server. The attacker uses your gateway as his weapon.</p>
+<p>Three guards against this:</p>
+<ul>
+  <li><strong>Limit refetches.</strong> At most one fetch per issuer every 30 seconds or so.</li>
+  <li><strong>One fetch at a time.</strong> If 500 requests need the same keys, one goes to fetch and the rest wait for its answer. Like one person from the office going to buy coffee for all.</li>
+  <li><strong>Remember bad kids.</strong> "I looked for <code>kid=xyz</code> just now, it is not there." Reject the next ones with no fetch.</li>
+</ul>
+
+<h3>What if the JWKS address is down?</h3>
+<p>The gateway keeps using the keys it already has, even if they are a bit old. This is called <strong>serving stale</strong>. A key does not become wrong just because the notice board is closed today.</p>
+<p>It keeps retrying in the background and raises an alarm. Tokens with known keys still pass. Tokens with unknown keys are rejected. The gateway never lets a token in unchecked. This is called <strong>fail closed</strong>: when in doubt, the door stays shut.</p>
+
+<h3>The big limit of L1</h3>
+<p>L1 only looks at the token. It cannot know what happened <strong>after</strong> the token was made.</p>
+<p>Say a worker is fired at 10:00. His token expires at 10:15. For 15 minutes, L1 still says "valid". The passport looks fine, but the officer has no way to know it was cancelled this morning.</p>
+<p>Two answers:</p>
+<ul>
+  <li>Keep tokens <strong>short-lived</strong>, 5 to 15 minutes. Then the risk window is small.</li>
+  <li>Add a deeper check, <strong>L2</strong>. That is Part 4.</li>
+</ul>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>JWT</strong> = header . payload . signature. Readable by anyone, but cannot be changed without breaking the seal.</li>
+    <li><strong>L1</strong> = local check, no network call: allowed <code>alg</code> &rarr; known <code>iss</code> &rarr; key by <code>kid</code> &rarr; signature &rarr; <code>exp</code>/<code>nbf</code> &rarr; <code>aud</code> &rarr; tenant.</li>
+    <li><strong>JWKS</strong> = public list of the issuer's public keys. Cached in the gateway. The URL comes from config, never from the token.</li>
+    <li><strong>Rotation:</strong> publish first, sign later, remove last. Unknown <code>kid</code> &rarr; refetch, but rate-limited.</li>
+    <li><strong>Limit:</strong> L1 cannot see a cancelled token. Use short token life, plus L2.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "The gateway validates JWTs locally with public keys cached from each issuer's JWKS endpoint, checking the algorithm against an allowlist, then signature, expiry, issuer, audience, and tenant. Keys rotate with an overlap, publish first then sign then remove, and an unknown key ID triggers a rate-limited refetch so rotation is smooth and attackers cannot cause a fetch storm."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. An attacker sends 50,000 requests per second, each with a random kid. What happens to your gateway and the auth server?</summary>
+  <div class="answer">
+    <p>With a simple design, each unknown <code>kid</code> causes a JWKS fetch. The auth server gets 50,000 calls a second and may fall over. Then real logins fail too.</p>
+    <p>My design stops this in layers:</p>
+    <ul>
+      <li><strong>Refetch limit:</strong> one fetch per issuer per 30 seconds, no matter how many unknown kids arrive.</li>
+      <li><strong>Single flight:</strong> requests that need the same keys share one fetch.</li>
+      <li><strong>Negative cache:</strong> remember unknown kids for a short time and reject them at once.</li>
+      <li><strong>Cheap checks first:</strong> wrong shape or unknown issuer is rejected before any key lookup.</li>
+      <li><strong>Per-IP rate limit</strong> in front of the token check (from Part 1) cuts the flood down early.</li>
+    </ul>
+    <p>The cost: right after a real rotation, a new key could wait up to 30 seconds. That is why rotation publishes the key <em>before</em> signing with it. Then the gateway already has it.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. The auth server's private key has leaked. What do you do?</summary>
+  <div class="answer">
+    <p>This is an emergency. The thief can make valid tokens for any user. Normal slow rotation is too slow. Here we skip the overlap on purpose.</p>
+    <ol>
+      <li><strong>Make a new key</strong> and start signing with it.</li>
+      <li><strong>Remove the leaked key from JWKS now.</strong></li>
+      <li><strong>Force every gateway to drop its cache.</strong> Do not wait for the normal refresh. The control plane pushes a "refresh keys now" or "block this kid" message.</li>
+      <li>All tokens signed with the old key now fail. Real users must log in again. That pain is OK. It is like changing all the locks after a break-in.</li>
+      <li>Then find how the key leaked, and check logs for tokens the thief may have used.</li>
+    </ol>
+    <p>To lower the risk before it happens: keep the private key in an <strong>HSM</strong> or cloud key service. That is a locked box that signs for you, and the key can never leave the box.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. A user is fired, but his JWT is valid for 10 more minutes. How do you block him with only L1?</summary>
+  <div class="answer">
+    <p>Pure L1 cannot. The token itself is still good. So I add a small extra piece:</p>
+    <ul>
+      <li><strong>Short token life.</strong> 5 minutes instead of an hour. The window shrinks. The user's app quietly gets a fresh token with a <strong>refresh token</strong>, and <em>that</em> step can be refused.</li>
+      <li><strong>A deny list.</strong> Each token has an ID claim, <code>jti</code>. The control plane pushes cancelled IDs (or a user ID plus "reject tokens made before 10:00") to every gateway. The gateway checks this small list in memory. Each entry is dropped once the token would have expired anyway, so the list stays small.</li>
+    </ul>
+    <p>If the business needs instant cancel for every token, L1 alone is the wrong tool. Then I use opaque tokens with the Phantom Token pattern, which is Part 4.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Your issuer signs with RS256. A token arrives with header <code>"alg": "HS256"</code>. Its signature was made using your <strong>public</strong> key text as the secret. What should the gateway do?</p>
+  <ol>
+    <li>Accept it. The signature matches a key the gateway holds.</li>
+    <li>Verify it with HS256, since the token says so.</li>
+    <li>Reject it. The allowed method comes from gateway config, not from the token header.</li>
+    <li>Fetch the JWKS again to look for an HS256 key.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. The auth server adds a new key to JWKS and starts signing with it in the same second. Gateways refresh their JWKS cache every 10 minutes and do <strong>not</strong> refetch on an unknown kid. What happens?</p>
+  <ol>
+    <li>Valid new tokens are rejected for up to 10 minutes.</li>
+    <li>Nothing. The old key can verify tokens signed by the new key.</li>
+    <li>Old tokens stop working at once.</li>
+    <li>The gateway accepts the new tokens without a signature check until the cache refreshes.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. The JWKS address has been down for 20 minutes. The gateway's cached keys are past their refresh time. A token arrives whose kid <strong>is</strong> in the old cache. What is the best behavior?</p>
+  <ol>
+    <li>Reject it. A cache past its refresh time must never be used.</li>
+    <li>Verify it with the cached key, keep retrying the fetch, and raise an alarm.</li>
+    <li>Accept it without checking the signature, so users are not blocked.</li>
+    <li>Hold the request until the JWKS address is back.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> This is a famous attack called <strong>algorithm confusion</strong>. The public key is public, so the attacker has it. If the gateway obeys the header and treats that key as a shared secret, the forged token passes. The fix: the gateway decides the method from its own config. The header's <code>alg</code> is only compared against that list.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> Gateways do not have the new key yet, so the signature check has no key to use, and real users get 401. Old tokens are fine (C is wrong), because the old key is still in the cache. This is why the rule is "publish first, sign later", and why refetch-on-unknown-kid is a good safety net.</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> The signature check with the cached key is still a full, real check. Rejecting everyone (A) turns a small problem at the issuer into a total outage for you. Skipping the check (C) is the worst choice of all. One caution to mention: set a top limit on how old the cache may get, for example 24 hours, because a key that was removed for a leak would also stay trusted during this time.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 3. Say "next" for Part 4: L2 Token Validation (the Phantom Token pattern).</p>
+
+</main>
+</body>
+</html>

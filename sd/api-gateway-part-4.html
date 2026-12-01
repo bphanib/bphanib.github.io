@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 4: L2 Token Validation (Phantom Token)</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 4</h1>
+<p class="sub">L2 Token Validation: the Phantom Token pattern. The client holds a meaningless ticket, and the gateway swaps it for the real token. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li>Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li>Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li class="now">Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li>Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li>Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li>Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the coat check</h3>
+<p>You go to a theater. You hand over your coat. You get a small ticket that says "57".</p>
+<p>The ticket tells a thief nothing. Not your name. Not what coat it is. It is only a number. But at the desk, the worker swaps "57" for your real coat.</p>
+<p>If you report the ticket lost, the desk crosses out 57. From that second, the ticket is useless.</p>
+<p>That is the <strong>Phantom Token pattern</strong>:</p>
+<ul>
+  <li>The client gets a plain ticket. It is called an <strong>opaque token</strong>.</li>
+  <li>The gateway is the desk. It swaps the ticket for the real thing, a <strong>JWT</strong>.</li>
+  <li>The backend services only ever see the JWT.</li>
+</ul>
+<p>"Phantom" means ghost. The JWT is a ghost to the client. It exists, but the client never sees it.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Opaque token</span>
+  <p><strong>Opaque</strong> means "you cannot see through it". An opaque token is a long random string, like <code>a8f3k2...9xq</code>. It has no facts inside. It is only a pointer to facts stored on the auth server. Like the coat ticket.</p>
+</div>
+
+<h3>Why not just give the client the JWT?</h3>
+<p>Part 3 ended with two problems of plain JWTs. The phantom token fixes both.</p>
+
+<table>
+  <tr><th>Problem with a JWT in the client's hands</th><th>How the phantom token fixes it</th></tr>
+  <tr><td><strong>It is readable.</strong> Anyone can decode it and see user IDs, roles, tenant names, and how your system is built inside.</td><td>The client holds a random string. There is nothing to read.</td></tr>
+  <tr><td><strong>It cannot be cancelled.</strong> It is valid until it expires.</td><td>The opaque token is looked up at the auth server. Cross it out there and it is dead.</td></tr>
+  <tr><td><strong>Clients start to depend on it.</strong> App developers read the claims. Then you cannot change them without breaking apps.</td><td>Clients cannot read anything, so you are free to change the inside.</td></tr>
+  <tr><td><strong>It is big.</strong> A JWT can be 1 to 2 KB on every request over the internet.</td><td>The opaque token is tiny, about 40 characters.</td></tr>
+</table>
+
+<p>And you still keep the best part of JWTs: backend services check the JWT <strong>by themselves</strong>, with no call to the auth server.</p>
+
+<h3>The flow, step by step</h3>
+
+<pre>
+                 (1) login
+ Client  ------------------------------------------>  Auth server
+         &lt;------------- opaque token "a8f3..." -----   (stores: a8f3... = user, tenant, roles)
+
+         (2) GET /orders
+             Authorization: Bearer a8f3...
+ Client  --------->  GATEWAY
+                        |  (3) "What is a8f3...?"   (introspection)
+                        |------------------------------------->  Auth server
+                        |&lt;------------ JWT, or "not active" ---
+                        |
+                        |  (4) save in cache:  a8f3...  ->  JWT
+                        |
+                        |  (5) swap the header
+                        |      Authorization: Bearer eyJhbGci...  (the JWT)
+                        v
+                  Orders service   (6) checks the JWT itself, like L1 in Part 3
+</pre>
+
+<ol>
+  <li><strong>Login.</strong> The auth server gives the client an opaque token. It saves the real facts on its side.</li>
+  <li><strong>Call.</strong> The client sends the opaque token to the gateway.</li>
+  <li><strong>Introspection.</strong> The gateway asks the auth server: "what is this token?". The answer is a signed JWT, or "not active".</li>
+  <li><strong>Cache.</strong> The gateway remembers the pair for a short time.</li>
+  <li><strong>Swap.</strong> The gateway removes the opaque token and puts the JWT in the header.</li>
+  <li><strong>Backend check.</strong> The service verifies the JWT with public keys from JWKS.</li>
+</ol>
+
+<div class="card callout">
+  <span class="tag">New word: Introspection</span>
+  <p><strong>Introspection</strong> is a standard call to the auth server: "tell me about this token". Like the officer scanning your passport into the computer to ask the home country "is this still good today?". This is the <strong>L2 check</strong>. It is fresher than L1, but it needs a network call.</p>
+</div>
+
+<h3>The cache: what makes it fast</h3>
+<p>A network call for every request is too slow. It adds a few milliseconds each time, and the auth server would melt.</p>
+<p>So the gateway caches the answer. Most requests are a <strong>cache hit</strong>: no network call at all.</p>
+
+<pre>
+Request with token T
+   |
+   v
+In my own memory?  --yes-->  use the JWT            (fastest, most requests)
+   | no
+   v
+In shared Redis?   --yes-->  use the JWT, copy to memory
+   | no
+   v
+Ask the auth server (introspection)  -->  save in both caches
+</pre>
+
+<p>Four rules for this cache. Interviewers poke at each one.</p>
+
+<p><strong>Rule 1 &mdash; Store a hash, not the token.</strong> The cache key is a <strong>hash</strong> of the opaque token. A hash is a one-way fingerprint: you can make it from the token, but you cannot get the token back from it. If someone dumps the cache, they get fingerprints, not usable tickets.</p>
+
+<p><strong>Rule 2 &mdash; Keep it short.</strong> Cache time is the smaller of two numbers: your own limit (say 30 seconds) and the time left before the JWT expires. Never keep a JWT in the cache past its own <code>exp</code>.</p>
+
+<p><strong>Rule 3 &mdash; Remember "no" too.</strong> If the auth server says "not active", cache that for a few seconds. This is a <strong>negative cache</strong>. Without it, an attacker with one bad token can send it a million times and each one hits the auth server.</p>
+
+<p><strong>Rule 4 &mdash; One fetch at a time.</strong> A busy token expires from the cache. At that instant 500 requests arrive with it. Only one should call the auth server. The other 499 wait for that answer. (Same "one person buys coffee for all" idea as Part 3.)</p>
+
+<div class="card warn">
+  <span class="tag">The key trade-off</span>
+  <p><strong>Cache time = how long a cancelled token still works.</strong> With a 30 second cache, a cancelled token can pass for up to 30 seconds more. A longer cache is faster but slower to cancel. A shorter cache is safer but puts more load on the auth server. Say this trade-off out loud in the interview.</p>
+</div>
+
+<h3>Faster cancel: push the news</h3>
+<p>You can beat the cache time. When a token is cancelled, the auth server sends a small message to all gateways: "drop token with fingerprint X". Each gateway deletes that cache entry at once.</p>
+<p>This is like the desk worker shouting "ticket 57 is cancelled!" to all the other desks, instead of each desk finding out later.</p>
+<p>The cache time stays as a safety net, in case a message is lost.</p>
+
+<h3>Rules for the hidden JWT</h3>
+<ul>
+  <li><strong>Short life.</strong> A few minutes at most. It only needs to live for one hop inside your network.</li>
+  <li><strong>Backends still verify it.</strong> Do not assume "it came from the gateway, so it is fine". Someone may reach a service from inside the network. Each service checks the signature. This idea is called <strong>zero trust</strong>: check every time, like an office where every door needs a badge, not just the front door.</li>
+  <li><strong>Never pass a client's JWT through.</strong> If a client sends its own JWT on a phantom-token route, the gateway does not forward it. It treats the value as an opaque token. The lookup fails. The answer is 401.</li>
+  <li><strong>Remove fake identity headers.</strong> If the client sends headers like <code>X-User-Id</code>, the gateway strips them. Only the gateway sets identity.</li>
+</ul>
+
+<h3>When the auth server is down</h3>
+<ul>
+  <li><strong>Tokens in the cache:</strong> they keep working until their cache time ends. You may allow a small extra grace time on purpose. That is a choice: more uptime, a little less safety.</li>
+  <li><strong>Tokens not in the cache:</strong> the gateway cannot check them. It must <strong>fail closed</strong>. It does not let them in.</li>
+  <li><strong>The error code matters.</strong> Return <code>503 Service Unavailable</code>, not <code>401</code>. A 401 tells the app "your token is bad", so the app logs the user out. But the token may be fine. A 503 says "try again soon".</li>
+  <li><strong>Stop hammering.</strong> After many failures, the gateway stops calling the auth server for a short while and fails fast. This is a <strong>circuit breaker</strong>. Like the fuse in your house: it cuts the power so things do not get worse, then you try again.</li>
+</ul>
+
+<h3>L1 and L2 together in a multi-tenant gateway</h3>
+<p>A real gateway often runs both, chosen per tenant or per route by control plane config.</p>
+<table>
+  <tr><th></th><th>L1 (Part 3)</th><th>L2 (this part)</th></tr>
+  <tr><td><strong>Client holds</strong></td><td>A JWT</td><td>An opaque token</td></tr>
+  <tr><td><strong>Gateway check</strong></td><td>Local signature check</td><td>Cache, then introspection</td></tr>
+  <tr><td><strong>Speed</strong></td><td>Always fast</td><td>Fast on cache hit, slower on miss</td></tr>
+  <tr><td><strong>Cancel a token</strong></td><td>Wait for expiry (or deny list)</td><td>Seconds, or instant with push</td></tr>
+  <tr><td><strong>Client can read claims</strong></td><td>Yes</td><td>No</td></tr>
+  <tr><td><strong>Good for</strong></td><td>Tenants with their own login system; service-to-service calls</td><td>Public apps, browsers, mobile, third parties</td></tr>
+</table>
+<p>After either check, the result is the same: a trusted tenant ID. The rest of the gateway (rate limit, routing, bulkhead) does not care which check ran.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Phantom token:</strong> client holds an opaque token (a coat ticket). The gateway swaps it for a JWT. Backends see only the JWT.</li>
+    <li><strong>Why:</strong> nothing for the client to read, quick cancel, small token, and backends still verify locally.</li>
+    <li><strong>L2 = introspection</strong> + cache. Cache key is a hash. Cache time = min(short limit, JWT time left). Cache "no" answers too.</li>
+    <li><strong>Trade-off:</strong> cache time = cancel delay. Push "drop this token" events to make cancel near instant.</li>
+    <li><strong>Auth server down:</strong> cached tokens work, unknown tokens fail closed with <strong>503</strong>, not 401.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "With the Phantom Token pattern, external clients only hold an opaque reference token, and the gateway exchanges it for a short-lived JWT through introspection, caches that mapping briefly, and forwards the JWT so backends can validate locally. This keeps claims private and gives fast revocation, and the cache lifetime is my trade-off between latency and revocation delay."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Introspection adds a network call. How do you keep latency low, and what do you give up?</summary>
+  <div class="answer">
+    <p>I make the network call rare.</p>
+    <ul>
+      <li><strong>Two cache levels.</strong> First the gateway's own memory. Then a shared Redis, so a token checked by gateway A is also known to gateway B. Only a miss on both calls the auth server.</li>
+      <li><strong>Single flight.</strong> Many requests with the same token share one call.</li>
+      <li><strong>Negative cache.</strong> Bad tokens are rejected from memory.</li>
+      <li><strong>Warm connections.</strong> The gateway keeps open connections to the auth server, so a miss costs a few milliseconds, not a new connection setup.</li>
+    </ul>
+    <p>What I give up: a cancelled token can pass until its cache entry ends. I pick a short time like 30 seconds, and I add push events to drop entries early. If a tenant needs "instant, always", I set its cache time to near zero and accept the cost for that tenant only.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. The auth server is down for 5 minutes. Walk me through what users see.</summary>
+  <div class="answer">
+    <ul>
+      <li><strong>Active users</strong> with cached tokens keep working for the cache time, plus a small grace time if I allow it. With a 30 second cache, most will start to fail within a minute.</li>
+      <li>After that, requests get <strong>503</strong> with a <code>Retry-After</code> header. Apps show "try again", and do not log users out.</li>
+      <li><strong>New logins</strong> fail, because login itself needs the auth server.</li>
+      <li>The <strong>circuit breaker</strong> opens. The gateway stops sending calls to a dead server and tests it now and then.</li>
+      <li>When it comes back, I let traffic return slowly. Otherwise every gateway refills its cache in the same second and knocks the auth server down again.</li>
+    </ul>
+    <p>Lesson: the auth server is now critical for all traffic. So it must run in many copies and zones, just like the gateway.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Why not simply give clients the JWT and keep a deny list for cancelled tokens? It seems simpler.</summary>
+  <div class="answer">
+    <p>It is simpler, and for a small internal system it is a fair choice. But it fixes only one of the four problems.</p>
+    <ul>
+      <li><strong>Cancel:</strong> fixed by the deny list. But now I must send that list to every gateway quickly and keep it correct. That is its own small system.</li>
+      <li><strong>Privacy:</strong> not fixed. The client can still read every claim.</li>
+      <li><strong>Client dependence:</strong> not fixed. Apps will parse the JWT, and I can never change it freely.</li>
+      <li><strong>Size:</strong> not fixed.</li>
+    </ul>
+    <p>The phantom token gives a clean wall: opaque outside, JWT inside. For public clients and third parties, that wall is worth the extra call. For trusted service-to-service traffic, plain JWTs with L1 are fine. So I use both, chosen per route.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The gateway's cache limit is 60 seconds. Introspection returns a JWT that expires in 20 seconds. How long should this entry stay in the cache?</p>
+  <ol>
+    <li>60 seconds, the configured limit.</li>
+    <li>At most 20 seconds.</li>
+    <li>80 seconds, both added.</li>
+    <li>Do not cache it at all.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. The auth server is down. A request arrives with an opaque token that is <strong>not</strong> in the cache. What should the gateway return?</p>
+  <ol>
+    <li>200. Let it through so users are not hurt.</li>
+    <li>401 Unauthorized.</li>
+    <li>Forward the opaque token to the backend and let it decide.</li>
+    <li>503 Service Unavailable.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A route uses phantom tokens. A client sends a well-formed JWT, with a valid-looking signature, in the Authorization header. What should the gateway do?</p>
+  <ol>
+    <li>Treat it like any opaque token. The lookup finds nothing, so answer 401.</li>
+    <li>Verify the signature. If it is good, forward it and skip introspection to save time.</li>
+    <li>Forward it as it is. The backend verifies JWTs anyway.</li>
+    <li>Decode it and use its tenant ID for rate limiting, then reject it.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Cache time is the smaller of the two numbers. If you keep it for 60 seconds, then for the last 40 seconds the gateway forwards an expired JWT, and every backend rejects it. Users get errors that look random. Not caching at all (D) is safe but wasteful.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> The gateway cannot tell if the token is good, so it must not let it in (A is out). But 401 means "this token is bad", and apps react by logging the user out. That turns a short outage into angry users who must sign in again. 503 says "the problem is on our side, retry". Option C breaks the whole pattern: backends cannot check opaque tokens.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> On this route, the only source of JWTs is the gateway's own swap. A JWT from outside is at best a mistake and at worst a stolen or forged internal token. B and C both open a path around cancel checks. D uses facts from an unchecked token, which Part 1 said never to do.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 4. Next is Part 5: Rate Limiting Basics (Token Bucket + Redis Lua).</p>
+
+</main>
+</body>
+</html>

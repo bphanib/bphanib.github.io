@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Flags - Part 4: Streaming at Scale</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Feature Flag Service &mdash; Part 4</h1>
+<p class="sub">How one small change reaches hundreds of thousands of SDKs without melting the service. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li>Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li>Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li class="now">Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li>Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li>Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li>Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the school loudspeaker</h3>
+<p>A school has 10,000 classrooms. The principal has one announcement. She cannot walk to every classroom. Even running all day would not work.</p>
+<p>So the school uses a tree. The office speaks once. Floor monitors hear it. Each floor monitor repeats it to the classrooms on that floor. The classrooms hear the same message, but the principal only spoke once.</p>
+<p>That is <strong>fan-out</strong>: one message reaches many receivers by copying it through a tree.</p>
+
+<div class="card callout">
+  <span class="tag">New word: fan-out</span>
+  <p><strong>Fan-out</strong> means one input becomes many outputs. One flag change enters the system, and 100,000 SDKs need it. Like one email going to a large mailing list.</p>
+</div>
+
+<h3>One machine is not magic</h3>
+<p>A modern server can hold many idle connections. Tens of thousands are realistic; hundreds of thousands may be possible with careful tuning. But each connection still costs memory:</p>
+<ul>
+  <li>the operating system socket state,</li>
+  <li>TLS state if encrypted,</li>
+  <li>read and write buffers,</li>
+  <li>your own bookkeeping: environment, tenant, last version, and heartbeat timers.</li>
+</ul>
+<p>Even a few kilobytes per connection multiply fast. At 100,000 connections, 10 KB each is about 1 GB before real work begins. Sending a message also costs CPU. If each message is 2 KB and you send it to 100,000 clients, that is about 200 MB for one flag change.</p>
+<p>So do not build one giant box holding every SDK connection. Build a relay tree.</p>
+
+<h3>The relay tier</h3>
+<pre>
+                +----------------+
+                | control plane  |
+                | publishes v42  |
+                +-------+--------+
+                        |
+                 upstream stream
+                        |
+        +---------------+----------------+
+        v               v                v
+   +---------+     +---------+      +---------+
+   | relay A |     | relay B |      | relay C |
+   | region 1|     | region 2|      | region 3|
+   +----+----+     +----+----+      +----+----+
+        |               |                |
+   many SDKs       many SDKs         many SDKs
+</pre>
+<p>A <strong>relay</strong> is a simple server close to the SDKs. It connects upstream once or a few times, receives each update, and fans it out to thousands of local SDKs. The control plane sees hundreds of relay connections, not hundreds of thousands of SDK connections.</p>
+<p>Relays can be regional. SDKs in India connect to a nearby relay. SDKs in Europe connect to a European relay. This reduces network delay and keeps failure domains smaller.</p>
+
+<div class="card callout">
+  <span class="tag">New word: relay</span>
+  <p>A <strong>relay</strong> passes messages onward. Like a floor monitor in the school example. It does not decide school policy. It only repeats the announcement and keeps the latest copy handy.</p>
+</div>
+
+<h3>Relays keep the latest snapshot</h3>
+<p>Each relay stores the newest full snapshot for the environments it serves. When a new SDK connects, the relay can answer immediately from memory or disk. It does not need to ask the control plane.</p>
+<p>This is important for scale and for failure. A control plane restart does not stop new SDKs from starting. Relays can still hand out the latest known flags. Part 7 returns to this idea.</p>
+
+<h3>Send only what each SDK needs</h3>
+<p>Not every SDK needs every flag in every environment. Filter early.</p>
+<ul>
+  <li><strong>Environment filter:</strong> production SDKs do not need development flags.</li>
+  <li><strong>Tenant or project filter:</strong> one company's internal experiment should not go to everyone.</li>
+  <li><strong>SDK type filter:</strong> client-side SDKs receive evaluated answers, not secret rules.</li>
+</ul>
+<p>Filtering reduces bandwidth and reduces information leakage. It also reduces reconnect cost because a snapshot contains only relevant data.</p>
+
+<h3>Deltas are small, snapshots are safe</h3>
+<p>After the first connection, send deltas. A delta says only what changed: one flag edited, one segment removed, one rollout increased. This is far cheaper than sending the whole notebook every time.</p>
+<p>But deltas require correct ordering. Version 42 must follow 41. If a client misses 42, do not keep sending it later deltas. Force a resync: send a full snapshot at the newest version and start clean.</p>
+
+<h3>Slow consumers</h3>
+<p>Some SDKs are slow. Their network is bad, their process is paused, or their code is not reading. If the relay keeps buffering messages for them, memory grows without end.</p>
+<p>Use a <strong>bounded buffer</strong>. Bounded means it has a hard size limit, like a small tray that can hold only ten letters. When the tray is full, drop the connection and tell the client to resync when it returns. It is better to lose one slow connection than to let it consume memory needed by 50,000 healthy clients.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: unbounded queues</span>
+  <p>An unbounded queue feels kind: "do not lose anything." In production it is a memory leak with extra steps. Bound every per-connection queue and drop+resync when it fills.</p>
+</div>
+
+<h3>The reconnect storm</h3>
+<p>Now the big failure. Imagine 100,000 SDKs connected to one relay. The relay restarts. All connections die at the same second.</p>
+<p>What do 100,000 well-written clients do? They reconnect immediately. Each asks for a snapshot. The relay is still booting. The network is flooded. TLS handshakes spike. The snapshot store is hit 100,000 times. The system falls over again. This is the <strong>reconnect storm</strong>, also called the thundering herd.</p>
+
+<div class="card callout">
+  <span class="tag">New word: thundering herd</span>
+  <p>A <strong>thundering herd</strong> is a crowd rushing through one door at the same time. Nobody is evil. Everyone is behaving reasonably. The disaster comes from synchronization: they all act at the same moment.</p>
+</div>
+
+<h3>Fix 1: exponential backoff with jitter</h3>
+<p><strong>Backoff</strong> means wait longer after each failure: 1 second, then 2, then 4, then 8, up to a cap. This gives the system time to recover.</p>
+<p>But plain backoff is not enough. If all clients disconnected at the same instant, they all choose 1 second, then all choose 2 seconds. They remain synchronized. The herd still moves as one block.</p>
+<p><strong>Jitter</strong> adds controlled randomness. Instead of exactly 4 seconds, each client waits somewhere between 2 and 6 seconds. Think of people leaving a stadium through several doors at slightly different times. The same number leave, but not in one crush.</p>
+<pre>
+base = 1 second
+attempt 1: sleep random_between(0, 1s)
+attempt 2: sleep random_between(0, 2s)
+attempt 3: sleep random_between(0, 4s)
+cap the maximum, for example 60s
+</pre>
+<p>Random per retry is fine here. This is different from flag evaluation. Reconnection timing does not need to be identical across machines.</p>
+
+<h3>Fix 2: admission control and load shedding</h3>
+<p>Even with jitter, some clients arrive together. The relay should limit how many new connections it accepts per second. This is <strong>admission control</strong>: the bouncer lets people in at a rate the room can handle.</p>
+<p>When overloaded, the relay can refuse extra work. That is <strong>load shedding</strong>: dropping some load to protect the rest. It can return <code>429 Too Many Requests</code> or <code>503 Service Unavailable</code> with a <code>Retry-After</code> header. The client then waits instead of hammering again immediately.</p>
+
+<h3>Fix 3: serve snapshots from cache or CDN</h3>
+<p>Do not generate a snapshot fresh for every reconnecting SDK. Precompute it, store it, and serve it from cache. Depending on design, that cache may be relay memory, local disk, an object store, or a CDN.</p>
+<p>The same bytes can be served to many clients. This turns a database problem into a file-serving problem, which is much easier to scale.</p>
+
+<h3>Fix 4: resume instead of restart</h3>
+<p>If a client was at version 41 and the current version is only 42, send that small delta. A full snapshot is needed only when the client is too far behind or the deltas are unavailable.</p>
+<p>This is why relays keep recent events or compacted versions. Resume turns 100,000 large downloads into many tiny catch-up messages.</p>
+
+<h3>Fix 5: restart relays gently</h3>
+<p>Never deploy every relay at once. Use rolling restarts: one small batch at a time. Before stopping a relay, use <strong>connection draining</strong>: stop accepting new work and let existing clients finish or move gradually.</p>
+<p>You can even send a control message: "please reconnect over the next few minutes." Clients pick random times inside that window. Now a deploy does not create a herd.</p>
+
+<h3>Protect relays from tenant abuse</h3>
+<p>One tenant may start tens of thousands of SDKs by mistake. Put per-tenant and per-environment connection limits at the relay edge. Rate limit snapshot requests. Isolate large tenants if needed. One noisy neighbor must not take down everyone.</p>
+
+<h3>What happens when a relay dies?</h3>
+<p>SDKs connected to it lose their stream. They keep using their last snapshot, so flag checks still work. They reconnect with backoff and jitter to another healthy relay. On connect, they send their last version and receive either deltas or a snapshot. Users usually notice nothing unless a critical flag change is delayed during the outage.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Fan-out through relays:</strong> SDKs connect to regional relays; relays connect upstream once or a few times.</li>
+    <li><strong>Relays cache snapshots</strong> and fan out small deltas, so the control plane is not hit by every SDK.</li>
+    <li><strong>Bound per-client buffers.</strong> Drop slow consumers and force resync instead of growing memory forever.</li>
+    <li><strong>Reconnect storms</strong> happen when many clients reconnect at once. Fix with backoff plus jitter, admission control, cached snapshots, version resume, and rolling restarts.</li>
+    <li><strong>Filter by environment, tenant, and SDK type</strong> to reduce cost and information leakage.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "At scale I would put a regional relay tier between the control plane and SDKs, cache snapshots there, send versioned deltas, and bound slow-consumer queues. For restarts or failures I would prevent reconnect storms with exponential backoff plus jitter, admission control, cached snapshot serving, version resume, and rolling connection-drained relay deploys."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. What exactly happens when one relay dies?</summary>
+  <div class="answer">
+    <p>Its SDKs lose the stream but keep evaluating from their last good snapshot. They detect the loss through disconnect or heartbeat timeout, then reconnect to another relay using backoff with jitter. They present their last applied version. The new relay sends either the missing deltas or a fresh snapshot.</p>
+    <p>The relay itself should be stateless except for cached snapshots and recent versions, so replacement is easy. The main risks are delayed updates and the reconnect spike, not incorrect local evaluation.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How would you design the tiers for one million SDKs?</summary>
+  <div class="answer">
+    <p>I would not choose exact machine counts in an interview without measurements, but I would shape it as layers. The control plane publishes to a small distribution layer. Regional relays subscribe from there. If needed, edge relays inside large clusters subscribe from regional relays. SDKs connect only to the nearest edge or regional relay.</p>
+    <p>I would shard by environment and tenant, replicate each shard for availability, cache snapshots at every relay, and measure connections, memory, and send throughput per node. The tree exists so each layer multiplies capacity instead of one node holding the world.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you protect the system from one tenant with tens of thousands of SDKs?</summary>
+  <div class="answer">
+    <p>Authenticate SDKs and attribute every connection to a tenant and environment. Enforce per-tenant connection limits, reconnect rate limits, and snapshot request rate limits. Isolate very large tenants onto dedicated relay capacity if their normal load can hurt others.</p>
+    <p>Also watch for client bugs. A crash-looping application may create new SDK connections every few seconds. Server-side admission control and clear Retry-After responses keep that bug from becoming a company-wide outage.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. All clients reconnect with exponential backoff but no jitter. Why can the system still fail?</p>
+  <ol>
+    <li>Backoff without jitter cannot increase waiting time.</li>
+    <li>Clients remain synchronized and retry in the same waves.</li>
+    <li>The retry timer deletes the local snapshot.</li>
+    <li>Relays cannot reuse TCP connections.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. After a relay restart, every reconnecting SDK asks for a full snapshot, even if it is only one version behind. What is the best improvement?</p>
+  <ol>
+    <li>Disable reconnects for ten minutes.</li>
+    <li>Increase every snapshot size so clients reconnect less often.</li>
+    <li>Use random evaluation instead of hashing.</li>
+    <li>Let clients resume from their last version and send deltas when possible.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why is deploying all relays at the same time dangerous even if the new code is correct?</p>
+  <ol>
+    <li>Every client may reconnect at once, creating a thundering herd.</li>
+    <li>Version numbers become negative.</li>
+    <li>The control plane database becomes eventually consistent.</li>
+    <li>SDKs lose their code-level defaults permanently.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The delays grow, but all clients grow them together because they disconnected together. Jitter spreads retries across time. A is false because exponential backoff does increase delay. C is unrelated, and D confuses connection reuse with retry timing.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Version resume makes catch-up small. A delays recovery and does not solve the cost. B makes the problem worse. C is meaningless here because evaluation randomness is not part of delivery.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Correct code can still cause a load incident when every connection drops and returns together. Rolling restarts and draining avoid that synchronization. B, C, and D are not consequences of a simultaneous relay deploy.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 4. Say "next" for Part 5: Consistency vs Availability.</p>
+</main>
+</body>
+</html>

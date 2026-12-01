@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 1: The Big Picture</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 1</h1>
+<p class="sub">The Big Picture: what a centralized rate limiter is, why teams build one, and the three hard problems this course will solve. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li class="now">Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li>Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li>Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li>Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li>Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li>Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li>Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the nightclub with three doors</h3>
+<p>Imagine a nightclub that can hold 500 people. It has three doors, each with its own bouncer.</p>
+<p>Now watch what happens if each bouncer counts only his own door. The owner says "at most 500 inside". Each bouncer thinks: "I will let in 500." If all three do that, the club ends up with 1,500 people. Dangerous and illegal.</p>
+<p>The owner could split it: "each door may let in 167." But the doors do not get equal lines. The side alley is quiet, the front door is packed. People wait in a long line at the front while the alley bouncer stands there with room to spare. Unfair and silly.</p>
+<p>The real fix is what clubs actually do: the bouncers carry radios. There is one shared count. "We are at 480." Every door checks the same number before letting anyone in.</p>
+<p>That shared count is a <strong>centralized rate limiter</strong>. Your API is the nightclub. Your servers are the doors. The tenants are the guests.</p>
+
+<h3>First, two words people mix up</h3>
+<p>These two words sound alike but mean different things. Get them straight, because interviewers notice.</p>
+<table>
+  <tr><th></th><th>Rate limit</th><th>Quota</th></tr>
+  <tr><td><strong>Question it answers</strong></td><td>"How fast are you going <em>right now</em>?"</td><td>"How much have you used <em>in total</em>?"</td></tr>
+  <tr><td><strong>Real life</strong></td><td>A speed limit sign: 60 km/h, always</td><td>A monthly mobile data plan: 20 GB per month</td></tr>
+  <tr><td><strong>Time window</strong></td><td>Seconds or minutes</td><td>Days, a month, a billing period</td></tr>
+  <tr><td><strong>When it resets</strong></td><td>Constantly, rolling</td><td>At the end of the period</td></tr>
+  <tr><td><strong>Main job</strong></td><td>Protect the system from bursts</td><td>Fairness, plans, and billing</td></tr>
+</table>
+<p>Both are just counters with a rule. Same pipes. A "quota service" usually handles both, and this course treats them together. When a difference matters, I will point it out.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Centralized</span>
+  <p><strong>Centralized</strong> means one shared brain instead of many local ones. Like a family with one shared shopping list on the fridge, instead of everyone keeping their own list in their head and buying milk twice.</p>
+</div>
+
+<h3>Where the limiter lives</h3>
+<p>There are two common shapes, and the difference matters a lot.</p>
+
+<p><strong>Shape 1: baked into the gateway or app.</strong> The counting logic runs inside each server, but the counters live in a shared store (usually Redis). This is what the API Gateway course covered. There is no separate "limiter service". Each gateway does the work itself, talking to Redis.</p>
+
+<p><strong>Shape 2: a standalone service.</strong> The rate limiter is its own product inside the company. Every team — the API gateway, the billing system, the email sender, the batch jobs — asks it the same question: <em>"May I?"</em></p>
+
+<pre>
+  Gateway          Billing job        Email sender      Batch worker
+      |                 |                  |                 |
+      +-----------------+------------------+-----------------+
+                        v
+              +---------------------+
+              |   QUOTA SERVICE     |   "May tenant X do Y?"
+              |   (the shared brain)|   yes / no / how much is left
+              +---------------------+
+                        |
+              +---------+---------+
+              v                   v
+         Counter store       Control plane
+         (Redis etc.)        (the rules: who gets how much)
+</pre>
+
+<p>This course is about Shape 2, but almost everything applies to Shape 1 too. The problems are identical. Only the address changes.</p>
+
+<p>Why build Shape 2 at all? Because counting is needed in many places, and each team counting its own way leads to five versions of "almost correct". One service means one definition of the limit, one place to fix bugs, and one place to answer the angry question: "Why was I blocked?"</p>
+
+<h3>The one question, and its three possible answers</h3>
+<p>The whole service answers one tiny question. But the answer has more detail than yes or no:</p>
+<ul>
+  <li><strong>Yes</strong> — go ahead. Usually with "you have this much left".</li>
+  <li><strong>No</strong> — stop. Usually with "try again in 2 seconds" or "your quota resets on the 1st".</li>
+  <li><strong>Yes, but barely</strong> — you are at 90% of your budget. Smart clients slow themselves down before hitting the wall.</li>
+</ul>
+<p>Notice: the service <strong>advises</strong>, the caller <strong>enforces</strong>. The limiter says no, but it is the gateway that actually blocks the request. Like a referee: he calls the foul, but the players must actually stop.</p>
+
+<h3>The rules live somewhere else</h3>
+<p>How much does tenant X get? That depends on their plan: free, pro, enterprise. Those rules change rarely — when a customer upgrades, or when sales signs a special deal.</p>
+<p>So there is a <strong>control plane</strong>: the place where humans and admin tools set the rules. The limiter nodes receive the rules and hold them in memory. This is the same split you saw in the API gateway and feature flag topics: rules change slowly and centrally, checks happen fast and everywhere. If you have done those courses, this part will feel familiar.</p>
+
+<h3>Why is this hard? Three hard problems</h3>
+<p>A rate limiter for one server is a homework exercise. A rate limiter for a real company is hard for exactly three reasons. These are the three pillars of this course.</p>
+
+<p><strong>Hard problem 1: the counting race.</strong> Thousands of servers ask "may I?" at the same instant. Two of them read "499 used" at the same time, both say yes, both write "500". One request got through uncounted. Multiply this by a million per second and your "limit" is a suggestion. Part 2 is all about making counting correct at scale.</p>
+
+<p><strong>Hard problem 2: the world is big.</strong> You run in the US, Europe, and Asia. A "global" limit means counting across oceans. But a network call across an ocean takes 100+ milliseconds — far too slow for a check on every request. So you must split the budget across regions without cheating. Part 3.</p>
+
+<p><strong>Hard problem 3: the limiter can become the patient.</strong> Now everything depends on the limiter. If it is slow, everything is slow. If it is down, you face a terrible choice: block all traffic (a self-inflicted outage) or let everything through (no protection at all, right when you might need it most). Parts 5 and 6.</p>
+<p>And hiding inside problem 1 is a nasty special case: <strong>the hot tenant</strong>. One huge customer whose counter is hammered so hard that the machine holding it melts — while 10,000 small customers' counters sit idle. Part 4.</p>
+
+<div class="card warn">
+  <span class="tag">The tension that drives every design decision</span>
+  <p>A rate limiter must be <strong>correct</strong> (counts must be shared and exact) and <strong>invisible</strong> (fast, always there, never the reason your API is down). These two wishes pull in opposite directions. Correctness wants one central count. Speed and survival want local copies. Every technique in this course is a way to buy back one without losing the other. Say this out loud in interviews — it frames everything.</p>
+</div>
+
+<h3>How bad can "wrong" be?</h3>
+<p>Here is a question interviewers love: does the count need to be <em>exactly</em> right?</p>
+<p>Think about what the limit protects:</p>
+<ul>
+  <li><strong>Protecting servers from overload:</strong> being off by 1-2% is fine. Your servers do not fall over because a tenant did 1,010 requests per second instead of 1,000. Here you can trade exactness for speed.</li>
+  <li><strong>Billing and money:</strong> if a customer pays per call, or a free tier gets exactly 1,000 calls, wrong counts mean wrong money. Here exactness matters much more.</li>
+  <li><strong>Abuse prevention:</strong> stopping a brute-force attack on login. Here you want to err on the strict side — better to block one extra real user than let an attacker slip through.</li>
+</ul>
+<p>Different limits need different strictness. A good design lets you choose per limit. Keep this in your pocket — it is the answer to half the follow-up questions you will get.</p>
+
+<h3>Inline or batched? The fork in the road</h3>
+<p>One more big idea to end Part 1. When your server wants to check, there are two ways:</p>
+<p><strong>Inline (ask permission every time):</strong> every single request makes a call to the limiter (or Redis) before proceeding. Exact, simple, correct. But every request pays the network cost, and the limiter sees every request.</p>
+<p><strong>Batched (take a handful, spend locally):</strong> the server withdraws a bundle of permits — say 100 tokens — and spends them from its own memory. Like taking cash from an ATM instead of card-paying for every coffee. Fast, and the limiter breathes easy. But now counts are slightly loose: bundles can sit unused.</p>
+<p>You have seen this before in the API gateway course (Parts 5 and 6). This course goes deeper: what happens across regions, what breaks first, and how the standalone service version differs. Keep both shapes in mind — the rest of the course is about choosing and tuning between them.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Rate limit</strong> = speed right now. <strong>Quota</strong> = total budget over a period. Same counters, different windows.</li>
+    <li><strong>Centralized</strong> = one shared count for all doors. Local counting either over-allows (each door counts alone) or under-allows (static splits waste capacity).</li>
+    <li>The service <strong>advises</strong> (yes/no/how much left); callers <strong>enforce</strong>.</li>
+    <li><strong>Three hard problems:</strong> counting races at scale, splitting budgets across regions, and surviving when the limiter itself is sick — plus the hot tenant hiding inside the first one.</li>
+    <li><strong>Exactness is a dial, not a switch:</strong> protection tolerates 1-2% slop, billing does not. Choose per limit.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "A centralized rate limiter is a shared decision service that answers 'may I' for all callers, with counters in a shared store and rules pushed from a control plane. The core design tension is that correctness wants one central count while latency and availability want local decisions, so the design is about trading exactness for speed deliberately, per limit."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why not just count in each server's memory and divide the limit by the number of servers?</summary>
+  <div class="answer">
+    <p>This is the "split the doors" idea from the nightclub story, and it breaks in three ways.</p>
+    <ul>
+      <li><strong>Traffic is never even.</strong> Load balancers are good, but not perfect. One server might get twice another's share. The busy one rejects users while the idle one has room to spare.</li>
+      <li><strong>The number of servers changes.</strong> You scale from 10 to 50 servers for a traffic spike. Now your static division is wrong — the limit just shrank 5x or grew 5x, depending on whether you re-divided. And autoscaling happens exactly when traffic is highest. The worst moment to change the rules.</li>
+      <li><strong>Servers die.</strong> If you divided by 10 and 3 die, the remaining 7 still use their small shares. Users get blocked while real capacity sits idle.</li>
+    </ul>
+    <p>That said — this crude approach is not useless. It is exactly the right <em>emergency fallback</em> when the shared counter is down. Part 5 comes back to this.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. The limiter service is now in the path of every request. Did you just build a single point of failure?</summary>
+  <div class="answer">
+    <p>Yes — if you build it naively. This is the trap of centralization, and designing against it is most of this course.</p>
+    <ul>
+      <li><strong>Replication:</strong> many limiter nodes behind a load balancer, like any stateless service. The shared truth lives in the counter store, not in the nodes.</li>
+      <li><strong>The counter store itself</strong> is replicated (Redis with replicas, or a distributed store).</li>
+      <li><strong>Take checks off the hot path:</strong> batching and leasing (Part 6) mean most requests never talk to the limiter at all. The limiter then only sees a small fraction of traffic.</li>
+      <li><strong>Decide the failure mode in advance:</strong> if despite everything it does go down, you must already know whether callers fail open or closed. Part 5 is entirely about this.</li>
+    </ul>
+    <p>The honest answer in an interview: "Yes, centralization concentrates risk. That is exactly why the design invests in making the dependency soft — local caching of decisions, batching, and a pre-decided fallback."</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Why is a database with a SQL counter not enough? It has transactions — no races!</summary>
+  <div class="answer">
+    <p>Correct — a SQL transaction does solve the race. It fails on speed and scale instead.</p>
+    <ul>
+      <li><strong>Speed:</strong> a transaction with a row lock costs milliseconds. Rate checks want microseconds-to-submillisecond. At a million checks per second, a locked row becomes a queue a mile long. Every request lines up behind every other request for the same tenant.</li>
+      <li><strong>Hot rows:</strong> the biggest tenant's counter row is one row. One row lives on one database server. No amount of database scaling fixes a single hot row — same hot tenant problem, worse.</li>
+      <li><strong>Write load:</strong> counting is a write per request. Databases hate sustained write-per-request load at that rate.</li>
+    </ul>
+    <p>Redis-style in-memory stores exist exactly for this: single-digit microsecond operations, atomic commands, and lives for counters measured in seconds. The SQL database still has a job — it stores the <em>rules</em> and the billing records — just not the per-request counting.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A tenant's limit is 1,000 requests per second. You have 20 servers, each counting in its own memory with the full limit of 1,000. Traffic is spread perfectly evenly. What is the tenant's real limit?</p>
+  <ol>
+    <li>1,000 per second, because the limit is enforced everywhere.</li>
+    <li>50 per second, because each server handles 1/20 of traffic.</li>
+    <li>Up to 20,000 per second, because each server independently allows 1,000.</li>
+    <li>Exactly 1,000 per second, because even traffic makes local counts accurate.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Which statement about the difference between rate limits and quotas is correct?</p>
+  <ol>
+    <li>They are the same thing with different names.</li>
+    <li>A rate limit bounds usage speed in a short rolling window; a quota bounds total usage over a longer period that resets.</li>
+    <li>Quotas are for protection, rate limits are for billing.</li>
+    <li>A rate limit can be enforced locally but a quota cannot be enforced at all.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Your colleague says: "We must make the rate limiter exact. Being off by even one request is a bug." For a limit whose job is protecting servers from overload, what is the best response?</p>
+  <ol>
+    <li>He is right — correctness is correctness, and anything less is broken.</li>
+    <li>He is right, but only for quotas, not rate limits.</li>
+    <li>He is wrong — exactness costs latency and availability, and protection limits can tolerate small slop; the strictness should be chosen per limit.</li>
+    <li>He is wrong — rate limiters never need any counting at all.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Each server's counter only sees its own traffic. Even with perfectly even spread, each server allows up to 1,000/sec through its own door. The real limit is 20 &times; 1,000 = 20,000. This is the nightclub problem: three bouncers, each counting only his own door. Option D is the trap — even traffic does not fix it, because each counter still counts independently.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> Speed vs total. A rate limit says "not more than 100 per second, ever." A quota says "not more than 1 million this month." You can be under your rate limit and over your quota at the same time — for example on the last day of the month. Option C has it backwards: rate limits are mostly for protection, quotas are mostly for fairness and billing.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> Exactness is not free. Perfect counting at global scale means more coordination, more network calls, more latency, and more ways to fail. For protection, being off by 1-2% changes nothing — servers do not fall over at 1,010 vs 1,000. For billing, you would choose stricter counting. The mature answer is always "it depends what the limit protects", and that is what interviewers are listening for.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 1. Say "next" for Part 2: Counting Correctly (race conditions at scale).</p>
+
+</main>
+</body>
+</html>

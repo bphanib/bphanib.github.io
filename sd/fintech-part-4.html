@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 4: Isolation Levels</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 4</h1>
+<p class="sub">What Read Committed, Repeatable Read, and Serializable really promise, including write skew and deadlocks. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li class="now">Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the shared spreadsheet</h3>
+<p>Imagine a finance team editing one shared spreadsheet. You look at it, see the numbers, look away, and look again.</p>
+<p><strong>Read Committed</strong> is like seeing whatever has been saved each time you glance. If someone else saved between your two glances, your second glance shows a newer spreadsheet.</p>
+<p><strong>Repeatable Read</strong> is like taking a photocopy when your transaction begins. For the rest of your transaction, your reads keep showing that photocopy even while other people save newer versions. Stable, calm, and slightly disconnected from the present.</p>
+<p><strong>Serializable</strong> is stricter. Everyone behaves as if transactions happened one at a time in some order, even though the database runs them concurrently for speed. If the database cannot preserve that illusion, it refuses one transaction and asks the application to try again.</p>
+<p>That is the mental model. Now let us make it hurt with money.</p>
+
+<h3>The anomalies, with money attached</h3>
+<p>An isolation level is not a vibe. It is a promise about which strange behaviors are impossible. These strange behaviors have names.</p>
+
+<div class="card callout">
+  <span class="tag">New word: dirty read</span>
+  <p>A dirty read means reading data written by a transaction that has not committed yet. Imagine seeing a balance of 900 because a refund transaction wrote it, then that transaction rolls back; your decision was based on money that never officially existed.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: non-repeatable read</span>
+  <p>A non-repeatable read means the same query returns different committed values inside one transaction. You read a balance of 500, another transaction commits a withdrawal, and when you read the same balance again it is 300.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: phantom read</span>
+  <p>A phantom read means the same search returns different rows. You ask for all unsettled payments above 10,000 and get two rows; after another transaction inserts a third payment, the same query returns three rows. No row you saw changed — a new row appeared.</p>
+</div>
+
+<p>Those three are the textbook anomalies. Fintech interviews usually care more about the next two because they map directly to lost money.</p>
+
+<p><strong>Lost update</strong> is the one from Part 3: two transactions both read balance 100, one writes 150, the other writes 130, and one increment disappears. Isolation and locking interact here; a correct system usually prevents it with row locks, version checks, or atomic arithmetic updates.</p>
+
+<p><strong>Write skew</strong> is the subtle one. Two transactions each read a consistent snapshot, each makes a locally valid decision, and together they violate an invariant. Repeatable Read can still allow this, which is why it is the great interview differentiator.</p>
+
+<h3>Write skew, slowly</h3>
+<p>Imagine a business rule: a customer may withdraw from either of two accounts, but the combined balance of those accounts must never go below zero. Account A has 600. Account B has 500. Combined, 1100.</p>
+<p>Two withdrawal requests arrive at the same time, each for 800, but against different accounts.</p>
+<pre>time  transaction A                     transaction B
+----  --------------------------------  --------------------------------
+t1    reads A=600, B=500               
+t2                                      reads A=600, B=500
+t3    sum=1100, withdraw 800 ok        
+t4                                      sum=1100, withdraw 800 ok
+t5    updates A to -200                
+t6                                      updates B to -300
+t7    COMMIT
+t8                                      COMMIT</pre>
+<p>Each transaction checked a true fact: at the moment of its snapshot, the combined balance was 1100, enough for an 800 withdrawal. But their decisions were connected. Together they removed 1600 from a combined 1100. Final combined balance: minus 500.</p>
+<p>This is write skew because the transactions write different rows. They are not fighting over the same row, so row-level write conflict detection does not save you. Each one read rows that the other transaction's write affected logically, but not physically in the same row.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: Repeatable Read does not prevent write skew</span>
+  <p>Under a transaction-wide snapshot, both transactions can keep reading the same stable combined balance while writing different rows. Their reads never change, their writes do not conflict row-for-row, and yet the business invariant is broken.</p>
+</div>
+
+<p>How do you prevent it? You can explicitly lock the rows or a parent row representing the account group. You can serialize withdrawal decisions through one hot account row. You can use true Serializable isolation. Or you can redesign the write using atomic conditional updates. The important interview move is not picking one magic level; it is recognizing the invariant and making the write path respect it.</p>
+
+<h3>PostgreSQL's three useful levels</h3>
+<p>PostgreSQL exposes three practical isolation levels.</p>
+<p><strong>Read Committed</strong> gives each statement a fresh snapshot of committed data. Two reads in the same transaction can see different committed states. This is the default and is often fine for simple request-response work, especially when writes use explicit locks or atomic updates.</p>
+<p><strong>Repeatable Read</strong> gives the whole transaction one snapshot. Your reads are stable even if other transactions commit while you work. It prevents non-repeatable reads and phantoms as PostgreSQL defines its snapshot behavior, but it still does not automatically prevent write skew.</p>
+<p><strong>Serializable</strong> uses Serializable Snapshot Isolation, often shortened to SSI. PostgreSQL runs transactions concurrently but watches for dangerous dependency structures — patterns where one transaction reads a version of reality that another transaction later invalidates. If allowing both to commit could violate serializability, PostgreSQL aborts one with a serialization failure.</p>
+
+<div class="card callout">
+  <span class="tag">New word: serialization failure</span>
+  <p>A serialization failure is the database saying, "I cannot prove this concurrent execution is equivalent to a one-at-a-time execution, so I am aborting this transaction." It is not a rare bug in your schema; it is part of the Serializable contract, and the application must retry.</p>
+</div>
+
+<p>That operational consequence is crucial. If you choose Serializable, you are choosing a system where some valid-looking transactions randomly fail under contention and must be retried. Retry logic is not an enhancement. It is the cost of admission.</p>
+
+<h3>MySQL is similar but not identical</h3>
+<p>MySQL's InnoDB engine defaults to Repeatable Read. InnoDB implements it differently from PostgreSQL, using locking read behavior and next-key locks in many cases, which can prevent many phantom scenarios that PostgreSQL's snapshot-based Repeatable Read handles differently. The exact behavior depends on whether the read is a plain consistent read or a locking read, what indexes exist, and which isolation level is set.</p>
+<p>You do not need to bluff exact internal details in an interview. Say the honest version: both databases implement the same isolation names, but the mechanisms and edge behaviors differ. PostgreSQL's Repeatable Read is snapshot-based; InnoDB's default Repeatable Read uses a mixture of snapshots and locking depending on the statement. When correctness depends on the distinction, read the database-specific documentation instead of relying on the SQL-standard label.</p>
+
+<h3>Which level prevents what?</h3>
+<table>
+  <tr><th>Anomaly</th><th>Read Committed</th><th>Repeatable Read</th><th>Serializable</th></tr>
+  <tr><td>Dirty read</td><td>Prevented</td><td>Prevented</td><td>Prevented</td></tr>
+  <tr><td>Non-repeatable read</td><td>Possible</td><td>Prevented</td><td>Prevented</td></tr>
+  <tr><td>Phantom read</td><td>Possible</td><td>Generally prevented in PostgreSQL snapshots</td><td>Prevented</td></tr>
+  <tr><td>Write skew</td><td>Possible</td><td>Possible</td><td>Prevented or one transaction aborted</td></tr>
+  <tr><td>Lost update</td><td>Possible without explicit locking or atomic writes</td><td>Prevented in PostgreSQL when writes conflict; the later write errors after waiting</td><td>Prevented or one transaction aborted</td></tr>
+</table>
+<p>Do not treat this table as a reason to memorize slogans. Treat it as a diagnostic map. If the business invariant spans rows — "combined balance nonnegative", "at least one doctor on call", "total reserved inventory no greater than stock" — write skew is the danger you should name first.</p>
+
+<h3>Deadlocks: a different but related problem</h3>
+<p>A deadlock is not an isolation anomaly. It is a lock-ordering accident. Transaction one locks row A, then wants row B. Transaction two locks row B, then wants row A.</p>
+<pre>transaction 1                    transaction 2
+---------------                  ---------------
+lock account A                   lock account B
+wait for account B               wait for account A</pre>
+<p>Neither transaction can move. Each holds something the other needs. The database periodically looks for this cycle, chooses one victim, aborts it, and returns a deadlock error. The victim must retry if the business operation still matters.</p>
+<p>Isolation level and deadlocks are orthogonal ideas — you can discuss one without the other — but they are related in practice because stronger locking and larger transactions increase the locking footprint. The main prevention techniques are boring and effective:</p>
+<ul>
+  <li>Lock rows in a consistent order, such as ascending account id.</li>
+  <li>Keep transactions short.</li>
+  <li>Touch fewer rows per transaction.</li>
+  <li>Avoid lock upgrades and unnecessary <code>FOR UPDATE</code> reads.</li>
+  <li>Retry deadlock victims at the application boundary.</li>
+</ul>
+
+<h3>Practical guidance interviewers respect</h3>
+<p>Do not answer every problem by shouting Serializable. Serializable can be exactly right for complex multi-row invariants, but it costs throughput and demands robust retries. For many ordinary reads, Read Committed is fine. For many money writes, explicit row locks, version checks, or atomic conditional updates give more precise control than blindly raising the global isolation level.</p>
+<p>The strongest answer sounds like judgment: "I would identify the invariant, decide which rows or snapshots it depends on, and then choose the weakest mechanism that enforces it reliably." Sometimes that mechanism is Serializable. Sometimes it is one well-placed <code>FOR UPDATE</code>. Sometimes it is a schema redesign so the invariant lives in one row or one constraint.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Read Committed</strong> uses a fresh committed snapshot per statement; <strong>Repeatable Read</strong> uses one transaction snapshot.</li>
+    <li><strong>Write skew</strong> happens when two transactions make locally valid decisions from the same stable facts and together violate a multi-row invariant.</li>
+    <li><strong>Repeatable Read does not prevent write skew.</strong> Serializable detects dangerous structures and aborts one transaction.</li>
+    <li><strong>Serialization failures and deadlocks must be retried by design,</strong> not treated as impossible events.</li>
+    <li><strong>Deadlocks are lock cycles;</strong> prevent them with consistent ordering, short transactions, and fewer locked rows.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Isolation levels define which concurrency anomalies are impossible, but the names alone do not design the system. For money invariants that span rows I explicitly reason about write skew, then enforce the invariant with Serializable isolation, precise locking, conditional writes, or a schema change."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk me through write skew under Repeatable Read. Why exactly does it survive?</summary>
+  <div class="answer">
+    <p>Both transactions begin from the same transaction-wide snapshot. Each reads account A as 600 and account B as 500. That snapshot does not change when the other transaction commits.</p>
+    <p>Each transaction performs its own check: 1100 minus 800 is safe. Then each writes a different row. One updates account A; the other updates account B. Because they write different rows, there is no direct write-write conflict on the same row. Because their reads are stable snapshots, neither sees the other's new reality before committing.</p>
+    <p>The invariant spans both rows, but the concurrency control only sees individual reads and writes. That gap is write skew. To stop it you must make the database aware of the dependency — through Serializable conflict detection, a shared lock, a parent row, or a different write design.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why not use Serializable everywhere and stop worrying?</summary>
+  <div class="answer">
+    <p>Because Serializable does not remove concurrency work; it converts some concurrency conflicts into aborts. Under contention, more transactions fail with serialization errors. If they retry immediately, they can collide again, producing a retry storm and wasting capacity.</p>
+    <p>There is also application complexity. Every transaction must be written so it can safely run again from the beginning. That means careful retry boundaries, idempotent effects inside the transaction, and observability around retry rates.</p>
+    <p>So Serializable is a powerful targeted tool, especially for multi-row invariants that are hard to express otherwise. But using it globally is an operational choice with throughput cost, not a free correctness upgrade.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Production shows occasional deadlock errors during transfers. How do you debug and fix them?</summary>
+  <div class="answer">
+    <p>First, treat occasional deadlocks as expected concurrency behavior, not proof the database is broken. Inspect the deadlock logs or monitoring output to identify the two transactions, the rows involved, and the order in which locks were acquired.</p>
+    <p>The most common fix is deterministic lock ordering. Before transferring money, lock the lower account id first and then the higher account id, regardless of which is sender or receiver. Also shorten transactions, remove external calls while locks are held, and avoid touching unrelated rows inside the transfer.</p>
+    <p>Finally, make the retry path explicit. A deadlock victim is aborted by the database, so the operation must be retried cleanly if still valid. Prevention reduces frequency; correct retries absorb the remainder.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Under PostgreSQL Repeatable Read, two concurrent withdrawals each read combined balance 1100, each withdraws 800 from a different account row, and both commit. What is the most likely combined result?</p>
+  <ol>
+    <li>1100, because Repeatable Read enforces the business invariant.</li>
+    <li>Minus 500, because both checks passed on the same snapshot while writing different rows.</li>
+    <li>300, because only one withdrawal can commit.</li>
+    <li>Zero, because the database clamps negative totals.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A transaction running at Serializable isolation receives a serialization failure. What is the correct application response?</p>
+  <ol>
+    <li>Ignore it because serialization failures are harmless.</li>
+    <li>Convert the transaction to Read Committed permanently.</li>
+    <li>Retry the whole transaction if the operation is still valid, because the abort is part of the Serializable contract.</li>
+    <li>Apply only the statements that succeeded before the failure.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which situation can form a deadlock?</p>
+  <ol>
+    <li>Two transactions both only read the same row without locks.</li>
+    <li>One transaction locks two rows in ascending id order.</li>
+    <li>Two transactions use different databases entirely.</li>
+    <li>Transaction one holds row A and waits for row B while transaction two holds row B and waits for row A.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The individual balances become minus 200 and minus 300, so the combined balance is minus 500. Option A confuses snapshot stability with invariant enforcement. Option C assumes a conflict that does not exist because different rows are written. Option D invents database behavior that no ordinary numeric column provides.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> Serializable systems are allowed — indeed expected — to abort some transactions to preserve serial equivalence. Option A loses business operations. Option B changes semantics globally rather than handling the conflict. Option D is impossible because an aborted transaction rolls back as a unit.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> A deadlock requires a cycle of hold-and-wait dependencies. Option A has no conflicting write locks. Option B is a single transaction, so there is no second party to wait on. Option C has no shared database rows at all.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 4. Say "next" for Part 5: Double-Entry Ledger.</p>
+</main>
+</body>
+</html>

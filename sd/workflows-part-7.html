@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflows - Part 7: Timeouts, Retries, and Sagas</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Job Scheduler &amp; Workflow Orchestrator &mdash; Part 7</h1>
+<p class="sub">Deadlines, retry policy, poison jobs, compensation, irreversible actions, and human intervention. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: jobs, workflows, and why one machine's alarm clock fails</li>
+  <li>Part 2 &mdash; Delayed Execution: how to fire millions of timers at the right second</li>
+  <li>Part 3 &mdash; Leases and Heartbeats: recovering work when a worker dies mid-job</li>
+  <li>Part 4 &mdash; Idempotency: making a job safe to run twice</li>
+  <li>Part 5 &mdash; Durable Workflows: multi-step processes that survive any crash</li>
+  <li>Part 6 &mdash; Partition Scaling: spreading millions of jobs across machines</li>
+  <li class="now">Part 7 &mdash; Timeouts, Retries, and Sagas: the reliability details</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: Temporal, Step Functions, and how teams run them</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The kitchen ticket that cannot be un-cooked</h3>
+<p>Imagine a busy restaurant. Every order becomes a ticket on the kitchen rail. Each dish has a maximum cooking time. If a pasta should take eight minutes and the ticket is still there after twenty, the expediter flags it. If a dish fails, the kitchen may remake it once or twice. But there is a limit &mdash; nobody remakes it forever.</p>
+<p>Now imagine the customer cancels after the starter has already been served. You cannot un-serve the starter. You cannot rewind time. You compensate: remove it from the bill, offer a dessert, apologize, or refund part of the meal.</p>
+<p>That is the world of timeouts, retries, and sagas. Timeouts tell you when to stop waiting. Retries tell you when to try again. Sagas tell you what to do when several real-world actions have already happened and a later step fails.</p>
+
+<h3>There is more than one kind of timeout</h3>
+<p>Beginners say "the job timed out" as if that means one thing. It does not. Different timeouts detect different failures.</p>
+<p><strong>Schedule-to-start timeout</strong> measures how long a job may sit waiting before a worker starts it. If the timeout is two minutes and the job is still in the ready pile after two minutes, perhaps workers are undersized, the queue is stuck, or the wrong fleet is assigned. This detects queue starvation, not slow execution.</p>
+<p><strong>Start-to-close timeout</strong> measures the whole task from the moment execution starts until it finishes. If a video transcode should never take more than two hours, a three-hour execution is suspicious. This catches truly hung work and runaway jobs.</p>
+<p><strong>Heartbeat timeout</strong> is different again. A long job may legitimately run for hours, but it must keep proving progress. If no heartbeat arrives for 30 seconds or five minutes, depending on policy, the system treats the worker as lost. This detects silence earlier than a huge start-to-close limit would.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Timeout</span>
+  <p>A <strong>timeout</strong> is a deadline for waiting. It is like telling a friend, "if you do not text me by 7, I will leave without you." The deadline does not prove what happened to the friend. It only tells you when to stop waiting and act.</p>
+</div>
+
+<p>In a mature design, all three exist because they answer different questions: Are we starting work? Is total execution bounded? Is a live worker still making progress?</p>
+
+<h3>Retries: useful medicine, dangerous overdose</h3>
+<p>A retry means running the job again after a failure. It is appropriate when the failure might be temporary: a network blip, a database deadlock, a downstream service restarting. It is inappropriate when the input itself is bad.</p>
+<p>The standard retry shape is exponential backoff with jitter. Exponential backoff means waiting longer after each failure: perhaps 1 second, then 2, then 4, then 8. Jitter means adding randomness so thousands of failed jobs do not all retry at exactly the same instant. You saw this in the webhook course, and it is the same traffic-shaping logic here.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Exponential backoff</span>
+  <p><strong>Exponential backoff</strong> means each retry waits roughly twice as long as the previous one. It is like knocking on a door: if nobody answers, you do not knock faster and faster forever. You wait a little longer each time.</p>
+</div>
+
+<p>Retries need a maximum. Without one, a poison job can retry forever, consuming worker capacity and hammering dependencies. A poison job is a job that consistently fails or crashes no matter which worker runs it &mdash; perhaps because its input is malformed or its code has a deterministic bug.</p>
+
+<h3>Classify errors before retrying</h3>
+<p>The error type matters as much as the failure count.</p>
+<table>
+  <tr><th>Error class</th><th>Example</th><th>Correct response</th></tr>
+  <tr><td><strong>Transient</strong></td><td>network timeout, temporary database overload</td><td>Retry with backoff and jitter</td></tr>
+  <tr><td><strong>Rate limiting</strong></td><td>downstream says too many requests</td><td>Retry later, honoring retry-after or backpressure</td></tr>
+  <tr><td><strong>Permanent input error</strong></td><td>invalid customer ID, malformed JSON</td><td>Do not retry the same way; fail or dead-letter</td></tr>
+  <tr><td><strong>Application crash / poison</strong></td><td>worker process dies every time it reads this payload</td><td>Quarantine after limited attempts</td></tr>
+  <tr><td><strong>Unknown</strong></td><td>ambiguous timeout after possible side effect</td><td>Retry only if operation is idempotent; otherwise investigate</td></tr>
+</table>
+<p>The dead-letter queue, or DLQ, is the quarantine shelf. After the retry budget is exhausted, the job is moved there with its error history. Humans or tooling can inspect it, fix the data, and replay it. A DLQ is not a trash can. It is a hospital ward.</p>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>Retrying a deterministic bad input forever is not reliability. It is a self-inflicted denial-of-service loop. If the input cannot ever succeed, more attempts cannot fix it.</p>
+</div>
+
+<h3>Why one big transaction does not save you</h3>
+<p>Now to the saga. An order workflow touches several independent systems:</p>
+<ol>
+  <li>authorize or charge the payment,</li>
+  <li>reserve inventory,</li>
+  <li>create the shipment,</li>
+  <li>send confirmation.</li>
+</ol>
+<p>These systems have different databases, different owners, and different APIs. You cannot wrap them in one ordinary database transaction. If shipment creation fails after payment and inventory succeeded, there is no magical global rollback button. The money may already be captured. The inventory may already be reserved. The real world has moved.</p>
+<p>A <strong>saga</strong> is a sequence of local steps paired with compensation actions. If a later step fails, the system runs compensations for earlier completed steps, usually in reverse order.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Saga</span>
+  <p>A <strong>saga</strong> is a multi-step business process that moves forward through independent services and undoes completed steps with compensating actions when needed. Think of canceling a trip: you cannot un-book time, but you can cancel the hotel, refund the flight, and release the rental car.</p>
+</div>
+
+<h3>Compensation is not rollback</h3>
+<p>Database rollback means the data never happened. Compensation means a new action repairs the business effect of an old action. That distinction matters.</p>
+<ul>
+  <li>The compensation for a card charge may be a refund.</li>
+  <li>The compensation for reserved inventory may be releasing the reservation.</li>
+  <li>The compensation for a shipment booking may be canceling the shipment.</li>
+  <li>The compensation for an email may be impossible; the email already arrived.</li>
+</ul>
+<p>Compensations can fail too. Therefore they are themselves durable workflow steps with retries, timeouts, idempotency keys, and escalation. "Run the undo" is not a casual side note. It is part of the design.</p>
+
+<h3>A concrete failure: shipment cannot be created</h3>
+<p>Walk through the order workflow. Payment succeeds. Inventory is reserved. The shipment provider returns a permanent error: the address cannot be serviced. The workflow now enters compensation.</p>
+<p>Because steps are undone in reverse order, it first releases the inventory reservation. Then it refunds or voids the payment, depending on whether the payment was captured or merely authorized. Finally it records the order as failed or cancelled and perhaps sends the customer an explanation.</p>
+<p>Notice the order. You do not refund first and then continue holding inventory. You unwind the most recent real-world commitments backward, like carefully leaving a room the way you entered it.</p>
+
+<h3>The irreversibility ordering principle</h3>
+<p>Some actions cannot be compensated. Sending an email is the classic example. Once the customer reads "your order shipped", you cannot vacuum the words out of their brain. Publishing a public post, triggering a physical shipment, or executing a financial trade can be similarly irreversible.</p>
+<p>So design the workflow order deliberately: put the least reversible step as late as possible. Verify inventory, fraud checks, address validity, payment authorization, and internal state before sending the irreversible notification or capturing the final payment. In some designs you authorize early and capture only at the end, because voiding an authorization is cleaner than refunding a capture.</p>
+
+<div class="card warn">
+  <span class="tag">Key point for interviews</span>
+  <p><strong>Move irreversible or hard-to-compensate actions as late as safely possible.</strong> If you cannot undo an action, make sure everything that could prevent it has already been checked.</p>
+</div>
+
+<h3>Humans are valid workflow participants</h3>
+<p>Not every failure can be repaired automatically. Sometimes the address is ambiguous, a payment needs manual review, or a vendor API is down for a day. A durable workflow can pause and wait for a human decision. The human sees the case in an operations console, chooses "retry with corrected address" or "cancel order", and the workflow receives that input as a signal.</p>
+<p>This is not a failure of automation. It is honest system design. Some business states are exceptional enough that the cheapest correct action is a person with context.</p>
+
+<h3>Timeout and retry inside the saga</h3>
+<p>Timeouts and retries apply at two levels. Each activity has its own retry policy: perhaps payment authorization retries transient network failures three times. The saga also has business-level patience: perhaps wait one day for shipment confirmation before compensating.</p>
+<p>Do not confuse them. Activity retry answers, "should we call this API again?" Saga policy answers, "how long should the overall business process wait before changing course?" A shipment provider being slow for ten minutes may merit activity retries. Being unable to service the address ever merits compensation.</p>
+
+<h3>The mental checklist</h3>
+<p>For every workflow step, ask:</p>
+<ul>
+  <li>What is the activity timeout?</li>
+  <li>Which failures are retryable?</li>
+  <li>How many retries, with what backoff and jitter?</li>
+  <li>What is the idempotency key?</li>
+  <li>If this succeeds and a later step fails, what compensates it?</li>
+  <li>Is any part irreversible, and can it move later?</li>
+  <li>When does a human get involved?</li>
+</ul>
+<p>If you ask those questions out loud in an interview, you sound like someone who has operated real systems rather than someone who drew boxes once.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Schedule-to-start, start-to-close, and heartbeat timeouts</strong> detect different failure modes: queue starvation, hung tasks, and silent workers.</li>
+    <li><strong>Retries</strong> need exponential backoff, jitter, maximum attempts, and error classification.</li>
+    <li><strong>A DLQ</strong> quarantines poison or exhausted jobs for inspection and replay; it is not a trash can.</li>
+    <li><strong>A saga</strong> compensates completed steps when a later step fails, usually in reverse order.</li>
+    <li><strong>Compensation is not time travel</strong>; irreversible actions should be placed as late as safely possible.</li>
+  </ul>
+  <div class="script">Say this out loud: "I would bound waiting with separate queue, execution, and heartbeat timeouts, then classify errors so only transient failures retry with backoff and jitter. For multi-service workflows I would design each step with an idempotency key and a compensation path, ordering irreversible actions as late as possible and escalating unresolved cases to humans."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk through an order-fulfillment saga when payment and inventory succeed but shipment fails.</summary>
+  <div class="answer">
+    <p>The workflow first authorizes or captures payment using a stable idempotency key. Then it reserves inventory, again with a durable operation identity. Both steps complete and their results are recorded in workflow history.</p>
+    <p>The shipment activity then fails permanently because the carrier cannot service the address. Retrying the identical call cannot succeed. The workflow transitions into compensation. It releases the inventory reservation first, because that was the most recent successful commitment. Then it voids or refunds the payment. Only after those compensations are durable does it mark the order cancelled and notify the customer.</p>
+    <p>Each compensation is itself an activity with timeouts, retries, and idempotency. If refunding temporarily fails, the workflow does not forget; it retries or escalates. The saga is not just a diagram of the happy path. It is a state machine for unhappy paths too.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why not use distributed transactions or two-phase commit across all services?</summary>
+  <div class="answer">
+    <p>Two-phase commit asks independent systems to prepare, hold resources locked, and then commit or abort under a coordinator. Inside tightly controlled database systems it can be useful. Across companies or independently owned services, it becomes operationally unacceptable.</p>
+    <p>Locks may be held while networks fail or coordinators crash. One slow participant can block everyone. External providers like payment networks and shipping carriers simply do not let your coordinator hold their internal transactional resources. Availability and ownership boundaries matter more than theoretical atomicity.</p>
+    <p>Sagas accept reality: each service commits locally, and business-level consistency is restored with compensations. The consistency is eventual and carefully designed, but the systems remain available and independently operable.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What do you do about actions that cannot be compensated, like a sent email?</summary>
+  <div class="answer">
+    <p>First, admit that no compensation exists. Then design around that fact. Put the email as late as possible, after validation, payment decisions, inventory decisions, and shipment creation. Sometimes make it purely informational rather than the source of truth, so even a duplicate or premature email does not change business state.</p>
+    <p>Second, reduce the need for the irreversible action. Instead of saying "your order has shipped" early, use a customer dashboard as the source of truth and notify only after the irreversible condition is truly reached.</p>
+    <p>Third, if a mistake still happens, use business repair rather than technical undo: a correction email, customer support credit, or manual outreach. That is compensation in the human sense, but it cannot erase the original fact.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Payment succeeded, inventory reservation succeeded, then shipment creation fails permanently. What is the usual compensation order?</p>
+  <ol>
+    <li>Release inventory first, then refund or void payment.</li>
+    <li>Send the confirmation email first, then decide what failed.</li>
+    <li>Refund payment first and keep inventory reserved forever.</li>
+    <li>Do nothing because shipment was the only important step.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A workflow sends a non-compensatable email halfway through, before later validation steps. What is the design criticism?</p>
+  <ol>
+    <li>No criticism; email is always free.</li>
+    <li>The email should have been moved as late as safely possible because it cannot be undone once sent.</li>
+    <li>The email should be retried forever.</li>
+    <li>The workflow should use more threads.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A job fails every time because its input JSON is malformed. What is the right retry policy?</p>
+  <ol>
+    <li>Retry forever every second.</li>
+    <li>Retry only when the customer complains.</li>
+    <li>Hide the error so users are not alarmed.</li>
+    <li>Do not retry indefinitely; classify it as non-retryable or poison and move it toward failure handling or the DLQ after limited validation.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; A.</strong> Compensation usually unwinds completed commitments in reverse order. B irreversibly communicates success before repair, C creates inconsistent resource state, and D abandons the customer experience and the cleanup problem.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> Irreversible or hard-to-compensate actions belong near the end after the checks that could invalidate them. C worsens the harm, D is irrelevant, and A ignores the fact that user-visible messages shape reality.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Deterministic bad input does not heal with repetition. Endless retries waste capacity and can hide real alerts. A is the poison-loop trap, C suppresses signal, and B turns monitoring into customer support.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 7. Say "next" for Part 8: Putting It Together.</p>
+</main>
+</body>
+</html>

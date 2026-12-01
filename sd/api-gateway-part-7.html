@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 7: Noisy Neighbors and Bulkheads</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 7</h1>
+<p class="sub">Noisy Neighbors: bulkhead isolation. How to stop one tenant's trouble from sinking everyone, even when that tenant is inside its rate limit. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li>Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li>Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li>Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li>Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li>Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li class="now">Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the ship</h3>
+<p>A big ship is not one hollow shell. Inside, strong walls split it into sealed rooms. These walls are called <strong>bulkheads</strong>.</p>
+<p>If the ship hits a rock, one room fills with water. The walls hold. The other rooms stay dry. The ship keeps floating.</p>
+<p>Without the walls, one hole sinks the whole ship.</p>
+<p>In a gateway, a <strong>bulkhead</strong> means: each tenant gets its own fixed share of the gateway's resources. If one tenant "floods", only its own room fills up.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Noisy neighbor</span>
+  <p>A <strong>noisy neighbor</strong> is a tenant whose heavy use makes things slow for the others who share the same servers. Like the flat upstairs with loud music at 2 am. You did nothing wrong, but you suffer.</p>
+</div>
+
+<h3>"But we already have rate limits"</h3>
+<p>This is the heart of this part. Rate limits are <strong>not enough</strong>. Here is why.</p>
+<p>Think of a restaurant.</p>
+<ul>
+  <li>A <strong>rate limit</strong> counts how many guests <strong>come in</strong> per hour.</li>
+  <li>A <strong>bulkhead</strong> counts how many <strong>tables one group holds</strong> right now.</li>
+</ul>
+<p>A group can come in slowly, well under the door limit. But if each of them sits for five hours, they end up holding every table. New guests from other groups find no seat. The door counter saw nothing wrong.</p>
+
+<p>Now the same thing with numbers:</p>
+<pre>
+Acme's limit:   100 requests per second
+Acme sends:      50 requests per second       (fine, under the limit)
+
+Normal day:   each request takes 0.1 s   ->   50 x 0.1 =     5 in progress
+Bad day:      Acme's backend is sick,
+              each request takes 20 s    ->   50 x 20  = 1,000 in progress
+</pre>
+<p>The simple rule is: <strong>in progress = arrivals per second &times; seconds each one takes</strong>.</p>
+<p>On the bad day, 1,000 Acme requests are stuck inside the gateway. Each one holds a connection, some memory, and a slot. The gateway runs out. Now Globex's requests cannot get in, even though Globex and its backend are perfectly healthy.</p>
+<p>The rate limiter never fired. Acme was at half its limit the whole time.</p>
+
+<table>
+  <tr><th></th><th>Rate limit</th><th>Bulkhead</th></tr>
+  <tr><td><strong>Counts</strong></td><td>Requests arriving per second</td><td>Requests in progress right now</td></tr>
+  <tr><td><strong>Stops</strong></td><td>Too many requests</td><td>Too many <em>slow</em> requests</td></tr>
+  <tr><td><strong>Restaurant</strong></td><td>Guests through the door per hour</td><td>Tables held at one time</td></tr>
+  <tr><td><strong>Where the count lives</strong></td><td>Shared (Redis)</td><td>Local, on each gateway node</td></tr>
+</table>
+
+<div class="card callout">
+  <span class="tag">New word: Concurrency</span>
+  <p><strong>Concurrency</strong> is how many things are in progress at the same moment. A barber shop with 3 chairs has a concurrency of 3. It does not matter how fast people walk in. Only 3 can be in a chair.</p>
+</div>
+
+<h3>What exactly runs out?</h3>
+<p>A gateway node has a fixed amount of each of these. All tenants share them.</p>
+<ul>
+  <li><strong>Connections to backends.</strong> A pool of open lines. Like the phone lines of a call center.</li>
+  <li><strong>Memory.</strong> Each request in progress holds some.</li>
+  <li><strong>Waiting room.</strong> The queue of requests waiting for a free line.</li>
+  <li><strong>Workers.</strong> Threads, or the event loop's time.</li>
+</ul>
+
+<h3>Tool 1: a cap on requests in progress, per tenant</h3>
+<p>This is the main bulkhead. Each node keeps a small counter per tenant.</p>
+<pre>
+request arrives:   if in_progress[acme] &gt;= 50  ->  reject right away
+                   else in_progress[acme] += 1  ->  forward
+
+request ends:      in_progress[acme] -= 1       (always!)
+</pre>
+<p>This counter-with-a-cap is called a <strong>semaphore</strong>. Think of a car park with 50 spaces and a sign at the gate. A car goes in, the number goes down. A car leaves, it goes up. At zero, the barrier stays shut.</p>
+<p>On Acme's bad day: 50 requests are stuck, the 51st is turned away at once. Acme is hurt. Nobody else is. The wall held.</p>
+
+<div class="card warn">
+  <span class="tag">The classic bug: a slot that never comes back</span>
+  <p>The slot must be given back on <strong>every</strong> way a request can end: success, error, timeout, and the client hanging up. If one path forgets, slots leak away one by one. In the end the tenant has zero slots and is blocked for good, even with no traffic. In code, this goes in a <code>finally</code> block, the part that always runs.</p>
+</div>
+
+<h3>How big should the cap be?</h3>
+<p>Use the rule from above. A tenant with 100 requests per second and a normal time of 0.2 seconds has 100 &times; 0.2 = <strong>20</strong> in progress on a normal day. Set the cap to two or three times that, so around 50. Normal bursts fit. A stuck backend does not.</p>
+
+<h3>Tool 2: reject fast, do not queue forever</h3>
+<p>When a tenant is at its cap, what about the next request? You can let it wait a little, but only in a <strong>short line that belongs to that tenant</strong>.</p>
+<p>Never use one long shared line. A noisy tenant fills it, and everyone else stands behind them. Like one checkout line where the person in front has 300 items.</p>
+<p>When the tenant's short line is full, say no at once. A quick "no" is kinder than a slow "no". This is called <strong>failing fast</strong>.</p>
+
+<h3>Tool 3: timeouts</h3>
+<p>A <strong>timeout</strong> is the longest time the gateway will wait for a backend. After that it gives up and frees the slot.</p>
+<p>Without timeouts, a stuck request holds its slot forever. With them, slots always come back. Like a parking space with a 2-hour limit.</p>
+<p>Put a timeout on the client side too. A client that reads its answer very slowly also holds a slot.</p>
+
+<h3>Tool 4: circuit breaker</h3>
+<p>If Acme's backend fails again and again, stop sending to it for a short while. Answer Acme with a fast error. Every few seconds, let one test request through. If it works, open up again.</p>
+<p>This is a <strong>circuit breaker</strong>, the fuse box from Part 4. Keep one breaker per tenant-and-backend pair. Acme's dead backend must not trip the breaker for Globex.</p>
+
+<h3>Tool 5: walls inside a tenant too</h3>
+<p>Acme's slow <code>/reports</code> should not block Acme's own <code>/login</code>. So you can cap per tenant <strong>and</strong> per route group. Rooms inside rooms.</p>
+
+<h3>Tool 6: shuffle sharding</h3>
+<p>Bulkheads so far are inside one node. This one is across nodes.</p>
+<p>Say you have 8 gateway nodes. Do not send every tenant to all 8. Give each tenant a small random set, for example 2 of the 8.</p>
+<pre>
+acme    ->  nodes 1, 5
+globex  ->  nodes 2, 5
+initech ->  nodes 3, 7
+</pre>
+<p>If Acme goes wild and ruins nodes 1 and 5, Globex still has node 2. Initech does not notice at all.</p>
+<p>With 8 nodes there are 28 ways to pick 2. So the chance that another tenant has <strong>exactly</strong> the same two nodes is small. Like dealing each player 2 cards from a deck: two players rarely get the very same hand.</p>
+<p>This is <strong>shuffle sharding</strong>. A shard is just a slice of your servers.</p>
+
+<h3>Tool 7: a private pool for the biggest tenants</h3>
+<p>Your largest tenant can get its own gateway nodes, and maybe its own backends. This uses the routing from Part 2. It costs more, so it is for top-plan customers. Like a private dining room.</p>
+
+<h3>Do fixed caps waste capacity?</h3>
+<p>Yes, if they are rigid. At night most tenants sleep. Their reserved slots sit empty while one busy tenant is turned away.</p>
+<p>The fix is <strong>guaranteed plus borrowed</strong>:</p>
+<ul>
+  <li>Each tenant has a <strong>guaranteed</strong> share. It can always get this much.</li>
+  <li>It may <strong>borrow</strong> spare slots when the node has plenty free.</li>
+  <li>There is a <strong>total cap</strong> for the whole node. When the node gets busy, borrowing stops, and each tenant falls back to its guaranteed share.</li>
+</ul>
+<p>Like an airline. Your booked seat is yours. If seats are empty, you may get more room. If the flight fills up, you get your seat and no more.</p>
+
+<h3>Why this counter is local, not in Redis</h3>
+<p>The rate limit lives in Redis because it is one number for the whole system. The in-progress cap is different. It guards <strong>this node's</strong> memory and connections. So the counter lives in this node's memory.</p>
+<ul>
+  <li>It is fast. No network call.</li>
+  <li>It cannot get stuck. If a node dies, its counter dies with it. A shared counter in Redis would keep the dead node's count forever: "50 in progress" with nobody there to finish them.</li>
+</ul>
+
+<h3>What the client sees</h3>
+<ul>
+  <li><code>429</code> when <strong>this tenant</strong> is over its own share. "You are using too much."</li>
+  <li><code>503</code> when the <strong>whole system</strong> or the backend is overloaded. "We are struggling."</li>
+</ul>
+<p>Both carry <code>Retry-After</code>.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Rate limit</strong> counts arrivals per second. <strong>Bulkhead</strong> caps requests in progress. A slow backend can sink the gateway while the tenant is under its rate limit.</li>
+    <li><strong>In progress = rate &times; time per request.</strong> 50/sec &times; 20 s = 1,000 stuck requests.</li>
+    <li><strong>Main tool:</strong> per-tenant in-progress cap (semaphore), kept in local memory. Always give the slot back.</li>
+    <li><strong>Helpers:</strong> short per-tenant queues, timeouts, per-tenant circuit breakers, shuffle sharding, private pools.</li>
+    <li><strong>No waste:</strong> guaranteed share + borrowing, under a total cap for the node.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Rate limits only bound arrival rate, so I add bulkheads that cap each tenant's in-flight requests per node, with timeouts and per-tenant circuit breakers, so a slow backend for one tenant cannot exhaust shared connections and memory. Each tenant has a guaranteed share and can borrow idle capacity, and shuffle sharding limits how many other tenants a bad one can touch."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. You already have per-tenant rate limits. Why do you need bulkheads too?</summary>
+  <div class="answer">
+    <p>Because they measure different things.</p>
+    <p>A rate limit bounds how many requests <strong>arrive</strong> per second. It knows nothing about how long each one <strong>stays</strong>. The load on the gateway is the number in progress, which is arrivals times duration.</p>
+    <p>Example: a tenant at 50 per second, half its limit. Its backend slows from 0.1 s to 20 s. In-progress requests go from 5 to 1,000. Connections and memory run out. Every tenant fails. The rate limiter stayed silent the whole time.</p>
+    <p>A cap of 50 in progress stops this at request 51. So I need both: the rate limit for fairness and plans, and the bulkhead for survival when things get slow.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Modern gateways are event-driven. There is no thread per request. Do you still need bulkheads?</summary>
+  <div class="answer">
+    <p>Yes. Event-driven means one worker can juggle many requests, like one waiter serving many tables instead of one waiter per table. That removes the "out of threads" problem. It does not make the other resources endless.</p>
+    <ul>
+      <li><strong>Memory:</strong> each open request holds buffers. 100,000 stuck requests can use up the memory.</li>
+      <li><strong>Backend connections:</strong> pools have a size. Stuck requests hold them.</li>
+      <li><strong>Sockets:</strong> the operating system has a limit on open connections.</li>
+      <li><strong>The backend itself:</strong> more requests in progress pushes a sick service deeper into trouble.</li>
+    </ul>
+    <p>In fact the danger is easier to miss, because an event-driven gateway keeps accepting work happily until memory suddenly runs out. So explicit per-tenant caps matter even more.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Fixed per-tenant caps waste capacity when most tenants are idle. How do you fix that without losing isolation?</summary>
+  <div class="answer">
+    <p>I use two numbers per tenant and one for the node.</p>
+    <ul>
+      <li><strong>Guaranteed share:</strong> always available to that tenant. The sum of all guaranteed shares fits inside the node's real capacity.</li>
+      <li><strong>Burst cap:</strong> higher. The tenant may use it only when the node has free room.</li>
+      <li><strong>Node total cap:</strong> when the node passes, say, 80% full, borrowing stops. New requests from tenants above their guaranteed share are rejected first.</li>
+    </ul>
+    <p>So at night one busy tenant can use the idle room. At peak, each tenant still gets what it was promised. The tenant that borrowed is the one that gets pushed back, not the quiet ones.</p>
+    <p>I would also say which tenants shed first: lower plans before higher plans.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A tenant sends 50 requests per second. Its rate limit is 100 per second. Its backend slows from 0.1 s to 20 s per request. Which control protects the other tenants?</p>
+  <ol>
+    <li>The rate limiter, once the tenant passes 100 per second.</li>
+    <li>JWT validation.</li>
+    <li>Dynamic routing.</li>
+    <li>The per-tenant cap on requests in progress.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Where should the per-tenant "in progress" counter be kept?</p>
+  <ol>
+    <li>In each gateway node's own memory, because it protects that node's own resources.</li>
+    <li>In Redis, so all nodes share one exact number.</li>
+    <li>In the control plane's database.</li>
+    <li>Inside the JWT.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. The code gives the slot back on success and on error, but <strong>not</strong> when a request times out. What happens over time?</p>
+  <ol>
+    <li>Nothing. Slots are cleaned up automatically after a while.</li>
+    <li>The tenant's cap slowly grows.</li>
+    <li>Each timeout loses one slot for good. In the end the tenant is rejected all the time, even with no traffic, until the node restarts.</li>
+    <li>Other tenants receive the lost slots.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; D.</strong> The tenant never passes 100 per second, so the rate limiter does nothing (A is the trap). In-progress requests jump from 5 to 1,000. Only a cap on requests in progress sees that. Timeouts help too, by freeing slots sooner.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> The thing being protected is local: this node's memory and connections. A local counter needs no network call, and it vanishes cleanly if the node dies. A Redis counter (B) adds two calls per request, and when a node crashes mid-request its count is never taken back down, so the tenant is blocked by ghosts.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> This is a leak. And it is nasty: timeouts happen most when things are already going badly, so the leak speeds up exactly then. From outside it looks like "this tenant gets 429 for no reason". The fix is to release the slot in the one place that always runs, however the request ends.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 7. Next is Part 8: Putting It Together (full design answer + failure cases).</p>
+
+</main>
+</body>
+</html>

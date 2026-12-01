@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 2: Counting Correctly</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 2</h1>
+<p class="sub">How thousands of servers count the same tenant without losing updates. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li class="now">Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li>Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li>Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li>Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li>Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li>Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two cashiers, one last seat</h3>
+<p>Imagine two cashiers selling tickets for the same small theater. There is exactly one seat left.</p>
+<p>Both cashiers look at the same paper at the same moment. Both see "one seat left". Both smile at a customer, take the money, and write "zero seats left". Now two people hold tickets for the same seat. Nobody lied. Nobody was stupid. The system let both of them act on old information.</p>
+<p>That tiny theater story is the core problem inside a centralized quota service. Thousands of servers ask, "May this tenant make one more request?" If they check and then write in separate steps, they can act on the same old count. The shared count stops being truth. It becomes a rumor.</p>
+
+<h3>The race, spelled out slowly</h3>
+<p>Say the limit is 500 requests in a window. The counter is at 499.</p>
+<pre>
+Server A reads used = 499
+Server B reads used = 499
+
+Server A thinks: 499 is below 500, so allow
+Server B thinks: 499 is below 500, so allow
+
+Server A writes used = 500
+Server B writes used = 500
+
+Two requests were allowed.
+The final count is 500, not 501.
+One request has disappeared from the books.
+</pre>
+<p>This is called a <strong>lost update</strong>. An update is a change to stored data. Lost means one change silently overwrote another. It is like two people editing the same paper copy of a shopping list. The second person writes over the first person's line without ever seeing it.</p>
+
+<div class="card callout">
+  <span class="tag">New word: read-modify-write</span>
+  <p><strong>Read-modify-write</strong> means three steps: look at the current value, decide what the new value should be, then store it. It is like checking your bank balance, subtracting the price of coffee in your head, and writing a new balance. If two people share the account and both do this at once, the balance can become wrong.</p>
+</div>
+
+<h3>Check-then-act is always suspicious</h3>
+<p>Engineers often write this shape without noticing:</p>
+<pre>
+count = read_counter(tenant)
+if count &lt; limit:
+    write_counter(tenant, count + 1)
+    serve_request()
+</pre>
+<p>The dangerous gap is between <em>read</em> and <em>write</em>. Anything can happen in that gap. Another server can read the same count. The network can pause. A process can be rescheduled. The other server can finish first.</p>
+<p>People sometimes say, "At low traffic this is fine." No. It is less likely, not impossible. A race condition is like a wet floor. If only two people walk across it, perhaps nobody slips. The floor is still wet. Worse, attackers and retry storms create concurrency exactly when you least want extra requests to slip through.</p>
+
+<h3>Solution 1: atomic single operations</h3>
+<p>The first fix is to make the arithmetic happen inside the counter store. Redis has <code>INCR</code>, which means "add one and return the new value" as one unbreakable operation. If two servers call <code>INCR</code> at the same time, Redis runs one first and the other second. The result is correct.</p>
+<pre>
+INCR tenant:acme:minute:2025-01-10-10-31
+</pre>
+<p>If the answer is 501, the request is over the limit. If the answer is 500, it is the last allowed request. There is no separate read in your server, so there is no gap.</p>
+<p>This works nicely for a <strong>fixed window</strong>: a counter for "this minute" or "this hour". It does not solve token bucket logic by itself. A token bucket must do several things together: read old tokens, compute refill from time, decide if the cost is affordable, subtract, and write. One increment command cannot express all that.</p>
+
+<div class="card callout">
+  <span class="tag">New word: atomic</span>
+  <p><strong>Atomic</strong> means indivisible. Either the whole step happens, or none of it happens, and nobody else can slip into the middle. Think of a revolving door compartment that admits one person at a time, not a crowded corridor where everyone pushes past each other.</p>
+</div>
+
+<h3>Solution 2: a Lua script inside Redis</h3>
+<p>Redis can run a small Lua program on the server. While that program runs, no other Redis command runs on that shard. This gives you the missing shape: read, refill, decide, deduct, and write as one atomic step.</p>
+<p>You saw this pattern in the gateway course. Here the important part is not the exact code. It is the contract:</p>
+<pre>
+inside Redis, in one unbreakable step:
+  read bucket fields
+  ask Redis for the current time
+  refill tokens for elapsed time
+  decide yes or no
+  if yes, subtract the cost
+  write the new fields
+  refresh the expiry
+  return the decision
+</pre>
+<p>One network call goes in. One decision comes out. Your application server never holds the counter halfway through a calculation.</p>
+
+<h3>Why use Redis' clock?</h3>
+<p>Token refill depends on elapsed time. If each application server uses its own clock, small clock differences become free tokens.</p>
+<p>Imagine server B's clock is five seconds ahead. The refill rate is 10 tokens per second. Server B looks at the bucket and thinks five extra seconds passed. That is 50 extra tokens. It is like a coffee shop stamp card where one cashier uses a fast clock and gives you a free coffee because "closing time already happened".</p>
+<p>Using Redis' <code>TIME</code> command does not make time perfect. Redis can fail over, and different shards can have slightly different clocks. But for one key on one shard, there is one consistent source of time. That is much better than hundreds of callers each trusting their own watch.</p>
+
+<h3>The expiry trap: a quiet tenant can win free tokens</h3>
+<p>Counters must expire. Otherwise millions of idle tenants leave tiny keys behind forever. But the expiry time must be chosen carefully.</p>
+<p>Say capacity is 100 and refill is 10 per second. A full refill takes 10 seconds. If you expire the key after only 5 idle seconds, this happens:</p>
+<pre>
+tenant empties the bucket
+tenant waits 5 seconds
+the key disappears
+tenant sends a burst
+your code sees no key and treats the bucket as new and full
+tenant receives 100 tokens, although only 50 were earned
+</pre>
+<p>That is an exploit. A tenant can drain the bucket, wait just long enough for the key to vanish, and come back to a fresh full bucket. The fix is simple: make idle expiry at least the time needed to refill completely, usually with a safety margin. Then deleting the key and recreating it full are behaviorally the same.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: cleanup that changes meaning</span>
+  <p>Expiry is supposed to save memory, not change the rules. If deleting idle state gives the tenant a better state than waiting honestly, users will discover it. Treat expiry as part of the algorithm, not as housekeeping you add at the end.</p>
+</div>
+
+<h3>Atomicity has a cost: one hot key is one narrow door</h3>
+<p>Redis Cluster spreads keys across many nodes. But one key still lives in one hash slot, and one hash slot belongs to one shard. So tenant Acme's bucket cannot be processed by ten Redis nodes at once. It is processed by one.</p>
+<p>Because Lua is atomic, operations on that key serialize. <strong>Serialize</strong> means they form a line and happen one after another. That is what makes the count correct. It is also what creates a ceiling. If one Redis shard can execute 80,000 tiny scripts per second, one tenant cannot exceed that through that one key, no matter how many Redis nodes the cluster has.</p>
+<p>Keep the Lua script tiny. Redis is effectively single-threaded for command execution on a shard. While your script runs, other commands wait. A script that loops over a thousand users is not a clever optimization. It is a way to stop the whole cashier line while you count every coin in the register.</p>
+
+<h3>Solution 3: shard the logical counter</h3>
+<p>When one tenant is too hot, split one logical counter into several physical counters:</p>
+<pre>
+tenant:acme:counter:0
+tenant:acme:counter:1
+tenant:acme:counter:2
+...
+tenant:acme:counter:15
+</pre>
+<p>Writers choose a shard randomly or round-robin. Each shard operation is atomic. To know the total, a reader reads all shards and adds them.</p>
+<p>This is like splitting one long supermarket line into four smaller lines. More cashiers can work in parallel. But now nobody can know the exact total by looking at only one line. You must inspect all four.</p>
+<p>The trade is subtle:</p>
+<ul>
+  <li><strong>Writes scale</strong> because they spread across keys and possibly shards.</li>
+  <li><strong>Reads become expensive</strong> because one logical count needs many physical reads.</li>
+  <li><strong>Burst shape gets fuzzier</strong> because tokens are not all in one place. One shard may be empty while another still has capacity.</li>
+  <li><strong>Cross-shard atomic decisions are hard.</strong> In Redis Cluster, a Lua script can normally touch only keys in one hash slot. You cannot casually atomically deduct across 16 shards.</li>
+</ul>
+<p>So sharded counters are best for approximate high-volume counting, or for a controlled design where each writer owns a budget slice. They are not magic. Part 4 returns to this when one customer becomes a hot tenant.</p>
+
+<h3>Solution 4: count locally and merge later</h3>
+<p>For multi-region systems, even one Redis call can be too slow. A region may count locally and periodically merge counts into a global picture. This is a <strong>CRDT-style</strong> idea.</p>
+<div class="card callout">
+  <span class="tag">New word: CRDT</span>
+  <p>A <strong>CRDT</strong> is a data structure designed so separate copies can be updated independently and later merged without conflicts. Think of each country office keeping its own expense ledger and sending totals to headquarters at night. You can add the totals safely, but you do not know the world-wide total in real time.</p>
+</div>
+<p>This is useful for usage measurement. It is dangerous for strict enforcement because regions can collectively overspend before the merge. Part 3 shows how bounded regional slices make this safe enough in practice.</p>
+
+<h3>Why not SELECT FOR UPDATE in SQL?</h3>
+<p>A SQL database can lock a row. In theory, this solves the race. In practice, the cost is wrong for per-request limiting. Every check becomes a transaction and a lock. Hot tenants create queues on one row. Milliseconds matter when the check is supposed to be nearly invisible.</p>
+<p>SQL is excellent for plans, billing records, tenant settings, and audit trails. Redis-style stores are better for tiny, hot, short-lived counters. Use each tool for the job it is shaped like.</p>
+
+<h3>The mental ladder</h3>
+<table>
+  <tr><th>Technique</th><th>What it gives you</th><th>What it costs</th></tr>
+  <tr><td>Atomic INCR</td><td>Correct fixed-window counting with one operation</td><td>Cannot express token bucket logic</td></tr>
+  <tr><td>Redis Lua</td><td>Atomic read-refill-decide-write in one round trip</td><td>One hot key serializes on one shard; script blocks the shard briefly</td></tr>
+  <tr><td>Sharded counters</td><td>More write throughput for very hot logical counters</td><td>Read amplification and less exact global decisions</td></tr>
+  <tr><td>Eventual merging</td><td>Works across regions without cross-ocean checks</td><td>Can overshoot before convergence</td></tr>
+</table>
+<p>The mature interview answer is not "use Lua". It is: "First I remove check-then-act from the caller. Then I choose the weakest coordination that still satisfies this limit's strictness."</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>The race:</strong> two servers read 499, both allow, both write 500. One request is never counted.</li>
+    <li><strong>Atomic INCR</strong> is enough for simple fixed windows, but token bucket needs atomic multi-step logic.</li>
+    <li><strong>Redis Lua</strong> performs read, refill, decide, deduct, and write as one unbreakable step, using Redis' clock and one round trip.</li>
+    <li><strong>Expiry must exceed full refill time</strong>, or an idle tenant can reset into a full bucket for free.</li>
+    <li><strong>Correctness concentrates load:</strong> one key means one slot and one shard. Sharding spreads writes but makes exact global decisions harder.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I never let callers do check-then-act outside the store, because concurrent servers can make decisions from the same stale count. I use the smallest atomic primitive that fits the algorithm, usually a tiny Redis Lua script for token buckets, and I treat expiry, clock choice, and hot-key serialization as part of the design."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why not use SELECT FOR UPDATE in SQL and enjoy proper transactions?</summary>
+  <div class="answer">
+    <p>You could, and for low-volume money movement it may be correct. The problem is the shape of rate limiting. The check happens for almost every request, often thousands or millions of times per second.</p>
+    <p>A row lock makes every operation for one tenant line up. The hot tenant's row becomes a tiny nightclub door inside the database. Even if each locked transaction is only a few milliseconds, a long queue forms. Latency spreads into the callers because their worker threads wait.</p>
+    <p>Redis is not magically more correct. It is a better mechanical fit: in-memory data, microsecond operations, and short-lived counters. I would still use SQL for the durable rules and billing records, not for the per-request hot counter.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What exactly does a Redis Lua script guarantee, and what does it cost?</summary>
+  <div class="answer">
+    <p>It guarantees that the commands inside the script execute without another command interleaving on that Redis server. For a single key, that means no other request can observe or modify the bucket halfway through your calculation.</p>
+    <p>It does not guarantee cluster-wide atomicity across arbitrary keys. In Redis Cluster, all keys touched by one script must map to the same hash slot. It also does not make Redis highly available by itself. Replication, failover behavior, and client retry design are separate problems.</p>
+    <p>The cost is serialization. While the script executes, other commands wait. Therefore the script must be small, predictable, and free of unbounded loops. You buy correctness by concentrating work on one shard; Part 4 is about what happens when that concentration becomes dangerous.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. If you shard a 100-per-second counter across 10 keys, do you still enforce exactly 100 per second?</summary>
+  <div class="answer">
+    <p>Not automatically. You have created ten partial views of one logical budget. If writers pick shards independently, one shard may spend its local tokens while another is full. If each shard gets a static slice of 10 per second, the total is bounded at 100, but unused capacity in one shard does not help a busy shard.</p>
+    <p>If instead readers sum the shards and writers race to decrement whichever shard has tokens, the global decision is no longer atomic. Two writers can consume overlapping budget unless a control-plane assignment or leasing protocol prevents it.</p>
+    <p>So the honest answer is: sharding is a throughput technique, not a correctness technique. It can preserve a safe upper bound when slices are pre-assigned, or provide approximate totals when summed, but plain independent writes do not preserve exact token-bucket semantics.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The counter is 499 and the limit is 500. Four servers concurrently read 499, all allow, and each writes 500. How many requests were allowed, and what does the final counter say?</p>
+  <ol>
+    <li>One request allowed; counter says 500.</li>
+    <li>Four requests allowed; counter says 500.</li>
+    <li>Four requests allowed; counter says 503.</li>
+    <li>One request allowed; counter says 503.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Capacity is 100 and refill is 10 per second. Which idle expiry is the safest minimum if a missing bucket is recreated as full?</p>
+  <ol>
+    <li>1 second, because idle memory is expensive.</li>
+    <li>5 seconds, because half a refill is enough.</li>
+    <li>Exactly 10 seconds, with no margin needed.</li>
+    <li>At least 10 seconds, preferably more, because that is the time to refill a full bucket.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Traffic is low: only two requests per second. Why can check-then-act still fail?</p>
+  <ol>
+    <li>Two requests can still overlap in the gap between read and write.</li>
+    <li>Redis clocks stop working at low traffic.</li>
+    <li>Fixed windows only fail below 10 requests per second.</li>
+    <li>It cannot fail; races require high traffic.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> All four servers independently decided the request was allowed, but the final stored value is just the same write repeated. A is wrong because concurrency means four decisions happened. C is wrong because each writer wrote 500 rather than adding to the latest value. D combines both mistakes.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> A full refill needs capacity divided by rate: 100 / 10 = 10 seconds. A and B permit a disappeared bucket to return full before it earned full refill. C is conceptually right but too brittle in practice; clock and timing edge cases make a safety margin sensible.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Race conditions depend on overlap, not on high average traffic. Even two requests can arrive at the same instant, especially behind retries or batch jobs. B and C are invented mechanisms. D is the common but dangerous misconception.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 2. Say "next" for Part 3: Global vs Regional Quotas.</p>
+</main>
+</body>
+</html>

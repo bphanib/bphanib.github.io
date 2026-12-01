@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Flags - Part 5: Consistency vs Availability</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Feature Flag Service &mdash; Part 5</h1>
+<p class="sub">When every SDK must answer, even if some copies are a few seconds old, and how writes stay correct. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li>Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li>Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li>Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li class="now">Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li>Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li>Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two shop branches</h3>
+<p>A chain has two shops in two parts of town. Both sell the same bread. The owner keeps one price list.</p>
+<p>At noon the owner changes the price. Branch A gets the new list immediately. The phone line to Branch B is down. A customer walks into Branch B and asks the price.</p>
+<p>Branch B has two choices:</p>
+<ul>
+  <li><strong>Answer with the old list.</strong> The customer gets service, but the price may be stale.</li>
+  <li><strong>Refuse to sell until the new list arrives.</strong> The answer will be correct, but the shop is effectively closed.</li>
+</ul>
+<p>That is the practical meaning of CAP during a network split. You cannot always have both perfect freshness and always-on service. You choose which pain you prefer.</p>
+
+<div class="card callout">
+  <span class="tag">New word: CAP</span>
+  <p><strong>CAP</strong> is a distributed systems idea. In simple interview language: during a network partition, a system must choose between answering with possibly old data (<strong>availability</strong>) or refusing because it cannot prove the data is fresh (<strong>consistency</strong>). It matters most during failures, not on a normal healthy day.</p>
+</div>
+
+<h3>For flag reads, choose availability</h3>
+<p>Flag checks happen inside user requests. A checkout service cannot stop checkout because a flag update has not reached one server. So the read path chooses availability.</p>
+<p>Each SDK answers from its local copy, even if the copy is a few seconds old. This is <strong>eventual consistency</strong>: if updates stop arriving, all copies eventually become the same.</p>
+
+<div class="card callout">
+  <span class="tag">New word: eventual consistency</span>
+  <p><strong>Eventual consistency</strong> means copies may differ for a short time, but they catch up. Like several notice boards in a large office: one floor sees the new notice first, then the others. Eventually all floors show the same notice.</p>
+</div>
+
+<p>Do not say "inconsistent forever". Give a bound and measure it. For example: "99% of SDKs apply a published change within 5 seconds." That is <strong>bounded staleness</strong>: old data may exist, but only inside a known time window.</p>
+
+<h3>For flag writes, choose consistency</h3>
+<p>The write path is different. Humans make a few changes per minute. Those changes must not be lost or silently overwritten. Here consistency matters more than never rejecting a write.</p>
+<p>The control plane should have one source of truth, usually a database. One ordered stream of changes gives versions: 41, then 42, then 43. If two admins edit the same flag at once, the system must notice.</p>
+
+<h3>Optimistic concurrency: the price-tag trick</h3>
+<p>Imagine two shop managers editing the same paper price list. Both copy version 10. Manager A writes a new price and labels the result version 11. Manager B also writes from version 10 and tries to save another version 11. If the system accepts both, one change overwrites the other. This is a <strong>lost update</strong>.</p>
+<p>Use <strong>optimistic concurrency</strong>. The writer says: "save this only if the current version is still 10." If someone else already made version 11, the save fails. The second writer must reload, merge their intent, and try again.</p>
+<pre>
+admin A reads flag at version 10
+admin B reads flag at version 10
+admin A writes with condition: current_version must be 10
+write succeeds, new version is 11
+
+admin B writes with condition: current_version must be 10
+write fails, because current version is 11
+</pre>
+<p>This is often implemented as compare-and-swap or an ETag precondition. The exact mechanism matters less than the rule: never silently overwrite another person's change.</p>
+
+<div class="card callout">
+  <span class="tag">New word: compare-and-swap</span>
+  <p><strong>Compare-and-swap</strong> means "replace the old value only if it is still the value I saw." Like swapping a hotel room key only if the room number is still the one you booked. If someone changed the room assignment first, the operation fails safely.</p>
+</div>
+
+<h3>The strange seconds after a change</h3>
+<p>Now version 42 is published. Some SDKs apply it in one second. Some are behind a slow relay. For a few seconds, the fleet looks like this:</p>
+<pre>
+service A pod 1: version 42
+service A pod 2: version 41
+service B pod 1: version 42
+service B pod 2: version 41
+</pre>
+<p>Each SDK is available. But the fleet is temporarily mixed.</p>
+<p>For many flags, this is acceptable. A user may see the old home page on one request and the new one on the next. Annoying, but not fatal. For checkout, pricing, security, or a multi-step workflow, it can be very confusing.</p>
+
+<h3>One user can cross two versions</h3>
+<p>Imagine one user request enters the edge service. The edge evaluates <code>new-checkout</code> using version 42: on. It forwards the request to the billing service. Billing still has version 41: off. Now half the request uses the new flow and half uses the old flow.</p>
+<p>Two practical fixes:</p>
+<ol>
+  <li><strong>Evaluate once at the edge and propagate the decision.</strong> Put the answer in an internal header or request context. Billing does not re-evaluate. It follows the decision it was given.</li>
+  <li><strong>Pin by version.</strong> The first service attaches "flag version 42" to the workflow, and later services use rules from that version if they can.</li>
+</ol>
+<p>The first option is simpler. The second is more precise but needs versioned rule access inside every service. Choose based on how dangerous mixed answers are for that workflow.</p>
+
+<h3>Never move backward</h3>
+<p>Messages can arrive out of order. A delayed version 41 may reach a SDK after version 42. The SDK must ignore it.</p>
+<pre>
+if incoming_version &lt;= current_version:
+    ignore as stale or duplicate
+else:
+    validate and apply
+</pre>
+<p>This is the monotonic version rule. Monotonic means moving in one direction only. Versions are like page numbers in a notebook. Once you are on page 42, an old copy of page 41 must not pull you back.</p>
+
+<h3>What guarantees should the service promise?</h3>
+<p>Do not promise "instant everywhere". That is not true in a distributed system. Promise things you can measure:</p>
+<ul>
+  <li><strong>Monotonic versions:</strong> an SDK never applies an older version after a newer one.</li>
+  <li><strong>Propagation latency SLO:</strong> for example, p99 time from publish to SDK acknowledgement is under 5 seconds in normal operation.</li>
+  <li><strong>Fleet visibility:</strong> the UI shows "applied to 9,820 of 10,000 connected SDKs" or the closest practical measure your design supports.</li>
+  <li><strong>Durability:</strong> once a write is accepted, it is not lost because one server dies.</li>
+  <li><strong>Atomic application:</strong> an SDK moves fully to a valid version or stays on the last good one. Part 6 covers this.</li>
+</ul>
+
+<div class="card callout">
+  <span class="tag">New word: SLO</span>
+  <p>An <strong>SLO</strong> is a service level objective: a measurable target. Not "fast", but "99% of updates arrive within 5 seconds". Like promising a pizza in under 30 minutes rather than saying "soon".</p>
+</div>
+
+<h3>Is eventual consistency OK for a kill switch?</h3>
+<p>A kill switch is the emergency brake. If a payment feature is hurting users, waiting forever is not acceptable. But even a kill switch is still distributed. The honest answer is: yes, eventual consistency is usually the design, but with a tight propagation SLO and measurement.</p>
+<p>For example: "kill switch changes are high priority and reach 99% of connected SDKs within 2 seconds." You measure publish time and SDK acknowledgement time. You alert when propagation is slow. You also test it.</p>
+<p>If a feature is so dangerous that even a few seconds of stale behavior is unacceptable, the flag system alone may not be enough. The dangerous operation may need a central check or fail-closed design. That costs availability, so use it only where truly needed.</p>
+
+<h3>Fail open or fail closed?</h3>
+<p><strong>Fail open</strong> means that when unsure, allow the old or normal behavior to continue. <strong>Fail closed</strong> means that when unsure, block the action.</p>
+<table>
+  <tr><th>Flag type</th><th>Usual failure choice</th><th>Why</th></tr>
+  <tr><td>New checkout UI</td><td>Fail open to old checkout</td><td>Old behavior is known and safer</td></tr>
+  <tr><td>Ops kill switch</td><td>Off means stop the risky feature</td><td>Designed to reduce damage quickly</td></tr>
+  <tr><td>Security or permission flag</td><td>Often fail closed</td><td>Wrongly allowing access can be worse than blocking access</td></tr>
+</table>
+<p>Do not use one blanket answer for all flags. Ask what is worse: wrongly enabling or wrongly disabling.</p>
+
+<h3>The interview sentence</h3>
+<p>The mature answer is not "we choose AP" or "we choose CP" for the whole service. It is:</p>
+<p><strong>Reads favor availability with bounded staleness; writes favor consistency and are ordered, validated, and protected from lost updates.</strong></p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>During a network split</strong>, choose stale answers or no answers. Flag reads choose availability.</li>
+    <li><strong>Writes choose consistency:</strong> one source of truth, ordered versions, and compare-and-swap against lost updates.</li>
+    <li><strong>Eventual consistency means temporary mixed versions.</strong> For sensitive workflows, evaluate once at the edge and propagate the decision, or pin a version.</li>
+    <li><strong>SDKs never go backward.</strong> Ignore versions at or below the current one.</li>
+    <li><strong>Promise measurable guarantees:</strong> propagation latency SLO, fleet application counts, and special handling for kill switches or security flags.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I would make flag reads highly available and eventually consistent with bounded staleness, while control-plane writes remain strongly ordered and protected by optimistic concurrency. For workflows that cannot tolerate mixed answers, I would evaluate once and propagate the decision or pin the flag version."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Two admins edit the same flag at the same time. Walk me through it.</summary>
+  <div class="answer">
+    <p>Both read version 10. Admin A saves first with the condition that the current version is still 10. The write succeeds and creates version 11. Admin B then tries to save with the same condition. It fails because the current version is no longer 10.</p>
+    <p>The UI shows B that the flag changed underneath them. B reviews the diff and reapplies the intended change on top of version 11, creating version 12. The key point: no silent overwrite.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Is eventual consistency acceptable for a kill switch?</summary>
+  <div class="answer">
+    <p>Usually yes, because a central synchronous check would make every protected operation depend on the flag service. That harms availability. But "eventually" is not enough. I would give kill-switch traffic priority, define a tight propagation SLO, measure publish-to-ack latency, alert on lag, and test the path regularly.</p>
+    <p>If even seconds of exposure are unacceptable, that particular action may need a stronger design, such as a central authorization decision or a fail-closed dependency. That is a deliberate availability trade-off, not the default for every flag.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. A user sees new checkout in service A but old behavior in service B during the same request. How do you prevent it?</summary>
+  <div class="answer">
+    <p>The root cause is independent evaluation while the fleet has mixed versions. The simplest fix is to evaluate once at the entry point and pass the result in internal request context or headers. Downstream services use that decision instead of evaluating again.</p>
+    <p>A stronger but heavier option is version pinning: the workflow carries the flag snapshot version and downstream services evaluate using that version. For low-risk UI flags, temporary inconsistency may simply be accepted.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A SDK is on version 42. A delayed message carrying version 41 arrives. What should happen?</p>
+  <ol>
+    <li>Apply it because every published version must be honored.</li>
+    <li>Apply it only if its checksum is valid.</li>
+    <li>Ignore it because versions must move forward, never backward.</li>
+    <li>Delete the current snapshot and poll again.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Two admins load version 10. Both save changes. Without optimistic concurrency, what can happen?</p>
+  <ol>
+    <li>The second write silently overwrites the first, causing a lost update.</li>
+    <li>Both writes are always merged perfectly.</li>
+    <li>The SDK percentage buckets change automatically.</li>
+    <li>The database refuses all future reads.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which flag is the best candidate for fail-closed behavior when the correct state is unknown?</p>
+  <ol>
+    <li>A cosmetic banner color flag.</li>
+    <li>A permission flag that controls access to sensitive admin actions.</li>
+    <li>A rollout flag for a new recommendation layout.</li>
+    <li>A flag that only changes log wording.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Validating the checksum in B is not enough; a valid old version is still old. A would move the system backward. D throws away a good newer state for no reason. Monotonic versions prevent exactly this problem.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> Without a version precondition, the last write can win and erase the first person's change. B is not automatic; merging requires explicit design. C is unrelated, and D is not the failure mode.</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> Wrongly allowing sensitive access can create a security incident, so blocking when unsure may be safer. Cosmetic and rollout flags usually fail back to known normal behavior rather than blocking users. The right answer depends on which mistake is worse.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 5. Say "next" for Part 6: Versioned Snapshots and Instant Rollback.</p>
+</main>
+</body>
+</html>

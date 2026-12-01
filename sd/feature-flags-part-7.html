@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Flags - Part 7: Static Stability</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Feature Flag Service &mdash; Part 7</h1>
+<p class="sub">How applications keep working when the flag control plane is down, including the cold-start trap. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li>Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li>Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li>Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li>Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li>Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li class="now">Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: emergency lights and a stocked pantry</h3>
+<p>A house loses power. The emergency lights come on because they have their own batteries. The family does not call the power company before cooking dinner. They use food already in the pantry.</p>
+<p>The house is not frozen forever. It cannot order new groceries while the phone line is down. But it keeps working with what it already has.</p>
+<p>That is <strong>static stability</strong>: when a dependency fails, the system keeps operating in its current state without needing that dependency to act.</p>
+
+<div class="card callout">
+  <span class="tag">New word: static stability</span>
+  <p><strong>Static stability</strong> means "keep working with what you already have when a dependency fails." Static does not mean never changing. It means no rescue action from the failed system is needed for the current work to continue.</p>
+</div>
+
+<h3>What should happen when the control plane dies?</h3>
+<p>The control plane is where people edit flags. The data plane is what serves flags to SDKs and relays. They are not the same thing.</p>
+<p>If the control plane is down:</p>
+<ul>
+  <li>people cannot make new flag changes through the normal UI,</li>
+  <li>new audit records may not be written,</li>
+  <li>but existing SDKs should keep evaluating flags from memory,</li>
+  <li>and relays should keep serving the last snapshots they already have.</li>
+</ul>
+<p>The company loses the ability to change the menu. It does not lose the ability to serve lunch.</p>
+
+<h3>Layers of fallback</h3>
+<p>A strong SDK has several layers, from best to worst:</p>
+<pre>
+1. in-memory last good snapshot
+2. on-disk cache written after each good snapshot
+3. bootstrap snapshot baked into the application artifact
+   or pulled from a nearby local relay
+4. hard-coded defaults in application code
+</pre>
+<p>Think of a traveler. Memory is what is in your head. Disk is the printed map in your bag. The bootstrap snapshot is the emergency map folded into the suitcase at the factory. Defaults are the rule "if truly lost, stay in a safe public place".</p>
+
+<h3>Layer 1: memory</h3>
+<p>Once the SDK has a valid snapshot, it keeps it in memory. Every flag check uses that. A short control plane outage does not matter at all.</p>
+<p>The key behavior: do <strong>not</strong> throw away this snapshot just because it is old. A six-hour-old snapshot is usually much better than defaults. It reflects real production decisions, including kill switches and rollout states.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: expiring stale flags</span>
+  <p>Do not say "this snapshot is too old, so I will ignore it and use defaults." That can flip hundreds of features during an outage. Keep using the last good snapshot, expose its age as a metric, and alert humans instead.</p>
+</div>
+
+<h3>Layer 2: disk cache</h3>
+<p>After validating a new snapshot, the SDK writes it to local disk. If the application process restarts, it can reload the last good state before the network is ready.</p>
+<p>The disk copy must be validated too. It needs a checksum, schema version, environment name, and version number. A corrupt or wrong-environment file must not be applied.</p>
+
+<h3>Layer 3: bootstrap snapshot</h3>
+<p>Here is the cold-start trap. A brand-new instance starts during the outage. It has no memory. It may have no disk cache. What does it use?</p>
+<p>A <strong>bootstrap snapshot</strong> is a known snapshot packaged with the application image or artifact at build time, or pulled from a local relay that is still available. It may be older than the latest production version, but it is usually much better than guessing.</p>
+<p>This is like a new employee starting on a day when the main office is closed. They still need the printed emergency instructions in their welcome pack.</p>
+
+<h3>Layer 4: code defaults</h3>
+<p>Every flag call has a default in code:</p>
+<pre>
+flags.isEnabled("new-checkout", user, false)
+</pre>
+<p>The default is the final safety net when there is no memory, no disk, no bootstrap, and no relay. It should normally represent the old known-good behavior, not the newest exciting behavior.</p>
+<p>For a kill switch, think carefully about what off means. If the flag controls a risky feature, the default should usually disable that feature. If the flag controls access to a security protection, the default should usually keep the protection enabled. Choose by harm, not by habit.</p>
+
+<h3>Startup order</h3>
+<p>A good SDK startup looks like this:</p>
+<ol>
+  <li>Load and validate the local disk cache, if present.</li>
+  <li>If no disk cache, load the bootstrap snapshot, if present.</li>
+  <li>Start serving flag checks immediately with the best available state.</li>
+  <li>In the background, connect to the local relay or delivery service.</li>
+  <li>Catch up to the newest version when the network is available.</li>
+</ol>
+<p>Startup must be non-blocking, or use a very short timeout. Application start must never depend on the flag control plane being up. Otherwise the flag system becomes a hidden requirement for every deploy, autoscale event, and crash recovery.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: new pod during outage</span>
+  <p>A running pod already has memory. A new pod does not. During a control plane outage, autoscaling can create many empty pods at the worst time. Without a disk cache, bootstrap snapshot, or local relay, they all fall back to unsafe defaults at once.</p>
+</div>
+
+<h3>Separate the data plane from the control plane</h3>
+<p>The <strong>control plane</strong> is complex: UI, admin API, permissions, validation, database writes, audit. It can be down for maintenance or because of a bug.</p>
+<p>The <strong>data plane</strong> should be simple and boring: serve snapshots, hold streams, cache versions. Relays, object storage, and CDN-like distribution are easier to keep available than the admin website.</p>
+<p>This separation is the same reason a restaurant can keep serving food when the reservations office is closed. Cooking and booking are different jobs.</p>
+
+<h3>Recovery after the outage</h3>
+<p>When the delivery system returns, SDKs reconnect with backoff and jitter. Each reports its last version. The service sends missing deltas or a fresh snapshot. Monotonic versions prevent old data from overwriting new data.</p>
+<p>The SDK should not flap while disconnected. It should not alternate between last-good and defaults. It simply stays on last-good until a valid newer version arrives.</p>
+
+<h3>Hidden dependencies ruin the design</h3>
+<p>Static stability fails if you secretly put the network back in the hot path. Common traps:</p>
+<ul>
+  <li>a flag check calls a remote service,</li>
+  <li>SDK initialization blocks application startup for minutes,</li>
+  <li>every request performs an authorization call to the flag service,</li>
+  <li>logging or analytics failures inside the SDK throw into application code.</li>
+</ul>
+<p>The rule from Part 1 still stands: evaluation is local. Network work belongs in a background synchronization loop.</p>
+
+<h3>Metrics and alerts</h3>
+<p>You cannot fix what you cannot see. Track:</p>
+<ul>
+  <li><strong>snapshot age</strong> per application and environment,</li>
+  <li>current snapshot version distribution across the fleet,</li>
+  <li>stream connection state and reconnect rate,</li>
+  <li>number of SDKs using bootstrap or defaults,</li>
+  <li>evaluation errors and missing-flag warnings.</li>
+</ul>
+<p>Old snapshots are not automatically wrong, but they are a risk. Alert when age passes a threshold. Humans can then decide whether delivery is stuck.</p>
+
+<h3>Break glass: how do you flip a kill switch during a control-plane outage?</h3>
+<p>This is the hard question. If the control plane is down, the normal way to change flags is gone. Yet the kill switch may be exactly what you need.</p>
+<p>A serious design has an emergency write path. For example, a small on-call group can use signed command-line tooling to write a new snapshot directly to the highly available object store or relay distribution path. This bypasses the UI, not safety: it still needs authentication, validation, versioning, and audit.</p>
+<p>If there is no break-glass path, the honest answer is painful: during a full control-plane outage, you cannot change flags. You can only keep using the old ones.</p>
+
+<h3>Test it with game days</h3>
+<p>A game day is a planned practice failure. Like a fire drill. Do not wait for a real fire to learn whether people know the exit.</p>
+<p>Practice these drills:</p>
+<ul>
+  <li>turn off the control plane for an hour,</li>
+  <li>restart application pods during that outage,</li>
+  <li>block access to one relay,</li>
+  <li>corrupt a disk cache in a test environment,</li>
+  <li>perform a break-glass rollback.</li>
+</ul>
+<p>If the system only works in a design document, it does not work.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Static stability:</strong> apps keep working with existing state when the flag dependency fails.</li>
+    <li><strong>Fallback order:</strong> memory, disk cache, bootstrap or local relay, then code defaults.</li>
+    <li><strong>Startup must not depend on the control plane.</strong> New instances during an outage are the key trap.</li>
+    <li><strong>Do not discard stale snapshots.</strong> Keep using last good state, expose snapshot age, and alert.</li>
+    <li><strong>Separate control plane from data plane</strong> and test failure behavior with game days.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I would design the SDK to be statically stable: evaluate from memory, reload from disk or bootstrap state after restart, and use code defaults only as the final fallback. The control plane can be down without affecting evaluation, and I would expose snapshot age while testing cold starts and break-glass recovery with game days."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. The control plane is down for six hours. What keeps working, what is lost, and how do you handle a kill switch?</summary>
+  <div class="answer">
+    <p>Evaluation keeps working from memory, disk cache, bootstrap snapshots, and relays. Existing applications continue using last good flags. What is lost is normal change management: no UI edits, no ordinary new versions, possibly delayed audit or approval workflows.</p>
+    <p>A kill switch needs a pre-planned break-glass write path into the highly available distribution layer, still authenticated, validated, versioned forward, and audited. Without that path, the honest answer is that flag changes are impossible until the control plane recovers.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. A brand-new instance starts during the outage. Why is that worse than an old instance?</summary>
+  <div class="answer">
+    <p>An old instance already has a valid snapshot in memory. A new instance starts empty. If it has no disk cache, bootstrap snapshot, or reachable local relay, it falls straight to code defaults.</p>
+    <p>Those defaults may be very different from current production state. During autoscaling or a crash loop, many new instances can flip behavior at once. That is why bootstrap state and local distribution matter.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you choose defaults for hundreds of flags?</summary>
+  <div class="answer">
+    <p>Do not choose them mechanically. For each flag ask: which behavior is safer if we know nothing? For release flags, usually the old known-good path. For risky ops features, usually off. For security protections, usually on or fail-closed.</p>
+    <p>Make defaults part of code review and flag creation. The flag registry can store the intended safe default and owner, so a stale-flag report can also flag risky or missing defaults.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A SDK has a valid six-hour-old snapshot. The control plane is unreachable. What should it do?</p>
+  <ol>
+    <li>Keep using the snapshot and report its age.</li>
+    <li>Discard it because it is stale and use defaults.</li>
+    <li>Stop evaluating flags until the control plane returns.</li>
+    <li>Turn all rollout flags to 100% to avoid inconsistency.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A kill switch controls a risky payment feature. Which code default is usually safest when no flag state exists at all?</p>
+  <ol>
+    <li>Enable the payment feature so users are not blocked.</li>
+    <li>Choose randomly at startup.</li>
+    <li>Use the old behavior, which usually means the risky feature is off.</li>
+    <li>Ask every downstream service to decide independently.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. During a control-plane outage, a new pod starts with no disk cache. It cannot reach any relay. What is the best remaining fallback?</p>
+  <ol>
+    <li>Wait forever during application startup.</li>
+    <li>Use a bootstrap snapshot if packaged, otherwise code defaults.</li>
+    <li>Invent a snapshot based on the current time.</li>
+    <li>Enable every feature so functionality is not missing.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; A.</strong> Last known production state is usually safer than defaults. B can flip many features during an outage. C harms availability, and D corrupts rollout semantics. The right action is to continue, measure age, and alert.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> The safest default is normally the known old behavior, which for a risky feature means off. A can expose users to the very harm the kill switch exists to stop. B and D create inconsistent behavior.</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> Bootstrap state exists precisely for cold starts. If unavailable, defaults are the final safety net. A makes startup depend on the failed dependency. C is invalid, and D is dangerous because defaults are not universally on.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 7. Say "next" for Part 8: Putting It Together.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webhooks - Part 4: Fair Queuing</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 4</h1>
+<p class="sub">Fair Queuing. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li>Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li>Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li class="now">Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li>Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li>Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li>Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: one sorting room, one counter</h3>
+<p>Imagine a post office with one sorting room and one counter. A customer wheels in a cart with ten thousand packages, all addressed to a street that has been demolished. The clerk cannot deliver them, but policy says each package must be tried again and again. While the clerk wrestles with that cart, everyone else in town waits. Their packages are fine. Their addresses exist. They just cannot reach the counter.</p>
+<p>The fix is not to shout at the healthy customers. The fix is to sort mail into separate bins by neighborhood, and have clerks serve bins in turn. The demolished-street bin can fill to the ceiling, but it only receives its fair share of clerk time.</p>
+<p>That is fair queuing. In this part we do the math, because the math is what makes the danger impossible to unsee.</p>
+
+<h3>The starvation cascade, with worker math</h3>
+<p>Suppose you have <strong>100 workers</strong>. Each worker can perform one delivery attempt at a time. A healthy endpoint responds in about <strong>100 milliseconds</strong>, so one worker can theoretically complete about 10 healthy deliveries per second. Your whole fleet can complete about 1,000 healthy deliveries per second.</p>
+<p>Now tenant DoomCo's endpoint dies. It does not refuse connections instantly; it hangs until your <strong>10-second timeout</strong>. That detail matters. Each attempt to DoomCo occupies a worker for 10 seconds — one hundred times longer than a healthy delivery.</p>
+<p>DoomCo also has an endless backlog, because events for DoomCo keep arriving and retries keep coming back. Workers pull from one shared queue, and DoomCo messages are everywhere. One by one, workers pick DoomCo messages and sit waiting for timeouts. After a short time, all 100 workers are waiting on dead endpoints.</p>
+<p>Your fleet's useful healthy throughput is now approximately <strong>zero deliveries per second</strong>. Not reduced. Zero. Tenant B's server is perfectly healthy, but no worker is available to ring its doorbell.</p>
+<div class="card warn">
+  <span class="tag">Trap</span>
+  <p>Adding workers does not solve this. If dead traffic is endless and every dead attempt occupies a worker for 10 seconds, additional workers are absorbed too. You cannot outscale an unbounded sink by buying a finite number of workers.</p>
+</div>
+
+<h3>The real resource is worker-time</h3>
+<p>This is the key insight: fairness is not about queue space. It is about <strong>worker-time</strong>.</p>
+<p>A dead-endpoint message is not just one item in a queue. It is a little machine for consuming ten seconds of courier labor again and again. Fairness means deciding how much of your delivery workforce any tenant may consume. Queue length is only the visible symptom; worker allocation is the disease.</p>
+<div class="card callout">
+  <span class="tag">New word: Worker-time</span>
+  <p><strong>Worker-time</strong> is the total number of seconds your delivery workers spend attempting deliveries. Think of it as paid courier hours. Queue space is the warehouse shelf; worker-time is the staff budget. In webhook delivery, the staff budget is often the resource that dies first.</p>
+</div>
+
+<h3>Solution ladder, step one: per-tenant queues or partitions</h3>
+<p>The first fix is to stop putting everyone in one line. Give each tenant, or groups of tenants, their own queue or partition. Workers then choose work across tenants rather than blindly taking the next message in one global pile.</p>
+<p>If workers round-robin across tenants, DoomCo can fill its own lane without filling everyone else's. At worst, DoomCo consumes only its assigned share of worker-time. Tenant B continues moving.</p>
+<p>This is the same isolation instinct as bulkheads in other systems: do not let one flooded compartment sink the whole ship. But here the flood is retry traffic caused by a dead door, not necessarily high customer demand.</p>
+
+<h3>Step two: weighted fair queuing</h3>
+<p>Not all tenants are equal. A huge enterprise customer may deserve more capacity than a tiny hobby project. <strong>Weighted fair queuing</strong> gives each tenant a share proportional to its weight.</p>
+<p>Imagine tenant Big has weight 10 and tenant Small has weight 1. Under load, Big can receive roughly ten times as much worker-time as Small. But Big cannot receive all of it merely because Big has more backlog.</p>
+<p>Now the nice part: if Small has no traffic, Big can use the idle capacity. This is called being <strong>work-conserving</strong> — idle capacity is borrowed by whoever needs it. Fairness does not mean leaving workers idle while a big customer waits; it means that when everyone is busy, no one can exceed their protected share.</p>
+<div class="card callout">
+  <span class="tag">New word: Work-conserving</span>
+  <p>A scheduler is <strong>work-conserving</strong> if it does not leave capacity unused while work exists. It is like a restaurant that gives each reserved table a guaranteed share of waiter attention, but if one table is empty, the waiter still serves the others instead of standing motionless.</p>
+</div>
+
+<h3>Step three: per-endpoint concurrency caps</h3>
+<p>Fairness protects your system. Concurrency caps protect the receiver.</p>
+<p>Suppose a small tenant's server can comfortably handle five simultaneous webhook requests. Your engine, being large and enthusiastic, sends 500 at once. Congratulations, you have become the distributed denial-of-service attack you were trying to prevent.</p>
+<p>A <strong>per-endpoint concurrency cap</strong> limits how many simultaneous deliveries may be in flight to one endpoint — perhaps 5, 20, or 100 depending on the customer. This cap does two jobs. It prevents overwhelming weak receivers, and it prevents one slow endpoint from absorbing unlimited workers.</p>
+<div class="card callout">
+  <span class="tag">New word: Head-of-line blocking</span>
+  <p><strong>Head-of-line blocking</strong> means one stuck item prevents everything behind it in the same lane from moving. Like a single broken car at the front of a one-lane tunnel: the cars behind may be perfectly healthy, but they are not going anywhere.</p>
+</div>
+<p>Per-endpoint lanes also reduce head-of-line blocking. If one message is stuck waiting on a slow endpoint, other tenants are unaffected. Within that endpoint, you can choose whether strict ordering requires single-file behavior or whether independent events may continue in parallel.</p>
+
+<h3>Step four: separate fast lane and slow lane</h3>
+<p>Fresh first attempts and retries have different personalities. A first attempt is often deliverable right now. A retry is evidence of trouble. If they share one queue, a retry storm can crowd out fresh traffic.</p>
+<p>So many systems use at least two lanes: a fast lane for first attempts, and a slow lane for retries. Workers prioritize fast-lane work. Retry traffic receives controlled capacity. This prevents the system's memory of old failures from strangling new business.</p>
+<p>You can go further: separate high-value event classes from low-value ones, or isolate tenants with special contracts. But every lane adds operational complexity. The goal is not a queue zoo; the goal is protecting scarce worker-time.</p>
+
+<h3>Step five: adaptive health scoring</h3>
+<p>Manual classification does not scale. Endpoints break at 3 a.m. on Sundays. The engine should notice.</p>
+<p>Track per-endpoint health: consecutive failures, recent success rate, latency, and how long failures have persisted. When an endpoint becomes chronically sick, automatically move its traffic toward the slow lane, reduce concurrency, or lengthen retry intervals. When it recovers, gradually restore normal service.</p>
+<p>This is the sorting clerk learning: "Packages for demolished street go in the corner bin. We still try, but we do not let that bin consume the whole counter."</p>
+
+<h3>Backpressure to producers</h3>
+<p>Sometimes even fair queues fill. Then the system must push back upstream. <strong>Backpressure</strong> means telling producers or intake: slow down, buffer yourself, or accept that ingestion is limited.</p>
+<p>This is uncomfortable but honest. The alternative is pretending capacity is infinite until the queue collapses and loses everything. For multi-tenant systems, backpressure should also be fair — one tenant producing enormous traffic should not be allowed to consume all intake capacity either.</p>
+<div class="card callout">
+  <span class="tag">New word: Backpressure</span>
+  <p><strong>Backpressure</strong> is the system's way of saying "I cannot absorb work this fast" before it breaks. Like a restaurant host stopping new guests at the door when the kitchen is full, instead of seating everyone and letting orders pile up until the restaurant catches fire.</p>
+</div>
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>One dead endpoint can consume the whole fleet.</strong> With 100 workers and 10-second timeouts, endless dead traffic can occupy every worker and drive healthy throughput toward zero.</li>
+    <li><strong>The scarce resource is worker-time.</strong> Fairness means fair allocation of delivery labor, not just queue shelf space.</li>
+    <li><strong>Per-tenant lanes isolate failure.</strong> Workers round-robin or weight service across tenants so one backlog cannot own the fleet.</li>
+    <li><strong>Concurrency caps protect receivers and workers.</strong> They prevent you from DDoSing small endpoints and cap absorption by slow ones.</li>
+    <li><strong>Fast lane and slow lane separate fresh work from retries.</strong> Adaptive health scoring moves chronically failing endpoints out of everyone's way.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Fair queuing protects scarce worker-time by isolating tenants into lanes or partitions and serving them according to explicit shares rather than whoever has the largest backlog. We add per-endpoint concurrency caps, separate first attempts from retries, and use health scoring so sick endpoints are slowed before they starve healthy tenants."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How exactly can a dead tenant consume all workers? Show the timeout math.</summary>
+  <div class="answer">
+<p>Let us do it slowly. You have 100 workers. A healthy delivery takes about 0.1 seconds, so one worker can finish about 10 per second. Across 100 workers, that is roughly 1,000 successful deliveries per second.</p><p>Now a dead endpoint accepts connections but never answers, so each attempt lasts the full 10-second read timeout. A worker occupied by that endpoint completes only 0.1 attempts per second, and none of them succeed. If there is always a dead message available whenever a worker becomes free, workers keep getting pulled into ten-second waits.</p><p>Once all 100 workers are inside those waits, capacity for healthy tenants is zero. Doubling to 200 workers only postpones the saturation if dead work is endless. This is why fairness must constrain consumption, not merely expand supply.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why not just add more workers?</summary>
+  <div class="answer">
+<p>Because the demand created by a dead endpoint is effectively unbounded. Events continue arriving, retries return, and each failed attempt can occupy a worker for the full timeout. Any finite number of workers can be absorbed.</p><p>There is also a second problem: more workers can increase harm. If you scale workers without concurrency caps, you send even more simultaneous load to sick or small endpoints. You recover faster by damaging the receiver harder.</p><p>Workers absolutely matter for capacity planning. But fairness, caps, and backoff determine how that capacity is spent. Scaling without control is like hiring more couriers and sending all of them to knock on the same demolished door faster.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How can the system be fair but still use idle capacity?</summary>
+  <div class="answer">
+<p>Use weighted fair queuing with borrowing. Each tenant has a protected share when the system is congested. But if a tenant has no pending work, its share is not hoarded; busy tenants may use it.</p><p>Imagine three tenants with equal shares. Under heavy contention each receives roughly one third of worker-time. If two are idle, the third can use nearly all worker-time. When the other two become active again, the scheduler gradually restores their shares.</p><p>This is the same principle as bulkheads with borrowing. Isolation is a guarantee under contention, not a requirement to waste idle capacity. In an interview, that distinction makes your design sound production-grade rather than classroom-simple.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. You have 100 workers. Healthy deliveries take 0.1 seconds, while one tenant's dead endpoint always hangs for the full 10-second timeout and has unlimited backlog. If workers pull from a single shared queue dominated by that tenant, what happens?</p>
+  <ol>
+    <li>Healthy throughput stays unchanged because dead messages are fewer.</li>
+    <li>The dead tenant is automatically deleted after one timeout.</li>
+    <li>Healthy throughput falls toward zero because workers are absorbed by long timeouts.</li>
+    <li>Each worker can still process ten healthy messages per second simultaneously.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. What is head-of-line blocking in a webhook system?</p>
+  <ol>
+    <li>The first worker in the fleet becomes a leader and blocks others.</li>
+    <li>One stuck message or endpoint prevents later messages in the same lane from progressing.</li>
+    <li>The queue refuses all messages with large headers.</li>
+    <li>The oldest tenant always receives priority over newer tenants.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why separate first attempts from retries?</p>
+  <ol>
+    <li>So a storm of retry traffic does not crowd out fresh deliveries, while retries receive controlled capacity.</li>
+    <li>First attempts are unimportant and should wait behind retries.</li>
+    <li>Because retries do not need worker-time.</li>
+    <li>Because first attempts never fail.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> This is the saturation cascade. Long timeouts turn each dead attempt into ten seconds of wasted labor. Assuming unchanged throughput ignores accumulation, automatic deletion is not part of the model, and theoretical healthy capacity is irrelevant once workers are occupied.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> The image is a broken car in a one-lane tunnel. Per-endpoint or per-tenant lanes reduce the blast radius. The leadership, header-size, and tenant-age interpretations misuse the term.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Retries represent prior failure and can multiply endlessly during incidents. Giving them separate controlled capacity preserves the fast path for new events. Putting retries ahead of fresh work reverses the priority, while claims that retries need no worker-time or first attempts never fail are simply false.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 4. Say "next" for Part 5: Dead Letter Queues.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Flags - Part 6: Versioned Snapshots and Instant Rollback</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Feature Flag Service &mdash; Part 6</h1>
+<p class="sub">How immutable snapshots make a dangerous flag change reversible in seconds. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li>Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li>Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li>Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li>Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li class="now">Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li>Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: save-game slots</h3>
+<p>You are playing a difficult game. Before a risky boss fight, you save the game. The save file is a complete frozen copy of your position, health, tools, and map.</p>
+<p>The fight goes badly. You do not try to undo every wrong button press one by one. You load the saved slot. You are back at a known good state.</p>
+<p>A flag snapshot is the same idea for one environment. It is a complete frozen copy of all flag rules at one moment.</p>
+
+<h3>What exactly is a snapshot?</h3>
+<p>A snapshot is:</p>
+<ul>
+  <li><strong>Immutable:</strong> it is never edited after creation.</li>
+  <li><strong>Complete:</strong> it contains all flags, rules, segments, and rollout settings for one environment.</li>
+  <li><strong>Versioned:</strong> it has a monotonically increasing number, like 41, 42, 43.</li>
+  <li><strong>Checksummed:</strong> it has a content hash, so corruption can be detected.</li>
+  <li><strong>Self-contained:</strong> the SDK does not need to ask for extra pieces while applying it.</li>
+</ul>
+
+<div class="card callout">
+  <span class="tag">New word: immutable</span>
+  <p><strong>Immutable</strong> means "cannot be changed in place". Like a printed photograph. You can take a new photograph, but you do not erase people out of the old one. This makes history trustworthy.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: checksum</span>
+  <p>A <strong>checksum</strong> or content hash is a fingerprint of data. If even one byte changes, the fingerprint changes. Like sealing a parcel and checking whether the seal is broken before opening it.</p>
+</div>
+
+<h3>Never edit history</h3>
+<p>Suppose version 42 is live. Someone edits a rollout from 10% to 20%. Do not rewrite version 42. Create version 43.</p>
+<pre>
+version 41: known good snapshot
+version 42: rollout at 10%
+version 43: rollout at 20%
+</pre>
+<p>Now every version has one fixed meaning. When a SDK says "I am on 42", everyone knows exactly what that means. If you edited 42 in place, the same version number could mean different rules on different machines. Debugging becomes impossible.</p>
+
+<h3>Rollback means publish forward</h3>
+<p>Here is the key trap. Version 43 is bad. Version 42 was good. You want rollback.</p>
+<p>Do <strong>not</strong> republish version 42 as version 42. Do not lower the current pointer from 43 to 42. SDKs already on 43 will ignore 42 because versions must move forward.</p>
+<p>Instead:</p>
+<pre>
+copy the content of snapshot 42
+publish it as a new snapshot
+new version: 44
+move the "current" pointer to 44
+broadcast version 44
+</pre>
+<p>Rollback is not time travel. It is a new change that restores old content. The version number moves forward. The content moves backward.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: rollback by lowering the version</span>
+  <p>If the service says "current is 42 again" after everyone saw 43, healthy SDKs correctly ignore it. The rollback appears to do nothing. Always publish rollback content as a new, higher version.</p>
+</div>
+
+<h3>Why rollback is instant</h3>
+<p>Rollback is fast because the work was done earlier. Snapshots are precomputed and stored in a database, object store, relay cache, or CDN. Rolling back does not mean rebuilding every flag rule under pressure.</p>
+<p>The control plane only has to:</p>
+<ol>
+  <li>choose a known good snapshot,</li>
+  <li>create a new snapshot version with that content,</li>
+  <li>move the environment's current pointer,</li>
+  <li>broadcast the new version.</li>
+</ol>
+<p>Think of moving a sign that says "today's menu" back to a printed menu already hanging in the kitchen. You are not handwriting a new menu during the emergency.</p>
+
+<h3>Atomic application inside the SDK</h3>
+<p>A snapshot contains many flags. The SDK must not apply half of it. Half-old and half-new rules can contradict each other.</p>
+<p>So the SDK builds a complete new lookup table on the side. It validates it. If everything passes, it swaps one pointer or reference. The next check uses the new table. Checks already in progress finish with the old table. This is the same atomic-swap idea used in good gateway design.</p>
+<pre>
+old table -&gt; serving traffic
+
+build new table in memory
+validate schema
+validate checksum
+validate references
+
+if valid:
+    atomically swap current table to new table
+else:
+    reject it and keep old table
+</pre>
+<p>Atomic means all or nothing. Like rotating a sign at a restaurant entrance: customers either see the old sign or the new sign, never a half-attached sign falling apart.</p>
+
+<h3>Validate before publish</h3>
+<p>Fast rollback is necessary, but preventing bad versions is better. Before a snapshot becomes current, validate it.</p>
+<ul>
+  <li><strong>Schema validation:</strong> every field has the expected type. A percentage is a number from 0 to 100, not the text "ten".</li>
+  <li><strong>Reference validation:</strong> a rule does not point to a deleted segment, and a prerequisite does not point to a missing flag.</li>
+  <li><strong>Cycle validation:</strong> flag A cannot depend on B if B eventually depends back on A.</li>
+  <li><strong>Dry-run evaluation:</strong> evaluate a set of sample contexts and compare expected answers. Catch impossible rules before users do.</li>
+  <li><strong>Size and safety checks:</strong> reject snapshots that are too large, empty by mistake, or missing required fields.</li>
+</ul>
+<p>Dry-run means rehearsal. Like a theatre crew running the scene with no audience before opening night.</p>
+
+<h3>Roll out the flag change itself gradually</h3>
+<p>A snapshot can be technically valid and still dangerous. A correct rule may enable a bad feature. So do not blast every risky change to everyone at once.</p>
+<p>Options include:</p>
+<ul>
+  <li>publish to a canary environment first,</li>
+  <li>publish to internal users or a small tenant first,</li>
+  <li>publish to a small percentage of SDKs or traffic, then expand,</li>
+  <li>watch error rate, latency, and business metrics after each step.</li>
+</ul>
+<p>You can also connect automatic rollback to alarms. If the error rate jumps after version 44 and stays high for a set window, the system publishes a rollback version automatically. Automation must be careful: flapping back and forth is worse than a clear one-time action.</p>
+
+<h3>Whole rollback or per-flag revert?</h3>
+<p>A whole-snapshot rollback restores every flag to an earlier state. That is simple and fast. But there is collateral damage. Suppose team A made a bad change at 2:00. Team B made a good security fix at 2:05. Rolling the whole environment back to 1:59 removes both.</p>
+<p>A <strong>per-flag revert</strong> creates a new snapshot where only one flag is restored to its previous content. Team B's good change remains. This is usually better when the blast radius is understood.</p>
+<p>Use whole rollback when the environment is badly broken or you do not know which change caused the problem. Use per-flag revert when one flag is clearly responsible.</p>
+
+<h3>Audit every change</h3>
+<p>Flags are production controls. Every write should answer:</p>
+<ul>
+  <li><strong>Who</strong> made the change?</li>
+  <li><strong>What</strong> exactly changed? Keep a diff, not just "updated flag".</li>
+  <li><strong>When</strong> did it happen?</li>
+  <li><strong>Why?</strong> A ticket, incident id, or short reason.</li>
+  <li><strong>Which version</strong> was created?</li>
+</ul>
+<p>Keep audit logs for a defined retention period. Sensitive organizations may also sign snapshots. A signature proves the snapshot came from the real control plane and was not tampered with in transit or storage.</p>
+
+<div class="card callout">
+  <span class="tag">New word: audit log</span>
+  <p>An <strong>audit log</strong> is a record of actions for later investigation. Like a shop ledger showing who opened the register, when, and how much money moved. It is not just debugging output. It is evidence.</p>
+</div>
+
+<h3>Rollback when the control plane is broken</h3>
+<p>The worst time to need rollback is often when the control plane itself is unhealthy. Design an emergency path. Relays and object storage may still have the last good snapshots. A small number of authorized operators should be able to publish or copy a known good snapshot through a break-glass path that does not depend on the web UI.</p>
+<p>Break-glass means an emergency control behind a protective cover, like the red emergency lever in a building. It must be rare, audited, and tested.</p>
+
+<h3>How do you know rollback reached everyone?</h3>
+<p>Do not stop at "publish succeeded". Watch propagation. Count SDK acknowledgements by version, measure publish-to-apply latency, and compare current versions across the fleet. The UI should show how many SDKs are on the rollback version and which ones are lagging.</p>
+<p>Some SDKs may be offline. They will catch up when they reconnect, using monotonic versions. The guarantee is not magic; it is measured progress plus eventual repair.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>A snapshot is immutable, complete, versioned, checksummed, and self-contained.</strong></li>
+    <li><strong>Never edit a version in place.</strong> Every change creates a new snapshot version.</li>
+    <li><strong>Rollback publishes old content as a new higher version.</strong> Never reuse or lower a version number.</li>
+    <li><strong>SDKs apply snapshots atomically.</strong> Validate first, swap once, and keep the last good table on failure.</li>
+    <li><strong>Validate before publish, roll risky changes out gradually, audit every write, and measure rollback propagation.</strong></li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Every flag change creates an immutable, checksummed snapshot with a new monotonically increasing version, and SDKs apply it atomically after validation. Rollback copies the content of a known good snapshot into a new higher version, because SDKs must never move backward."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. The control plane is down, but we need rollback now. How can that work?</summary>
+  <div class="answer">
+    <p>The normal UI and write API may be unavailable, so the design needs a pre-planned break-glass path. Snapshots should already be stored in durable, highly available storage and cached by relays. A small authorized operator group can copy or publish the known good snapshot content as a new higher version through that emergency path, then relays broadcast it.</p>
+    <p>This path must be authenticated, audited, and tested before an incident. If rollback depends completely on the same broken control plane, it is not really instant rollback.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. When should you roll back the whole snapshot instead of reverting one flag?</summary>
+  <div class="answer">
+    <p>Whole rollback is best when the system is broadly broken, when several recent changes may be interacting, or when you cannot quickly identify the guilty flag. It is blunt but simple.</p>
+    <p>Per-flag revert is better when one flag is clearly responsible and other teams have made good changes after it. Whole rollback would undo those good changes too. In both cases the output is still a new higher snapshot version.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you prove the rollback reached the fleet?</summary>
+  <div class="answer">
+    <p>Track applied versions. SDKs can acknowledge snapshots, report their current version in telemetry, or expose it through health endpoints. The control plane or relay tier aggregates "current version" counts and propagation latency.</p>
+    <p>Publish success only means the new version exists. Rollback success means enough SDKs have actually applied it, lagging SDKs are visible, and offline SDKs will move forward to it when they reconnect.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Version 43 is live and bad. Version 42 was good. What is the correct rollback?</p>
+  <ol>
+    <li>Change the current pointer back to version 42.</li>
+    <li>Republish the content of version 42 as version 44.</li>
+    <li>Edit version 43 in place to match version 42.</li>
+    <li>Delete version 43 from history.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Team A breaks checkout with a flag change at 2:00. Team B fixes a security flag at 2:05. A whole-environment rollback to 1:59 is dangerous because it:</p>
+  <ol>
+    <li>uses too much memory in the SDK.</li>
+    <li>makes all percentage buckets random.</li>
+    <li>also removes Team B's good security fix.</li>
+    <li>prevents the audit log from recording the rollback.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A SDK downloads a snapshot whose checksum does not match its bytes. What should it do?</p>
+  <ol>
+    <li>Apply the valid-looking half and ignore the rest.</li>
+    <li>Apply it only if the version number is higher.</li>
+    <li>Ask the application to restart immediately.</li>
+    <li>Reject the whole snapshot and keep the last good one.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> SDKs must never move backward, so A can be ignored by clients already on 43. C destroys the fixed meaning of a version. D destroys history and auditability. Publishing old content as 44 moves the fleet forward to safe content.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> Whole rollback affects every flag, not just the bad one. That collateral damage is why per-flag revert is valuable when the cause is known. A, B, and D are not the core problem.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> A checksum mismatch means the bytes are corrupted or tampered with. A partial application in A can create contradictory rules. A higher version in B does not make corrupt data trustworthy. C adds an unnecessary outage; the SDK already has a safe table.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 6. Say "next" for Part 7: Static Stability.</p>
+</main>
+</body>
+</html>

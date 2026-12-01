@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Flags - Part 8: Putting It Together</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Feature Flag Service &mdash; Part 8</h1>
+<p class="sub">The full interview answer in order: questions, diagram, request flows, failures, trade-offs, and metrics. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li>Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li>Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li>Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li>Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li>Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li>Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li class="now">Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the airport</h3>
+<p>An airport works because different jobs are separated. Passengers do not walk into the control tower. Pilots do not print boarding passes. Security, gates, runways, and announcements all have different roles.</p>
+<p>When one conveyor belt breaks, planes still land. When the announcement system fails, the airport has backup signs and staff. The design is not one giant machine. It is a set of simple paths that fail in understandable ways.</p>
+<p>Your interview answer should sound like that airport: clear roles, clear paths, and calm failure handling.</p>
+
+<h3>Step 1: ask before you draw</h3>
+<p>Do not start with boxes. Ask five or six questions first.</p>
+<ul>
+  <li>How many server SDKs and client SDKs? Hundreds, hundreds of thousands, or millions?</li>
+  <li>How fast must a change take effect? Seconds, minutes, or best effort?</li>
+  <li>How many flag checks per second, and how many changes per minute?</li>
+  <li>Server-side evaluation, browser or mobile evaluation, or both?</li>
+  <li>How many environments and regions? Dev, staging, prod, many tenants?</li>
+  <li>Who can change production flags? What approval and audit do we need?</li>
+</ul>
+<p>These answers shape everything. Ten internal services can poll. A million SDKs with a two-second kill switch need streaming, relays, and careful recovery.</p>
+
+<h3>Step 2: draw the picture</h3>
+<pre>
+ people
+   |
+   v
++----------------------+
+| control plane        |
+| admin UI + API       |
+| write database       |
+| validation           |
+| audit log            |
+| snapshot publisher   |
++----------+-----------+
+           |
+           v
++----------------------+
+| snapshot store       |
+| immutable versions   |
+| object store / CDN   |
++----------+-----------+
+           |
+           v
++----------------------+
+| relay tier           |
+| regional fan-out     |
+| cached snapshots     |
+| streams + resume     |
++--+------+------+-----+
+   |      |      |
+   v      v      v
+ SDKs   SDKs   SDKs
+ memory, disk, bootstrap, defaults
+</pre>
+<p>Explain the split in one breath: people use the control plane; applications use the data plane. The data plane must stay simple and highly available even when the control plane is down.</p>
+
+<h3>Step 3: walk a flag change end to end</h3>
+<p>Say this slowly, with timings.</p>
+<ol>
+  <li>A product manager opens the UI and changes <code>new-checkout</code> from 10% to 20%.</li>
+  <li>The control plane authenticates the user, checks permissions, validates rules and references, and saves the intent with optimistic concurrency.</li>
+  <li>The write creates snapshot version 43. It is immutable, complete, checksummed, and stored durably. This may take tens or hundreds of milliseconds.</li>
+  <li>The publisher notifies the relay tier. Relays fetch or receive the new snapshot and store it.</li>
+  <li>Relays send versioned deltas or compact update messages to connected SDKs.</li>
+  <li>Each SDK validates the update, applies it atomically, writes its disk cache, and reports or exposes the new applied version.</li>
+  <li>The UI reports propagation: "version 43 applied to 9,850 of 10,000 SDKs after 4 seconds."</li>
+</ol>
+<p>A healthy target might be 99% propagation in a few seconds. Do not invent an exact universal number. Say the target depends on requirements, then give a sensible example.</p>
+
+<h3>Step 4: walk a flag check</h3>
+<p>The hot path is much shorter.</p>
+<ol>
+  <li>Application code calls <code>isEnabled("new-checkout", user, false)</code>.</li>
+  <li>The SDK reads the current in-memory snapshot.</li>
+  <li>It applies fixed-order rules and deterministic hashing.</li>
+  <li>It returns the variation plus an internal reason.</li>
+  <li>Total cost: microseconds, because there is no network call.</li>
+</ol>
+<p>If the flag is missing, the user context lacks a required attribute, or anything is malformed, the SDK returns the code default and records a warning. It never throws into application code.</p>
+
+<h3>Step 5: the failure table</h3>
+<p>This table is where weak answers become strong answers.</p>
+<table>
+  <tr><th>Failure</th><th>What happens</th><th>Design answer</th></tr>
+  <tr><td>Control plane down</td><td>No normal edits or approvals</td><td>Existing evaluation continues; relays serve cached snapshots; break-glass path for emergencies</td></tr>
+  <tr><td>One relay down</td><td>Its SDKs lose stream</td><td>SDKs keep last snapshot and reconnect with jitter to healthy relays</td></tr>
+  <tr><td>Stream silently drops</td><td>No updates arrive</td><td>Heartbeats, read timeout, reconnect, and slow polling safety net</td></tr>
+  <tr><td>Bad flag change</td><td>Bad behavior spreads quickly</td><td>Validation, canary exposure, monitoring, and rollback as a new higher version</td></tr>
+  <tr><td>Partial or corrupt snapshot</td><td>Checksum or schema failure</td><td>Reject entire snapshot; keep last good table</td></tr>
+  <tr><td>Reconnect storm</td><td>Many SDKs reconnect together</td><td>Backoff with jitter, admission control, Retry-After, cached snapshots, resume by version</td></tr>
+  <tr><td>Stale SDK</td><td>It evaluates old rules</td><td>Accept bounded staleness, show snapshot age and version lag, alert when too old</td></tr>
+  <tr><td>Write database down</td><td>No new writes accepted</td><td>Reads continue from existing distribution path; do not fake write success</td></tr>
+</table>
+
+<h3>Step 6: name the trade-offs</h3>
+<table>
+  <tr><th>Choice</th><th>What you gain</th><th>What you pay</th></tr>
+  <tr><td>Streaming vs polling</td><td>Fast updates, fewer empty requests</td><td>Held connections, heartbeats, resume logic</td></tr>
+  <tr><td>Freshness vs load</td><td>Faster kill switches</td><td>More infrastructure and more connection management</td></tr>
+  <tr><td>Whole rollback vs per-flag revert</td><td>Simple broad recovery vs precise repair</td><td>Collateral damage vs more complex targeting</td></tr>
+  <tr><td>Server local evaluation vs central evaluation for clients</td><td>Privacy and simpler client trust model</td><td>Server work to evaluate each client context</td></tr>
+  <tr><td>Availability vs immediate consistency</td><td>Apps keep answering during failures</td><td>Temporary mixed versions across the fleet</td></tr>
+</table>
+<p>Interviewers do not need you to pretend there is one perfect answer. They need to hear what is gained, what is paid, and why the requirement chooses the side.</p>
+
+<h3>Metrics that prove the system is healthy</h3>
+<ul>
+  <li><strong>Propagation latency p99:</strong> publish time to SDK acknowledgement or observed apply time.</li>
+  <li><strong>Snapshot age:</strong> how old each SDK's state is.</li>
+  <li><strong>Version distribution:</strong> how many SDKs are on each snapshot version.</li>
+  <li><strong>Evaluation errors:</strong> missing flags, malformed contexts, rejected snapshots.</li>
+  <li><strong>Reconnect rate:</strong> sudden spikes predict or reveal storms.</li>
+  <li><strong>Relay health:</strong> connections, memory per connection, send queue depth, dropped slow consumers.</li>
+</ul>
+
+<h3>A full incident story</h3>
+<p>At 2:00 pm, an engineer changes <code>payment-retries</code> from 10% to 50%. Validation passes, so version 90 is published. By 2:01, most SDKs have it.</p>
+<p>At 2:03, payment latency rises. Dashboards show a deployment marker or flag-change marker at 2:00. Errors rise first in the canary group, then broader traffic. The on-call engineer checks the audit log and sees the exact diff.</p>
+<p>At 2:05, they revert that one flag. The system copies the previous flag content into new snapshot version 91. It does not move backward to version 89. Relays broadcast 91. By 2:06, 99% of connected SDKs report version 91. Payment latency begins recovering. The post-incident review asks why validation did not catch the risky combination and why the initial rollout jumped from 10% to 50% without a middle step.</p>
+<p>This story touches detection, versioning, rollback, propagation, and learning. That is much stronger than saying "we can roll back".</p>
+
+<h3>Mistakes that cost points</h3>
+<ul>
+  <li>Saying the SDK calls the flag service on every check.</li>
+  <li>Saying rollback means changing the current version back to an old number.</li>
+  <li>Ignoring client-side privacy and sending secret targeting rules to phones.</li>
+  <li>Forgetting reconnect storms after a relay or deployment restart.</li>
+  <li>Promising instant global consistency.</li>
+  <li>Letting application startup depend on the control plane.</li>
+  <li>No audit log, no validation, no metrics, no safe defaults.</li>
+  <li>Talking only about the UI and never about the hot read path.</li>
+</ul>
+
+<h3>The one rule to remember</h3>
+<div class="card warn">
+  <span class="tag">One sentence for the whole design</span>
+  <p><strong>Reads are local and highly available, writes are consistent and checked, and rollback is old content published as a new higher version.</strong></p>
+</div>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Ask first:</strong> SDK count, freshness target, read QPS, client vs server, regions, and write permissions.</li>
+    <li><strong>Draw the split:</strong> control plane, snapshot store, relay tier, then SDKs with memory, disk, bootstrap, and defaults.</li>
+    <li><strong>Walk both journeys:</strong> a rare change propagates in seconds; a common check is local in microseconds.</li>
+    <li><strong>Use a failure table and a trade-off table.</strong> Do not claim perfection.</li>
+    <li><strong>Remember:</strong> reads local and available, writes consistent and checked, rollback equals a new higher version.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I would separate a consistent control plane from a highly available data plane that distributes immutable versioned snapshots through relays to local SDKs. Flag checks stay in memory, failures fall back to last known state, and rollback is always published forward as a new higher version."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. If you only had two minutes to answer this design, what order would you use?</summary>
+  <div class="answer">
+    <p>Clarify scale and freshness, draw control plane plus relayed data plane plus SDK fallbacks, walk one write and one read, then spend the remaining time on failures: control plane down, relay restart, bad publish, corrupt snapshot, and reconnect storm.</p>
+    <p>End with the rule: local available reads, consistent checked writes, rollback forward. That structure shows judgment even when time is short.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Which failure do you consider most dangerous?</summary>
+  <div class="answer">
+    <p>A bad flag change is the most dangerous normal-case failure because the system is doing exactly what it was told, very quickly. Validation, gradual exposure, change markers, monitoring, and fast rollback are essential.</p>
+    <p>A close second is application startup depending on the flag service. That turns a support system into a shared fate for every deploy and crash recovery.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What would you measure first after launching this service?</summary>
+  <div class="answer">
+    <p>Propagation latency and version distribution first. They answer the central question: did a published change actually reach the fleet? Next I would measure snapshot age, reconnect rate, relay queue depth, evaluation errors, and how many SDKs are using bootstrap or default fallbacks.</p>
+    <p>Metrics should connect cause and effect. A flag-change event should appear on the same operational dashboards as latency and error rate, because many production incidents follow a change.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Which opening is strongest in an interview?</p>
+  <ol>
+    <li>"I will use WebSockets because they are real-time."</li>
+    <li>"I will store flags in Redis because Redis is fast."</li>
+    <li>"I will first clarify SDK count, freshness targets, read volume, client types, regions, and write permissions."</li>
+    <li>"I will make every flag check synchronous for correctness."</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why should rollback be published forward?</p>
+  <ol>
+    <li>Higher versions compress better.</li>
+    <li>SDKs must never move backward to older versions, so they would ignore a lowered rollback pointer.</li>
+    <li>Audit logs cannot store decreasing numbers.</li>
+    <li>Relays only accept even-numbered versions.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which metric most directly shows that a rollback reached the fleet?</p>
+  <ol>
+    <li>Admin UI page load time.</li>
+    <li>Control-plane database write latency.</li>
+    <li>Number of flags created last month.</li>
+    <li>Distribution and acknowledgement of the rollback snapshot version across SDKs.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Requirements choose the design. A and B jump to tools before knowing scale or freshness. D violates the core hot-path rule that evaluation must be local.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> Monotonic versions protect clients from stale or out-of-order data. A, C, and D are invented or irrelevant constraints. Rollback restores content, not the old version number.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Publish success is not fleet success. Version distribution and acknowledgements show what SDKs actually applied. A and B measure only control-plane components. C is unrelated.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Say "next" for Part 9: Production Tools.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 6: Deriving Balances</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 6</h1>
+<p class="sub">How to serve fast balances without losing atomic consistency with the immutable ledger. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li class="now">Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the shop's cash drawer</h3>
+<p>Imagine a small shop with a cash drawer. Every sale and every refund is written in a notebook. At any moment, the owner can answer "how much cash should be in the drawer?" in two ways.</p>
+<p>The first way is to empty the drawer and count everything from the beginning of time. It is perfectly honest and painfully slow. The second way is to keep a tally card pinned next to the drawer. Every time a notebook entry is written, the same person updates the tally in the same motion. Now the answer is instant — but only if the tally and the notebook can never drift apart.</p>
+<p>The third piece is the nightly audit. Even if everyone trusts the tally card, the shop still counts the drawer at night and compares it with the card. That is reconciliation. In money systems, even correct designs verify themselves.</p>
+<p>Those three ideas — sum everything, maintain a derived total, and reconcile — are the whole of balance derivation.</p>
+
+<h3>The naive answer: SUM the entries</h3>
+<p>The purest answer is to calculate the balance directly from immutable ledger entries.</p>
+<pre>SELECT COALESCE(SUM(amount_minor), 0) AS balance_minor
+FROM ledger_entry
+WHERE account_id = 42
+  AND currency = 'USD';</pre>
+<p>This is correct by construction because entries are the source of truth. It is also pleasantly race-resistant in one specific sense: a single SQL statement reads a consistent statement-level snapshot, so it does not see half of another transaction's committed write. It may become stale a millisecond later because a new transaction commits, but that is normal for any read.</p>
+<p>The real problem is cost. If a hot settlement account has ten million entries, every balance request scans or aggregates a growing mountain of history. Indexes help locate rows for the account, but they do not make ten million rows small. At the beginning this design is elegant. At scale it becomes an outage waiting for traffic.</p>
+
+<div class="card callout">
+  <span class="tag">New word: derived balance</span>
+  <p>A derived balance is a value computed from source-of-truth entries rather than being the truth itself. It may be stored or cached for speed, but it must always be explainable from the entries.</p>
+</div>
+
+<h3>The materialized balance: fast, correct, and contended</h3>
+<p>The standard practical design stores a balance on the account row, but with one non-negotiable rule: the balance update and the entry insert must happen in the same database transaction.</p>
+<pre>BEGIN;
+
+INSERT INTO ledger_transaction (idempotency_key, type)
+VALUES ('tx-123', 'PAYMENT')
+RETURNING id;
+-- suppose the returned transaction id is 1001
+
+INSERT INTO ledger_entry
+(transaction_id, account_id, amount_minor, currency)
+VALUES
+(1001, 42, -5000, 'USD'),
+(1001, 43, +5000, 'USD');
+
+UPDATE account
+SET balance_minor = balance_minor - 5000
+WHERE id = 42;
+
+UPDATE account
+SET balance_minor = balance_minor + 5000
+WHERE id = 43;
+
+COMMIT;</pre>
+<p>Now readers can fetch the balance in one row lookup. Writers preserve consistency because either both the entries and the balance change commit, or neither does. There is no visible in-between state.</p>
+<p>But notice the new bottleneck. Entries are append-only, so many writers can insert different rows peacefully. The account balance row is different. Every transaction touching the same account updates the same row. That row becomes hot. The database serializes those updates, exactly as Part 3 taught us.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: the balance row is the contention you chose</span>
+  <p>A materialized balance is not free scalability. You trade expensive reads for serialized writes on one hot row per account. That is often the right trade, but it is still a trade.</p>
+</div>
+
+<p>This is the fundamental tension: immutable entries scale by append, while derived balances concentrate contention. You cannot make the tension disappear. You can only choose where and how it appears.</p>
+
+<h3>Enforce business rules inside the atomic update</h3>
+<p>For many accounts, the most important rule is "no overdraft". Do not check the balance in application memory and then update it later; that is the same check-then-act race from Part 2. Put the rule inside the update.</p>
+<pre>UPDATE account
+SET balance_minor = balance_minor + ?
+WHERE id = ?
+  AND balance_minor + ? &gt;= 0;</pre>
+<p>Here the parameter is signed, so a debit is a negative amount. If the resulting balance would be negative, the database updates zero rows. The application inspects rows affected. One row means the debit was accepted atomically. Zero rows means either the account does not exist or the balance rule rejected it.</p>
+<p>This pattern is beautiful because the database evaluates the condition against the row as it is being written, not against an old copy your application read earlier. You often combine it with locking or optimistic concurrency depending on the rest of the transaction, but the conditional update itself is the heart.</p>
+
+<div class="card callout">
+  <span class="tag">New word: conditional update</span>
+  <p>A conditional update is a write whose <code>WHERE</code> clause contains the business precondition. The database applies the write only if the condition is true at the moment of the update.</p>
+</div>
+
+<h3>Checkpoints: do not sum all of history every time</h3>
+<p>Sometimes the contention of a per-write balance row is unacceptable, or you need balances for accounts that are not updated in the same transaction path. A common hybrid is checkpointing.</p>
+<p>A checkpoint says: "as of entry number 1,000,000, this account's balance was 84,235 cents." To answer a current balance, you read the checkpoint and sum only entries after it.</p>
+<pre>checkpoint:
+  account_id = 42
+  last_entry_id = 1000000
+  balance_minor = 84235
+
+current read:
+  84235 + SUM(entries where account_id = 42
+              and id &gt; 1000000)</pre>
+<p>A background job periodically advances checkpoints after validating the entries. Read cost becomes proportional to entries since the last checkpoint rather than all history. The checkpoint itself is derived data, so if it is corrupted you can rebuild it from the ledger.</p>
+<p>This pattern is common in event-sourced systems. It is also conceptually what databases and stream processors do all the time: keep a compact snapshot plus a tail of recent changes.</p>
+
+<h3>Do not casually read money decisions from replicas</h3>
+<p>Once you have replicas, a new trap appears. A read replica is a copy of the database that receives changes slightly after the primary. Reading from it reduces load, but the answer can be stale.</p>
+<p>Imagine a customer withdraws money, the write commits on the primary, and the customer immediately tries to withdraw again. Your service reads the balance from a replica that has not yet caught up. The replica still shows the old higher balance. If you use that read for a spending decision, you may approve money that no longer exists.</p>
+<p>Part 10 goes deeper into replication lag. The preview is enough for now: informational display can sometimes use replicas, but spending decisions usually need the primary, a freshness check, or a transactionally consistent read. Money decisions should not be made from data whose age you do not know.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: fast does not mean fresh</span>
+  <p>A replica read can be fast and still dangerously old. The question is not "how quickly did we read the balance?" but "how do we know this balance includes the write that matters?"</p>
+</div>
+
+<h3>Reconciliation: trust, but verify</h3>
+<p>No matter which derivation strategy you choose, maintain the invariant:</p>
+<pre>stored_balance == SUM(all ledger entries for that account and currency)</pre>
+<p>Then verify it continuously or periodically with background jobs. For small systems, a nightly job may compare every account. For large systems, you may sample accounts, verify recently active partitions, or reconcile streaming totals. The exact mechanism changes, but the principle does not.</p>
+<p>If reconciliation finds a mismatch, treat it as an incident, not as annoying noise. A mismatch means at least one of these happened: an entry was inserted without its balance effect, a balance was updated without entries, a correction bypassed the ledger, a bug or manual operation corrupted state, or your reconciliation logic itself is wrong. None of those are ignorable.</p>
+
+<div class="card callout">
+  <span class="tag">New word: reconciliation</span>
+  <p>Reconciliation is the independent comparison of two things that should agree, such as stored balances and summed entries. It is how a system proves that its convenient derived state still matches its authoritative history.</p>
+</div>
+
+<p>Reconciliation is not an admission that your design is bad. It is the admission that systems are operated by humans, deployed under pressure, and exposed to bugs. Strong systems expect drift to be rare but check anyway. Weak systems discover drift only when a customer complains.</p>
+
+<h3>The design spectrum</h3>
+<table>
+  <tr><th>Approach</th><th>Strength</th><th>Cost</th><th>Typical use</th></tr>
+  <tr><td>SUM all entries</td><td>Simplest source-of-truth read</td><td>Cost grows with history</td><td>Small scale, audits, reconstruction</td></tr>
+  <tr><td>Same-transaction materialized balance</td><td>Fast reads, atomic consistency</td><td>Hot row contention</td><td>Most operational account balances</td></tr>
+  <tr><td>Checkpoint plus tail sum</td><td>Bounded read work without trusting a mutable per-write row</td><td>Checkpoint complexity and freshness</td><td>Event-sourced or very high-history accounts</td></tr>
+  <tr><td>Replica or cache read</td><td>Very fast and cheap</td><td>Staleness</td><td>Display only, never unguarded spending decisions</td></tr>
+</table>
+
+<p>The interview answer is not one choice. It is the ability to say which piece is source of truth, which piece is derived, how writes stay atomic, how reads are used, and how you detect drift.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>SUM(entries) is correct but scales with account history,</strong> so it becomes expensive for hot accounts.</li>
+    <li><strong>A materialized balance must be updated in the same transaction as the entries.</strong> Otherwise crashes create impossible states.</li>
+    <li><strong>The balance row becomes a hot row</strong> because every entry touching the account contends on it.</li>
+    <li><strong>Conditional updates enforce no-overdraft atomically:</strong> zero rows affected means rejection, not success.</li>
+    <li><strong>Reconciliation compares stored balance with summed entries</strong> and turns drift into an incident before customers do.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Ledger entries are the source of truth, while balances are derived read optimizations that must remain transactionally consistent with those entries. I would use atomic conditional updates for spending rules, understand the hot-row tradeoff, and continuously reconcile stored balances against the immutable entry history."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How do you scale a truly hot account whose balance row is constantly contended?</summary>
+  <div class="answer">
+    <p>Honestly, this is hard, and saying so earns credibility. You cannot have unlimited concurrent writers all mutating one authoritative total without some serialization.</p>
+    <p>Common mitigations are batching many small movements into one ledger transaction, splitting one logical account into shards or sub-accounts and aggregating them, buffering low-risk movements before posting, or redesigning the product flow so fewer operations need the hottest account. Each has business consequences.</p>
+    <p>For spending decisions, you cannot simply abandon consistency because the row is hot. The right answer is usually a mix of contention reduction, careful transaction sizing, and explicit business decisions about which operations must be serialized.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why is same-transaction update of entries and balance non-negotiable?</summary>
+  <div class="answer">
+    <p>Because the crash window otherwise becomes part of your data model. If you insert entries in one transaction and update the balance in another, the system can crash or the second write can fail after the first commit.</p>
+    <p>Now the authoritative history says money moved, but the derived balance says it did not. Every subsequent spending decision may be wrong. You can build recovery scanners, but that is operational complexity compensating for a missing atomic boundary.</p>
+    <p>Putting both writes in one transaction makes the database guarantee what you actually need: either the movement and its derived balance effect both exist, or neither exists.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Should negative balances always be forbidden?</summary>
+  <div class="answer">
+    <p>No. "No negative balance" is a product rule, not a law of accounting. Customer spending accounts may forbid overdraft. Settlement, clearing, fee, or suspense accounts may legitimately go negative temporarily while money is in flight.</p>
+    <p>The design should encode the rule per account type. A customer debit might use a conditional update requiring a nonnegative result. A clearing account might allow negatives but have alerts, aging limits, and reconciliation controls.</p>
+    <p>The key is intentionality. A negative balance should be either impossible by constraint or meaningful by design. It should never be an accidental surprise.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A system inserts ledger entries in transaction one, then updates the materialized balance in transaction two. What does a crash between them create?</p>
+  <ol>
+    <li>No problem because entries can be retried.</li>
+    <li>A temporary inconsistency that is always invisible to readers.</li>
+    <li>Entries that commit without the corresponding balance update, so derived state and history diverge.</li>
+    <li>An automatic rollback of transaction one.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A checkpoint says balance 80,000 at entry id 1,000. Since then, entries for the account sum to +2,500. What is the checkpoint-based current balance?</p>
+  <ol>
+    <li>82,500, because current balance is checkpoint balance plus the sum of entries after the checkpoint.</li>
+    <li>80,000, because checkpoints never change.</li>
+    <li>2,500, because only recent entries matter.</li>
+    <li>77,500, because checkpoint entries must be subtracted.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Reconciliation finds that an account's stored balance does not equal the sum of its entries. What is the best interpretation?</p>
+  <ol>
+    <li>Normal noise; ignore it if small.</li>
+    <li>Proof that double-entry accounting is unnecessary.</li>
+    <li>A caching issue only, never a correctness issue.</li>
+    <li>An incident: either writes were not atomic, a bypass or bug corrupted state, or the reconciliation logic itself is wrong.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Once transaction one commits, its entries are durable even if transaction two never happens. Option A assumes a retry will definitely occur and be correct. Option B is wrong because readers can observe the divergence. Option D misunderstands commit: database crashes do not retroactively roll back committed transactions.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> The checkpoint compresses history up to entry 1,000; only the tail after that point is summed. Options B and C each use only one half of the required information. Option D uses the wrong arithmetic direction.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Reconciliation exists precisely to surface drift. Small mismatches are not harmless in money systems because they prove an invariant failed somewhere. Option B reverses the lesson entirely. Option C assumes a cause without evidence and misses that incorrect writes are a common root cause.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 6. Say "next" for Part 7: Kafka Ordering.</p>
+</main>
+</body>
+</html>

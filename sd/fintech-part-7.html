@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 7: Kafka Ordering</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 7</h1>
+<p class="sub">Why ordering is per partition, how keying and producer settings preserve it, and why rebalances still create duplicates. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li class="now">Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the office mail room</h3>
+<p>Imagine an office mail room with numbered mailboxes. Every employee has one assigned box. When a letter for employee 42 arrives, the mail clerk always puts it in box 42. When another letter for employee 42 arrives, it goes behind the first one. So each employee's letters are perfectly ordered.</p>
+<p>But now compare two employees. Can you say whether employee 7's letter arrived before employee 42's letter? Not from the mailboxes. They are in different boxes, sorted independently. You know the order within each box, not one global order across the whole office.</p>
+<p>Kafka works the same way. The mailbox is a partition. The employee identifier is the message key. The mail clerk's assignment rule is the hash of the key. Per key, order can be strong. Across keys, there is no meaningful global ordering guarantee.</p>
+
+<div class="card callout">
+  <span class="tag">New word: partition</span>
+  <p>A partition is one ordered log inside a Kafka topic. A topic is split into partitions so many brokers and consumers can share the work, but ordering is guaranteed only inside each partition.</p>
+</div>
+
+<h3>Keying is how you choose what must stay ordered</h3>
+<p>In payment systems, you rarely need every event in the universe to be ordered relative to every other event. You usually need all events for one payment, job, account, or aggregate to be ordered. So you key by that identity.</p>
+<pre>key = jobId
+partition = hash(jobId) modulo number_of_partitions</pre>
+<p>If job 123 produces events <code>CREATED</code>, <code>VALIDATED</code>, and <code>SETTLED</code> with key <code>job-123</code>, those events land in the same partition in produce order. A consumer reading that partition sees them in order. Job 456 may live in another partition and progress independently. That is not a flaw. That is how Kafka scales: parallelism comes from different keys being processed concurrently.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: adding partitions reshuffles keys</span>
+  <p>The partition assignment depends on the number of partitions. If <code>hash(job-123) modulo 12</code> points to partition 5 today, changing the topic to 24 partitions may point the same key to a different partition tomorrow. Existing ordering history does not magically migrate into one combined ordered log.</p>
+</div>
+
+<p>That operational warning matters. Increasing partitions is a normal scaling operation, but it can split a key's future events away from its historical events. Consumers that depend on strict per-key ordering across that transition need a migration plan, drained topics, or sequence defenses in the database. Do not treat partition count as a harmless tuning knob.</p>
+
+<h3>The producer side: do not lose or reorder before Kafka even starts</h3>
+<p>Ordering at the consumer begins with discipline at the producer. The two settings interviewers expect are:</p>
+<pre>acks=all
+enable.idempotence=true</pre>
+<p><code>acks=all</code> means the producer waits until the leader and the required replicas acknowledge the write. This reduces the chance that the producer thinks Kafka accepted an event that disappears when a broker fails.</p>
+<p>The idempotent producer solves a subtler retry problem. If the producer writes a batch but the acknowledgment is lost, it retries. Without protection, the broker might receive the same batch twice. Kafka's idempotent producer attaches producer identity and sequence information so the broker can recognize and ignore duplicate produce retries.</p>
+
+<div class="card callout">
+  <span class="tag">New word: idempotent producer</span>
+  <p>Kafka's idempotent producer is a producer mode where produce retries can be recognized by the broker, preventing duplicate writes caused by retrying a batch whose acknowledgment was lost.</p>
+</div>
+
+<p>There is also an ordering hazard around multiple in-flight requests. If a producer sends batch one, does not receive its acknowledgment, sends batch two, and then retries batch one without idempotent sequencing, batch two might be accepted before the retried batch one. The producer intended one order; the log contains another. Modern Kafka idempotent producer behavior is designed to prevent this class of reordering while allowing limited parallelism, but the interview-level lesson remains: retries and multiple in-flight batches are dangerous unless the protocol itself sequences them.</p>
+<p>The configuration name is worth saying precisely: <code>max.in.flight.requests.per.connection</code>. If the producer is not idempotent, the conservative ordering answer is to keep only one request in flight. With <code>enable.idempotence=true</code>, Kafka can safely allow a small number of in-flight requests because broker-visible producer sequences preserve ordering and deduplicate retries.</p>
+
+<h3>The consumer side: rebalancing is normal, not a rare disaster</h3>
+<p>Kafka consumers in a consumer group divide partitions among themselves. If there are twelve partitions and three consumers, each consumer may own four. When a fourth consumer joins, Kafka reassigns some partitions. When a consumer crashes or is slow, Kafka reassigns its partitions. This reassignment is called rebalancing.</p>
+
+<div class="card callout">
+  <span class="tag">New word: rebalance</span>
+  <p>A rebalance is Kafka's reassignment of partitions among members of a consumer group. It happens when consumers join, leave, crash, or fail to heartbeat, and it is a normal part of elastic operation.</p>
+</div>
+
+<p>Now imagine the dangerous moment. Consumer A owns partition 5. It reads offset 100, processes a payment event halfway, but has not yet committed the offset. A rebalance happens. Partition 5 is revoked from A and assigned to consumer B. B starts reading from the last committed offset, perhaps 99 or 100. If A did finish some business effect but never committed, B processes the same event again. Duplicate.</p>
+<p>Worse, A may still be finishing old in-flight work while B begins new work. Two generations of consumers can briefly believe they own the same partition's work. Kafka has fencing and cooperation mechanisms depending on client behavior, but the application must still assume this race is possible. Part 8's database-side sequence defense exists precisely because this window is real.</p>
+
+<h3>Offset commits are a correctness decision</h3>
+<p>An offset is the consumer's position in the partition. Committing an offset means telling Kafka: "my group has consumed up to here." The timing of that commit determines what repeats after failure.</p>
+<p>If you commit before processing and then crash, the event is never processed. That is at-most-once processing. If you process first and commit after the business effect, a crash before commit causes redelivery. That is at-least-once processing. Money systems generally choose at-least-once and then build idempotent consumers, because duplicate work can be detected but silently lost work is worse.</p>
+<pre>loop:
+    records = consumer.poll(...)
+    for record in records:
+        process_in_database_transaction(record)
+    consumer.commitSync()</pre>
+<p>This simplified loop is intentionally after-processing commit. In production you also think about partial batches, pause/resume, fatal versus retryable errors, and exactly what happens if the process dies after the database commit but before the Kafka offset commit. The answer is not "make Kafka exactly-once". The answer is "make the consumer transaction idempotent".</p>
+
+<h3>Duplicates happen even when nothing is broken</h3>
+<p>Engineers often imagine duplicates as proof of failure. In Kafka, duplicates are also the result of healthy recovery. A rebalance redelivers. A consumer restart redelivers uncommitted offsets. An operator may intentionally rewind offsets to reprocess history. A producer retry may be safely deduplicated by Kafka, but downstream retries still exist.</p>
+<p>So the consumer's posture should be calm: of course this message may arrive again. The question is not "how do I prevent all duplicate delivery?" You cannot. The question is "how do I make duplicate processing harmless?"</p>
+
+<h3>Ordering alone is not enough protection</h3>
+<p>Even if Kafka gives you perfect order within a partition, the consumer can still be confused by context. Imagine you reset offsets and replay a job's history from the beginning after the production database already contains the final state. The events may be perfectly ordered relative to each other, but they are not aligned with the consumer's current database state.</p>
+<p>For example, the database may already say the job is <code>SETTLED</code> at sequence 9. A replay starts at sequence 1 with <code>CREATED</code>. Is that new work? Old work? Dangerous corruption? Ordering inside the partition does not answer that. You need a stored per-job sequence or state machine that knows what has already been applied. That is exactly Part 8.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: ordered transport is not idempotent processing</span>
+  <p>Kafka ordering tells you the order in which messages are read from one partition. It does not tell you whether your database has already applied their effects. Those are different questions.</p>
+</div>
+
+<h3>The interview mental model</h3>
+<p>When someone asks "does Kafka guarantee ordering?", do not say yes or no immediately. Say: ordering is per partition. Use a key to pin related events to one partition. Use producer settings to avoid loss and produce-path duplicates. Expect rebalances and redelivery. Commit after processing for at-least-once behavior. Then defend the consumer state with idempotency and sequence checks because transport ordering does not protect against replays or generation races.</p>
+<p>That answer shows the difference between knowing Kafka as a tool and operating Kafka as part of a money system.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Kafka ordering is per partition.</strong> Key by jobId or aggregateId so related events share a partition.</li>
+    <li><strong>Cross-partition ordering does not exist</strong> as a consumer-visible guarantee; parallelism comes from independent keys.</li>
+    <li><strong>Use <code>acks=all</code> and the idempotent producer</strong> to reduce produce-path loss, duplicates, and retry reordering.</li>
+    <li><strong>Rebalances can redeliver in-flight or uncommitted work.</strong> Commit after processing and design for at-least-once consumption.</li>
+    <li><strong>Ordering does not protect replayed history</strong> against current database state; Part 8 adds sequence-number defense.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Kafka gives strong ordering only inside a partition, so I key events by the aggregate whose order matters and scale parallelism across keys. I still assume duplicates and reordering context after rebalances or replays, so consumer correctness must be enforced idempotently in the database."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk through what happens during a consumer rebalance.</summary>
+  <div class="answer">
+    <p>The consumer group notices a membership change: a consumer joins, leaves, crashes, or stops heartbeating. Kafka revokes some partition assignments and assigns those partitions to members of the group according to the assignment strategy.</p>
+    <p>The new owner starts consuming from the last committed offset for its group. If the old owner processed some records but did not commit their offsets, those records are delivered again. If the old owner is still finishing in-flight work, its effects can overlap in time with the new owner's processing.</p>
+    <p>That is why rebalancing is both normal and dangerous. It is not a rare bug, but it creates duplicate and cross-generation processing windows that your application must survive.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How do you scale processing while preserving per-job order?</summary>
+  <div class="answer">
+    <p>You scale across keys, not within one key. Key all events for a job by jobId so they stay in one partition. Different jobs hash to different partitions and can be processed concurrently by different consumers.</p>
+    <p>Your maximum useful consumer parallelism for a topic is effectively bounded by partition count. If there are twelve partitions, a thirteenth active consumer in the same group cannot receive its own partition assignment.</p>
+    <p>Within one partition you do not manually parallelize ordered work without extreme care, because handing messages to multiple threads can reintroduce out-of-order completion even though polling order was correct.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What if you must reprocess a topic from scratch?</summary>
+  <div class="answer">
+    <p>First decide whether you are rebuilding a new read model or mutating the production state machine. Rebuilding a fresh projection is usually safe because it starts empty and consumes history forward. Replaying into an already-mutated production database is much more dangerous.</p>
+    <p>In the second case, old events arrive in partition order but out of context. A job already at sequence 9 may suddenly see sequence 1 again. Without stored sequence numbers or idempotent full-state events, the consumer cannot tell replay from new work.</p>
+    <p>This is the bridge to Part 8: either events carry enough state or sequence information to be applied harmlessly, or the consumer stores last-processed sequence numbers and rejects backwards movement.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A topic grows from 12 to 24 partitions. What happens to key-to-partition mapping for future writes?</p>
+  <ol>
+    <li>Nothing changes because keys remember their old partition forever.</li>
+    <li>All keys move to partition zero.</li>
+    <li>Ordering is preserved globally across old and new partitions.</li>
+    <li>Many keys may hash to different partitions because the modulo partition count changed.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. During a rebalance, a consumer processed a record's business effect but crashed before committing the offset. What should the new owner expect?</p>
+  <ol>
+    <li>The record will never be delivered again because its effect happened.</li>
+    <li>The record can be redelivered from the last committed offset, so duplicate processing must be detected downstream.</li>
+    <li>Kafka will inspect the database and skip the record.</li>
+    <li>The partition is permanently unusable.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. What ordering guarantee can you rely on across two different Kafka partitions?</p>
+  <ol>
+    <li>No cross-partition ordering guarantee; order is defined only within each partition.</li>
+    <li>Messages with smaller keys always come first.</li>
+    <li>The earliest timestamp is always processed first.</li>
+    <li>The consumer group globally serializes all partitions.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; D.</strong> Standard keyed partitioning is a hash modulo the current partition count, so changing the count changes many mappings. Option A is the comforting myth. Option B is not how hashing works. Option C is impossible because Kafka does not provide a global ordering across partitions.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> Kafka knows offsets, not your database side effects. Since the offset was not committed, the record is eligible for redelivery. Option A confuses business effect with consumption position. Option C invents integration Kafka does not have. Option D is operational nonsense; rebalances are routine.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Two partitions are independent logs. Keys, timestamps, and consumer groups do not create a universal order across them. This is why key design is the real ordering design.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 7. Say "next" for Part 8: Move-Forward-Only State Machines.</p>
+</main>
+</body>
+</html>

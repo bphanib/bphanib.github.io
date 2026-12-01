@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webhooks - Part 1: The Big Picture</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 1</h1>
+<p class="sub">The Big Picture: what a webhook is, why delivering one is much harder than it looks, and the pieces of the engine. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li class="now">Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li>Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li>Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li>Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li>Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li>Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li>Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the courier who keeps coming back</h3>
+<p>Think about how a package delivery works. You order something online. The shop does not wait for you to call and ask "is my package ready?" every hour. Instead, the shop <em>sends it to you</em>.</p>
+<p>Now here is the important part. When the courier arrives and you are not home, he does not throw the package in the bin. He comes back tomorrow. And the next day. He keeps trying, because the shop made a promise: <strong>this package will reach you</strong>.</p>
+<p>But notice something. Sometimes the courier rings twice by mistake. Sometimes you get a delivery notice even though the first one is still on your door. Duplicates happen. The promise was never "exactly one ring of the bell". The promise was "you will get your package". It is your job to notice you already signed for it.</p>
+<p>That is exactly the promise a webhook delivery engine makes. And this whole course is about what it takes to keep that promise when you are delivering millions of packages a day to thousands of different doors.</p>
+
+<h3>What is a webhook, in plain words?</h3>
+<p>Normally, when your app wants to know something, it <em>asks</em>. "Has the payment gone through?" "Has the payment gone through?" Asking again and again is called <strong>polling</strong>, and it is wasteful, like a child in the back seat asking "are we there yet?" every two minutes.</p>
+<p>A <strong>webhook</strong> flips this around. The customer says to the service: "Don't wait for me to ask. When something happens, <em>you</em> call <em>me</em>." The customer gives the service a URL — basically a phone number for their server. When the event happens, the service makes an HTTP POST to that URL with the news inside.</p>
+
+<pre>
+  Polling:    customer ----&gt; "anything new?" ----&gt; service        (customer asks, again and again)
+  Webhook:    service  ----&gt; POST payment.done ---&gt; customer's URL   (service calls once it happens)
+</pre>
+
+<p>Real examples you have probably used without noticing:</p>
+<ul>
+  <li>Stripe tells your shop "payment succeeded" the moment it happens.</li>
+  <li>GitHub tells your CI system "someone pushed code" so tests start at once.</li>
+  <li>Slack tells your app "a user typed /deploy".</li>
+</ul>
+
+<p>And a <strong>notification</strong> is the same idea, just delivered to a human instead of a server: an email, an SMS, a push notification on your phone. Same engine, different door. That is why this topic covers both.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Endpoint</span>
+  <p>An <strong>endpoint</strong> is the URL the customer gives you — the address where their server waits for your calls. Like the delivery address on a package. Each customer registers one or more endpoints.</p>
+</div>
+
+<h3>Why is this hard? The door belongs to someone else</h3>
+<p>Here is the thing that makes webhooks different from everything else you have built.</p>
+<p>When you call your own database, your own cache, your own service — those are <em>your</em> machines. You control them. If they are slow, you can fix them.</p>
+<p>A webhook endpoint is <strong>someone else's server</strong>. You do not control it. And it will be every flavor of broken:</p>
+<ul>
+  <li>It is <strong>down</strong> because the customer is deploying. For three hours. On a Tuesday.</li>
+  <li>It is <strong>slow</strong> — it takes 30 seconds to answer, because the customer wrote it badly.</li>
+  <li>It is <strong>gone</strong> — the customer shut down that server months ago and never told you. Yet events keep arriving for it.</li>
+  <li>It is <strong>misbehaving</strong> — it answers 200 OK but then crashes before processing, or it answers errors even though everything is fine.</li>
+  <li>It is <strong>overwhelmed</strong> — the customer is a small shop and your burst of events knocks their little server over. Now <em>you</em> are the attacker.</li>
+</ul>
+<p>And through all of this, you made a promise: the message will be delivered. You cannot fix their server. You can only control how you behave. That is the game.</p>
+
+<h3>Multi-tenant: thousands of customers sharing one engine</h3>
+<p>You do not have one customer. You have thousands. Each tenant registers their own endpoints, and events for all of them flow through the same engine.</p>
+<p>Now the nightmare scenario: tenant A's endpoint dies on Monday morning. Your engine keeps retrying, because you promised delivery. The retries pile up. Thousands, then millions of waiting messages, all for tenant A. If you are not careful, this pile eats all your workers, all your memory, all your queue space — and tenant B's perfectly healthy notifications stop flowing too. Tenant B did nothing wrong, but they are standing in line behind a truck that will never move.</p>
+<p>Sound familiar? It is the noisy neighbor problem from the API gateway course, but worse — because here the "noise" is not the tenant's traffic, it is the tenant's <em>broken door</em>. Part 4 is entirely about this.</p>
+
+<h3>The pieces of the engine</h3>
+<pre>
+  Your services                          Tenants' servers
+  (payments, orders,                     (out of your control)
+   signups, billing)
+       |
+       v
+  +---------+      +-------------+      +-----------+      +----------+
+  | Event   |      |  Queues     |      |  Workers  |      | Endpoint |
+  | intake  | ---> |  (waiting   | ---> | (couriers | ---> | POST     |
+  |         |      |   room)     |      |  who      |      |          |
+  +---------+      +-------------+      |  deliver) |      +----------+
+                                        +-----------+           |
+                                              |                 |
+                                              v                 v
+                                        retry scheduler    success?
+                                        "come back later"  yes: done
+                                                           no:  retry / DLQ
+
+  Control plane: tenants register endpoints, keys, and rules here.
+</pre>
+
+<p><strong>1. Event intake.</strong> Your own services — payments, orders, billing — produce events. The intake accepts them, stores them durably, and figures out which tenants subscribed to which events. Think of it as the shipping counter at the post office: packages come in, get labeled, get sorted.</p>
+
+<p><strong>2. Queues.</strong> A queue is a waiting room for messages. Events wait here until a worker picks them up. Like the sorting area at the back of the post office. The queue is what lets you survive bursts: Black Friday produces 50x events, and instead of crashing, the queue just gets longer and drains over time.</p>
+
+<p><strong>3. Workers.</strong> Workers are the couriers. Each one picks a message, makes the HTTP POST to the tenant's endpoint, and waits for the answer. There are many workers, working in parallel.</p>
+
+<p><strong>4. Retry scheduler.</strong> When delivery fails, the message is not lost. It is scheduled for another attempt later. This is the dispatcher who writes "come back tomorrow at 10" in the delivery log.</p>
+
+<p><strong>5. Control plane.</strong> Where tenants register endpoints, manage signing secrets, pick which events they want, and see delivery history. Same control plane idea as the other courses: humans and rules live here, the hot work happens in the delivery path.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Tenant</span>
+  <p>In this course a <strong>tenant</strong> is one customer of your platform — one company that registered endpoints with you. Slack, Stripe and GitHub are all multi-tenant webhook senders: millions of apps and companies receive their events through the same machinery.</p>
+</div>
+
+<h3>The promise: at least once</h3>
+<p>Now the most important idea in Part 1. What exactly do you promise?</p>
+<p>It sounds like the best promise would be <strong>exactly once</strong>: every message delivered one time, no more, no less. Sadly, over a network, this is impossible. Not "hard" — impossible. Here is why, in one short story:</p>
+<p>Your worker POSTs the event to the tenant's endpoint. The endpoint processes it perfectly, saves it, everything. Then — in the few milliseconds before the "thank you" answer travels back — the network drops. Your worker never hears the answer. What does it see? A failed delivery. What does it do? Retry. The tenant now receives the same event a second time.</p>
+<p>Notice: nobody did anything wrong. Everyone behaved perfectly. And you still got a duplicate. No machine can distinguish "the other side failed before processing" from "the other side succeeded but the answer got lost". This is fundamental — it is not a bug you can engineer away.</p>
+<p>So the honest promise is <strong>at least once</strong>: every event will be delivered one or more times. We will dig into what this means in Part 2, and the consequences follow:</p>
+<ul>
+  <li><strong>You must retry.</strong> That is the "at least" part.</li>
+  <li><strong>Duplicates will happen.</strong> That is the price of the first part.</li>
+  <li><strong>The receiver must cope.</strong> Handling the same event twice without charging the customer twice has a name — <strong>idempotency</strong> — and Part 7 is about it.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Interview gold</span>
+  <p>When an interviewer asks "exactly-once or at-least-once?", do not just say "at-least-once". Tell the two-millisecond story. Showing you understand <em>why</em> exactly-once is impossible over a network is worth more than any tool name.</p>
+</div>
+
+<h3>The journey of one event</h3>
+<p>Let us follow one event — "payment 123 succeeded" for tenant Acme — through its life:</p>
+<ol>
+  <li><strong>Born.</strong> The payment service creates the event. Intake stores it durably and puts a delivery task on the queue. (It must store first — a queue alone is not enough, Part 2 explains why.)</li>
+  <li><strong>Picked up.</strong> A worker takes the task and POSTs to Acme's endpoint with a timeout — say 10 seconds. Never wait forever; a slow endpoint would hold your worker hostage.</li>
+  <li><strong>Happy path.</strong> Acme answers 200 in 80 milliseconds. Done. The delivery is recorded, the task is deleted.</li>
+  <li><strong>Sad path.</strong> Timeout, or a 500 error, or a connection refused. The worker hands the task to the retry scheduler: "try again, but not immediately — give them time to recover."</li>
+  <li><strong>Retries.</strong> Each failure means a longer wait: a minute, then five, then thirty. (The exact shape of those waits is Part 3.)</li>
+  <li><strong>End of the road.</strong> After some number of attempts or hours, the engine gives up and moves the event aside — into the <strong>dead letter queue</strong>, the package room for undeliverable mail. Nothing is silently dropped. (Part 5.)</li>
+</ol>
+
+<h3>The shape of the load</h3>
+<table>
+  <tr><th>Property</th><th>What it looks like</th><th>Why it matters</th></tr>
+  <tr><td><strong>Event traffic</strong></td><td>Spiky. Quiet nights, insane peaks</td><td>The queue absorbs peaks; workers do not need to be sized for the worst second</td></tr>
+  <tr><td><strong>Endpoint health</strong></td><td>Mostly fine, some always broken</td><td>A small number of dead endpoints can generate most of your retry load</td></tr>
+  <tr><td><strong>Latency expectation</strong></td><td>Seconds, not milliseconds</td><td>Webhooks are "fast mail", not "instant messages". This looseness is a gift — it lets you batch, queue, and retry</td></tr>
+  <tr><td><strong>Ordering</strong></td><td>Receivers want it, networks break it</td><td>Retries mean event 2 can arrive before the retry of event 1. Another thing receivers must cope with</td></tr>
+</table>
+
+<h3>The five hard problems, previewed</h3>
+<p>Everything in this course exists to answer five questions. Keep them in mind as a map:</p>
+<ul>
+  <li>How do you make sure nothing is ever lost, even when your own machines crash? (Part 2)</li>
+  <li>How do you retry in a way that helps instead of making things worse? (Part 3)</li>
+  <li>How do you keep one tenant's dead endpoint from blocking everyone else's mail? (Part 4)</li>
+  <li>What do you do when delivery is truly impossible? (Part 5)</li>
+  <li>How does the receiver know the message is really from you, and not an attacker knocking on their door? (Part 6)</li>
+</ul>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Webhook</strong> = the service calls the customer's URL when something happens, instead of the customer polling. Notifications are the same engine aimed at humans.</li>
+    <li><strong>The hard part:</strong> endpoints belong to other people. They will be down, slow, gone, or misbehaving — and you cannot fix them.</li>
+    <li><strong>The promise is at-least-once.</strong> Exactly-once is impossible over a network because a success answer can be lost after processing — so retries create duplicates and receivers must handle them.</li>
+    <li><strong>The pipeline:</strong> intake (store durably) &rarr; queue &rarr; workers POST with timeouts &rarr; retry scheduler on failure &rarr; dead letter queue at the end.</li>
+    <li><strong>Multi-tenant danger:</strong> one tenant's dead endpoint generates endless retries that can starve every other tenant.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "A webhook engine is a reliable courier system: events are durably stored, queued, and delivered by workers with timeouts, and because exactly-once delivery is impossible over a network, we promise at-least-once and design everything — retries, fair queuing, DLQs — around the failures of endpoints we do not control. The receiver copes with duplicates through idempotency, and we sign payloads so they can trust the caller."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why exactly-once delivery is impossible — prove it to me.</summary>
+  <div class="answer">
+    <p>Walk through the two-millisecond story with me.</p>
+    <p>My worker sends the event. Your server receives it, saves it, charges the card — fully processed. Now your server sends back "200 OK". And that answer is lost — a cable is unplugged, a router reboots, it does not matter why.</p>
+    <p>From my worker's point of view, this is <em>indistinguishable</em> from your server crashing <em>before</em> processing. Both look like "no answer". If I retry, a processed event is processed twice. If I do not retry, an unprocessed event is lost forever. There is no third option, and no way to tell which world I am in.</p>
+    <p>This is a version of a famous problem in distributed systems — two armies trying to agree on attack time over messenger paths that can lose messages. No finite number of messages can guarantee agreement. The practical answer the industry chose: deliver at-least-once, and make processing safe to repeat. That safety has a name, idempotency, and it is the receiver's half of the contract.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why not just POST the webhook directly from the payment service, synchronously, when the payment completes? Why the whole queue machinery?</summary>
+  <div class="answer">
+    <p>Because then the payment service inherits every problem of every tenant's endpoint, and it has real work to do.</p>
+    <ul>
+      <li><strong>Slowness spreads.</strong> Acme's endpoint takes 30 seconds? The payment worker is now blocked for 30 seconds. Enough of those and the payment service itself falls over — your core business is now held hostage by the worst-written endpoint on the internet.</li>
+      <li><strong>No retry memory.</strong> If the payment service crashes after the POST fails, who remembers to retry? Nobody. The event is gone. A queue remembers.</li>
+      <li><strong>No burst protection.</strong> Black Friday means 50x payments and 50x webhook POSTs at the same second. With a queue, events pile up and drain smoothly. Without one, you must handle the peak or lose events.</li>
+      <li><strong>Fan-out.</strong> One payment event often feeds several endpoints — the tenant's server, their logging service, their email sender. The payment service should not manage any of that.</li>
+    </ul>
+    <p>The queue is a buffer and a memory. The payment service's job is payments; it writes the event once, durably, and moves on. This separation — producer writes once, delivery engine owns the promise — is the heart of the design.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What breaks first when one tenant's endpoint goes down for a full day, if you have a naive single queue?</summary>
+  <div class="answer">
+    <p>Everything, in a predictable order. This is the starvation cascade.</p>
+    <ul>
+      <li>The dead tenant's messages fail, get retried, fail again. Because retries keep them in the system, they pile up instead of draining.</li>
+      <li>Workers spend their time on attempts that cannot succeed. A worker waiting on a dead endpoint's timeout is a worker not delivering healthy traffic.</li>
+      <li>The queue fills with the dead tenant's backlog. If the queue has a size limit, new events for <em>healthy</em> tenants now get rejected or delayed — they are standing behind a truck that will never move.</li>
+      <li>Your storage grows, your workers saturate, and what started as one customer's crashed server becomes <em>your</em> outage, for all your customers.</li>
+    </ul>
+    <p>The scary part: the dead tenant's traffic might be a tiny fraction of your events, yet it can consume most of your engine. Retries amplify failure — each undeliverable message is not one problem, it is ten attempts. This is why Part 4, fair queuing, is not a nice-to-have. It is the difference between one tenant's bad day and everyone's bad day.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Your worker POSTs an event. The tenant's endpoint processes it fully and replies 200 OK — but the reply is lost on the network. The worker retries. What is the correct way to describe this?</p>
+  <ol>
+    <li>A bug in the worker. It should not retry after success.</li>
+    <li>A bug in the tenant's server. It replied too slowly.</li>
+    <li>Expected behavior that no system can prevent. This is why at-least-once implies duplicates.</li>
+    <li>Impossible. HTTP guarantees the reply always arrives.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A tenant complains: "Your webhook arrived twice and we charged our customer twice. Fix your engine." What is the best honest answer?</p>
+  <ol>
+    <li>"You are right, we will turn off retries so this never happens again."</li>
+    <li>"Duplicates are inherent to reliable delivery. Receivers must make processing idempotent — we provide a unique event ID for exactly this. We will show you how."</li>
+    <li>"This cannot happen. Our engine delivers exactly once."</li>
+    <li>"It was a one-time network glitch. It will never happen again."</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. It is Black Friday. Events are arriving at 50x the normal rate. Your workers can deliver at 5x the normal rate at most. With a properly queued engine, what happens?</p>
+  <ol>
+    <li>45x of the events are lost. Nothing can be done.</li>
+    <li>The engine crashes and needs a restart.</li>
+    <li>Events pile up in the queue and are delivered more slowly, then the backlog drains after the peak. Nothing is lost.</li>
+    <li>The engine rejects events for small tenants to protect big ones.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Nobody is at fault — that is the whole point. The worker cannot tell "processed, but the answer was lost" apart from "never processed". Retrying is correct behavior; the duplicate is unavoidable. Option A sounds appealing until you realize not-retrying means events get silently lost whenever the failure happens before processing. Option D is wrong because HTTP runs over networks, and networks lose things.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> Reliability and uniqueness are in tension: the retries that guarantee delivery also cause duplicates. You cannot have "never lost" and "never repeated" at the same time. The professional answer is to make repetition harmless — the receiver uses the unique event ID to recognize and skip duplicates. Option A trades duplicates for lost events, which is worse. Option C is a claim no honest system can make.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> This is exactly what queues are for: they absorb the difference between how fast events arrive and how fast you can deliver. Delivery slows down — webhooks arrive minutes late during the peak — but nothing is lost, and the system catches up when the peak passes. If your answer in an interview is ever "the system falls over and that's just how it is", you are missing the queue. The real design questions are about what limits the queue needs and how to keep the backlog fair — that is Part 4.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 1. Say "next" for Part 2: At-Least-Once Delivery (queues, workers, and duplicates).</p>
+
+</main>
+</body>
+</html>

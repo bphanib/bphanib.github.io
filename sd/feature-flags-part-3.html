@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Flags - Part 3: Delivery</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Feature Flag Service &mdash; Part 3</h1>
+<p class="sub">How flag changes travel from the control plane to every SDK: polling, long polling, SSE, WebSocket, and gRPC. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li>Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li class="now">Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li>Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li>Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li>Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li>Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: waiting for news</h3>
+<p>You are waiting for an important letter. There are three ways to get it.</p>
+<ul>
+  <li><strong>Check the mailbox every hour.</strong> Simple, but most trips find nothing.</li>
+  <li><strong>Stand at the door and ask the postman to wait.</strong> If there is no letter, he waits a little before answering. You waste less time, but you still stand there.</li>
+  <li><strong>Get a phone notification.</strong> When the letter arrives, the delivery office calls you. You do not keep walking to the box.</li>
+</ul>
+<p>Flag delivery has the same choices. The SDK can keep asking. It can ask and wait. Or the service can keep a connection open and push news.</p>
+
+<h3>What is being delivered?</h3>
+<p>Each environment has a stream of <strong>flag versions</strong>. Version 41, then 42, then 43. A version means "the complete state of flags at this point" or "a change since the previous version".</p>
+<p>When a SDK connects, it says: "I know version 41." The service can send:</p>
+<ul>
+  <li>a <strong>snapshot</strong>: the full current state, like handing over the whole notebook; or</li>
+  <li>a <strong>delta</strong>: only what changed, like saying "change page 3, line 2".</li>
+</ul>
+<p>After that, the service sends small deltas as new versions appear. Every message carries a version number. The numbers move forward and never go backward.</p>
+
+<div class="card callout">
+  <span class="tag">New word: snapshot</span>
+  <p>A <strong>snapshot</strong> is a complete copy of all flags for one environment at one version. Think of a photo of the entire shelf. A delta is only the instruction "move this one jar". Snapshots are bigger but easier to recover from.</p>
+</div>
+
+<h3>The menu of delivery choices</h3>
+<table>
+  <tr><th>Method</th><th>Direction</th><th>Protocol</th><th>Reconnect behavior</th><th>Cost shape</th></tr>
+  <tr><td><strong>Short polling</strong></td><td>Client asks, server answers</td><td>Plain HTTP</td><td>Natural: every request is new</td><td>Many mostly-empty requests</td></tr>
+  <tr><td><strong>Conditional polling</strong></td><td>Client asks with a version tag</td><td>HTTP with ETag</td><td>Natural</td><td>Small 304 responses when nothing changed</td></tr>
+  <tr><td><strong>Long polling</strong></td><td>Client asks; server holds the request open</td><td>Plain HTTP</td><td>Client reconnects after each answer or timeout</td><td>Fewer empty replies, but many reconnects</td></tr>
+  <tr><td><strong>SSE</strong></td><td>Server pushes to client only</td><td>Plain HTTP response that stays open</td><td>Built-in browser reconnect with Last-Event-ID</td><td>One held connection per SDK</td></tr>
+  <tr><td><strong>WebSocket</strong></td><td>Two-way after upgrade</td><td>WebSocket over HTTP upgrade</td><td>Client library must implement it</td><td>One held connection, flexible messages</td></tr>
+  <tr><td><strong>gRPC stream</strong></td><td>Two-way typed stream</td><td>HTTP/2</td><td>Client library must implement it</td><td>Efficient typed stream, good ACK support</td></tr>
+</table>
+
+<h3>Short polling: simple but chatty</h3>
+<p>Short polling means the SDK asks every N seconds: "Any change?" Most of the time the answer is no.</p>
+<p>It is easy to build and easy to debug. It passes through almost every proxy and firewall. But the timing is poor. If you poll every 30 seconds, a kill switch may take up to 30 seconds. If you poll every 2 seconds, the empty traffic explodes.</p>
+
+<h3>Conditional polling: ask smarter</h3>
+<p>HTTP has a useful trick. The server can send an <strong>ETag</strong> with a response. Think of it as a version sticker on a photocopy. Next time the client says: "I already have the copy with sticker v42. Send it only if it changed." It uses the <code>If-None-Match</code> header.</p>
+<p>If nothing changed, the server replies <strong>304 Not Modified</strong>: "your copy is still good." That reply is small. The client keeps using its cached copy.</p>
+
+<div class="card callout">
+  <span class="tag">New word: ETag</span>
+  <p>An <strong>ETag</strong> is a version label for an HTTP response. Like the edition number printed on a printed menu. If the edition is unchanged, you do not need a new menu.</p>
+</div>
+
+<h3>Long polling: ask, then wait at the door</h3>
+<p>With long polling, the SDK asks once. If there is no change, the server does not answer immediately. It holds the request open for, say, 30 seconds. If version 43 appears during that time, it answers right away. If not, it returns a timeout answer and the SDK immediately asks again.</p>
+<p>This gives fresher updates than short polling, while still using normal HTTP requests. But each waiting request still costs a connection or worker somewhere, and the client reconnects again and again.</p>
+
+<h3>SSE: a one-way radio over plain HTTP</h3>
+<p><strong>SSE</strong> means Server-Sent Events. The client opens one HTTP request. Instead of ending, the response stays open and the server writes small events into it over time.</p>
+<pre>
+event: flags
+id: 43
+data: {"kind":"delta","version":43}
+
+event: flags
+id: 44
+data: {"kind":"delta","version":44}
+</pre>
+<p>It is one-way: server to client. That is enough for flag updates. Browsers understand SSE natively and automatically reconnect if the connection drops. They also send the last received event id as <code>Last-Event-ID</code>, so the server can resume after version 43 instead of sending everything again.</p>
+<p>SSE is a good fit for browsers and simple server SDKs. It is just HTTP, so many proxies accept it. The main weakness is that the client cannot easily send rich messages back on the same stream.</p>
+
+<h3>WebSocket and gRPC streams</h3>
+<p><strong>WebSocket</strong> turns a connection into a two-way pipe. Either side can send messages at any time. It is flexible, but you must design your own message format, reconnect logic, and resume logic.</p>
+<p><strong>gRPC streaming</strong> uses HTTP/2 and typed messages. A server stream can push updates. A bidirectional stream also lets the SDK say: "I received version 44" or "I am missing version 43." That ACK/NACK feedback is very useful.</p>
+
+<div class="card callout">
+  <span class="tag">New word: ACK and NACK</span>
+  <p>An <strong>ACK</strong> is an acknowledgement: "I got it." A <strong>NACK</strong> is a negative acknowledgement: "I did not get it, send again." Like confirming a delivery or reporting a missing parcel.</p>
+</div>
+
+<h3>Versions, gaps, and resync</h3>
+<p>Messages must carry monotonically increasing version numbers. Monotonic means they only move forward: 41, 42, 43.</p>
+<p>A SDK that knows version 41 expects 42 next. If it receives 43, something is missing. Maybe a packet was lost or the connection dropped and resumed badly. The SDK must not guess. It asks for the missing range, or it downloads a fresh snapshot.</p>
+<pre>
+SDK state: applied version 41
+incoming message: version 43
+
+43 is not 42
+therefore a gap exists
+resync from snapshot or ask for versions 42 and 43
+</pre>
+<p>Never apply version 43 as if 42 did not matter. A delta often depends on the previous state. Missing one is like missing a page in instructions for building furniture.</p>
+
+<h3>Streams die quietly</h3>
+<p>A stream can look open but be dead. This is called <strong>half-open</strong>: one side thinks the connection exists, while the other side is gone. Like a phone call where the line silently drops and you keep talking to nobody.</p>
+<p>Proxies and load balancers also kill idle connections. A common idle timeout is around 60 seconds, though the exact value depends on the platform. If no bytes flow, the middle box forgets the connection.</p>
+<p>So the server sends <strong>heartbeats</strong>: tiny messages or pings that mean "still here". The client also uses a read timeout: "if I hear nothing for 90 seconds, even a heartbeat, I reconnect." Heartbeats keep middle boxes awake and make silent death visible.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: no heartbeat</span>
+  <p>If flags change rarely, a stream can be silent for hours. Silence is normal business, but it looks exactly like a dead connection. Heartbeats separate "no news" from "no connection".</p>
+</div>
+
+<h3>Use a safety net</h3>
+<p>Streaming is fast, but do not trust it blindly. Add a slow periodic poll, perhaps every few minutes or tens of minutes. If the stream missed something, the poll notices that the server version is newer and repairs the SDK.</p>
+<p>This is belt and suspenders. The stream gives seconds-level freshness. The poll gives eventual repair even if the stream logic has a bug.</p>
+
+<h3>Phones, browsers, and servers choose differently</h3>
+<ul>
+  <li><strong>Phones:</strong> a held connection keeps radios awake and drains battery. Often prefer less frequent polling, or a push notification that wakes the app for important changes.</li>
+  <li><strong>Browsers:</strong> SSE is convenient because the browser already knows how to reconnect and send Last-Event-ID.</li>
+  <li><strong>Servers:</strong> SSE, WebSocket, or gRPC can all work. gRPC is attractive when you want typed messages and ACKs. SSE is attractive when you want simple HTTP.</li>
+</ul>
+
+<h3>How to choose in an interview</h3>
+<p>Say the decision depends on freshness and scale. For a small internal system, conditional polling every 30 seconds may be enough. For 100,000 server SDKs that need a kill switch in seconds, use streaming plus a slow poll. Do not say "WebSocket because it is real-time" and stop. Name versions, resume, heartbeats, reconnect, and the safety net.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Short polling</strong> is simple but wasteful; <strong>ETag/304</strong> makes empty polls cheap.</li>
+    <li><strong>Long polling</strong> reduces delay by holding each request open for a while.</li>
+    <li><strong>SSE</strong> is server-to-client over plain HTTP and has browser reconnect plus Last-Event-ID.</li>
+    <li><strong>WebSocket and gRPC</strong> are two-way; gRPC adds typed messages and clean ACK/NACK behavior.</li>
+    <li><strong>Every message has a version.</strong> Detect gaps, resync, send heartbeats, and keep a slow poll as a safety net.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I would deliver flag updates over a versioned stream, using SSE or gRPC depending on the client, and resume from the last received version after reconnect. I would add heartbeats, client read timeouts, gap detection, and a slow polling safety net because streams can fail silently."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why not just poll every 10 seconds?</summary>
+  <div class="answer">
+    <p>Do the math. With 100,000 SDKs polling every 10 seconds, the service receives 10,000 requests per second, all day and night. Most say "nothing changed". Conditional requests make each reply cheap, but the request count is still huge.</p>
+    <p>A stream holds 100,000 connections instead. That has its own cost, but traffic happens mainly when a flag actually changes. The trade is constant request churn versus held-connection management. At small scale polling is fine. At large scale with seconds-level freshness, streaming usually wins.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. A stream silently stops delivering updates. How do you notice?</summary>
+  <div class="answer">
+    <p>Heartbeats are the first signal. If no event and no heartbeat arrives within the read timeout, the client assumes the connection is dead and reconnects.</p>
+    <p>The slow poll is the second signal. It asks for the current version or ETag every few minutes. If the server is at version 50 and the stream only delivered 47, the SDK knows it is behind and resyncs. Metrics should also show stream reconnects, last event age, and applied version lag.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you choose between SSE, WebSocket, and gRPC?</summary>
+  <div class="answer">
+    <p>SSE when server-to-client push is enough and plain HTTP simplicity matters, especially in browsers. WebSocket when you need flexible two-way messages over one connection and can implement your own protocol. gRPC streaming when you want typed contracts, efficient HTTP/2 streams, and explicit ACK or NACK messages.</p>
+    <p>For flags, the core need is mostly server-to-client. So I start with SSE unless the SDK needs rich feedback or the company already operates gRPC well.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A browser SSE connection received events with ids 41 and 42, then disconnected. On reconnect it sends Last-Event-ID: 42. What should the server do?</p>
+  <ol>
+    <li>Start again from event 1 because reconnects are unsafe.</li>
+    <li>Ignore the header because SSE cannot resume.</li>
+    <li>Send missed events after 42, or a snapshot if those events are no longer available.</li>
+    <li>Close the connection because the client is already current.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A load balancer drops idle connections after about 60 seconds. Flag changes happen only once per hour. What is the direct risk?</p>
+  <ol>
+    <li>The stream is silently broken unless heartbeats or pings keep it active and the client uses a read timeout.</li>
+    <li>The flags become inconsistent because hashes expire.</li>
+    <li>The SDK starts evaluating rules remotely.</li>
+    <li>The server must use WebSocket instead of HTTP.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A conditional poll receives HTTP 304 Not Modified. What does it mean?</p>
+  <ol>
+    <li>The server is down.</li>
+    <li>The cached flags are deleted.</li>
+    <li>The client must download the full snapshot.</li>
+    <li>The client's cached version is still current, so it should keep using it.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Last-Event-ID exists so the server can resume after the last received event. A wastes bandwidth and B throws away the main resume feature. D is wrong because the client may have missed events after 42 during the disconnect.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> Idle middleboxes can drop quiet streams. Heartbeats keep the connection active, and a read timeout helps the client notice a half-open stream. B and C have no connection to the idle timeout. D is wrong because WebSockets can also be dropped when idle.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> 304 means "not modified": the ETag still matches, so the cache is valid. A and B are unrelated status meanings. C is the opposite of the optimization.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 3. Say "next" for Part 4: Streaming at Scale.</p>
+</main>
+</body>
+</html>

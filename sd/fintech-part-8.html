@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 8: Move-Forward-Only State Machines</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 8</h1>
+<p class="sub">How per-job sequence numbers and atomic conditional updates make Kafka redelivery and replay survivable. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li class="now">Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the inspector's punch card</h3>
+<p>Imagine a train passenger whose ticket is punched at every station. The punches are numbered: 1, 2, 3, 4. The inspector does not just look at the shape of the punch. He looks at the number.</p>
+<p>If he sees punch 2 again, he knows the passenger is re-showing an old punch. Nothing new happened; ignore it. If the last punch he recorded was 2 and the next one is 3, all is well. If he suddenly sees punch 7, something is wrong: punches 3 through 6 are missing. And if someone tries to present punch 1 after punch 6, that is backwards movement. You never accept it.</p>
+<p>That punch number is your per-job sequence number. It converts vague event delivery into a precise question: is this the next thing I have not applied, something I already applied, or evidence of a gap?</p>
+
+<div class="card callout">
+  <span class="tag">New word: move-forward-only state machine</span>
+  <p>A move-forward-only state machine is consumer logic that accepts state changes only in a valid forward order. Duplicates are ignored, future gaps are not silently applied, and backwards transitions are rejected.</p>
+</div>
+
+<h3>Store the sequence where the state lives</h3>
+<p>The consumer keeps a small piece of state next to the entity it is mutating.</p>
+<pre>job_id              last_processed_seq    status
+------------------  ------------------    ---------
+job-123                              4    SETTLED</pre>
+<p>Every event for that job carries a sequence number assigned by a single authority. When an event arrives, compare its sequence with the stored one.</p>
+<table>
+  <tr><th>Incoming sequence</th><th>Meaning</th><th>Action</th></tr>
+  <tr><td><code>seq &lt;= last</code></td><td>Duplicate, replay, or backwards movement</td><td>Do not apply the effect again; acknowledge or reject according to policy.</td></tr>
+  <tr><td><code>seq == last + 1</code></td><td>Exactly the next expected event</td><td>Apply the business effect and advance the sequence in one transaction.</td></tr>
+  <tr><td><code>seq &gt; last + 1</code></td><td>Gap</td><td>Do not silently apply; reject and rely on replay, or buffer briefly with a hard bound.</td></tr>
+</table>
+<p>The important design choice is that sequence state lives in the same database as the business state. If you store it in consumer memory, a restart forgets it. If you store it in a separate system without atomicity, crashes can split the effect from the sequence update. We learned that lesson in Part 6.</p>
+
+<h3>The conditional update is the money mechanism</h3>
+<p>Here is the trick that makes the design survive concurrent consumers.</p>
+<pre>UPDATE job_state
+SET last_processed_seq = 5,
+    status = 'SETTLED'
+WHERE job_id = 'job-123'
+  AND last_processed_seq = 4;</pre>
+<p>The update says: "advance this job from 4 to 5 only if the database still says it is at 4." This is optimistic concurrency, exactly the same spirit as the version column in Part 3.</p>
+<p>Now imagine two consumers racing after a rebalance. Both receive sequence 5. Both try to apply it. Both execute the conditional update. Exactly one can find the row at sequence 4 and move it to 5. The other updates zero rows because the row is already at 5. Zero rows is not a mysterious failure; it is proof that someone else already applied this step. The loser skips the effect and treats the message as duplicate or concurrent work.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: checking the sequence before the transaction is not enough</span>
+  <p>If you read <code>last_processed_seq</code> and later write without a conditional <code>WHERE</code>, two consumers can both pass the read and both apply the effect. The sequence check must be part of the atomic write.</p>
+</div>
+
+<p>And the business effect must be in the same transaction as this update. If the event credits an account, the ledger entries, balance update, and sequence advancement commit together. Otherwise a crash can leave the money moved while the sequence did not advance, or the sequence advanced while the money did not move. Both are corruption because the next redelivery cannot be interpreted safely.</p>
+
+<h3>Sequence is necessary, but not sufficient: validate legal transitions</h3>
+<p>Sequence numbers tell you order. They do not tell you whether the kind of transition makes sense. A payment job might have legal states like this.</p>
+<pre>PENDING &rarr; VALIDATED &rarr; SETTLED
+PENDING &rarr; FAILED
+SETTLED &rarr; REFUND_PENDING &rarr; REFUNDED</pre>
+<p>It should not move <code>REFUNDED &rarr; PENDING</code>, <code>FAILED &rarr; SETTLED</code>, or <code>PENDING &rarr; REFUNDED</code> just because a message has the next sequence number. So the consumer keeps an allowed-transition map.</p>
+<pre>allowed = {
+  PENDING:         [VALIDATED, FAILED],
+  VALIDATED:       [SETTLED, FAILED],
+  SETTLED:         [REFUND_PENDING],
+  REFUND_PENDING:  [REFUNDED],
+  REFUNDED:        []
+}</pre>
+<p>This is defense in depth. Sequence protects against delivery disorder. Transition rules protect against semantic nonsense. An illegal transition attempt usually means a bug, a bad producer, or fraud. Do not just drop it quietly and move on; record it and alert. Silent invalid traffic is how small corruptions become large ones.</p>
+
+<div class="card callout">
+  <span class="tag">New word: defense in depth</span>
+  <p>Defense in depth means using multiple independent checks so that one mistake does not become corruption. Here, sequence checks catch replay disorder while transition validation catches semantically illegal movement.</p>
+</div>
+
+<h3>Why this survives rebalancing</h3>
+<p>Remember Part 7's dangerous window: consumer generation A is finishing work while generation B starts from the last committed offset. Kafka can tell you which partition each generation should own, but the database is where business truth lives. The conditional update is the bridge between those worlds.</p>
+<p>Generation A and generation B may both process sequence 5. Kafka cannot stop both from trying in every operational edge case. But only one can atomically change the job row from sequence 4 to 5. The loser sees zero rows and backs off. That is why the sequence defense is not redundant even when Kafka ordering is correct.</p>
+<p>In systems with stronger coordination, you may also hear the word fencing. Fencing means making sure an old generation cannot write after a newer generation has taken over, often by checking a generation or epoch token. You do not need to overcomplicate the interview answer, but you can mention that conditional sequence updates are a practical fencing mechanism for the business effect.</p>
+
+<h3>Handling gaps without corrupting state</h3>
+<p>A gap is the uncomfortable case: last processed is 4, incoming sequence is 7. If you apply it anyway, you may create nonsense. Imagine sequence 5 debited the customer and sequence 6 reserved settlement. Applying sequence 7, "release settlement", without the earlier steps could release money that was never reserved.</p>
+<p>There are two mainstream policies.</p>
+<p><strong>Reject and rely on ordered redelivery.</strong> You do not commit the message as processed. You rely on the missing events being redelivered or replayed first. This is simple and safe when sequences are truly contiguous and the pipeline can recover them.</p>
+<p><strong>Buffer briefly.</strong> You hold sequence 7 in memory or a database buffer while waiting for 5 and 6. This can improve latency when small ordering hiccups are common, but the buffer must be bounded. An unbounded buffer is just a memory leak with optimistic branding.</p>
+<p>The one invalid policy is silent application. A gap means the consumer's story is incomplete. Applying the future without the missing middle destroys the meaning of the state machine.</p>
+
+<h3>Replays: event-carried state versus delta events</h3>
+<p>Suppose operations intentionally replay a topic to rebuild a downstream projection. How painful that is depends on what events contain.</p>
+<p><strong>Event-carried state transfer</strong> means each event carries enough of the resulting state to apply idempotently, such as "job 123 is now SETTLED at sequence 8". Replaying an older full-state event is easier to recognize as backwards movement.</p>
+<p><strong>Delta events</strong> describe a change, such as "add 500" or "mark one retry". Deltas are dangerous to replay unless the consumer has dedupe and sequence protection, because applying the same delta twice changes the result twice.</p>
+<p>Money systems often use both ideas carefully. Ledger movements are recorded as immutable facts with unique transaction identities, while consumer state machines track what has already been applied. The more replayable you want a stream to be, the more uncomfortable you should be with naked deltas.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: sequence numbers need one authority</span>
+  <p>If two producers independently invent sequence numbers for the same job, they can collide or interleave unpredictably. Sequence assignment should come from one authority — a single producer path, a database counter, or a clearly owned aggregate write path.</p>
+</div>
+
+<h3>The mental model to carry</h3>
+<p>Kafka gives you transport order within a partition. The move-forward-only machine gives you application correctness across retries, rebalances, restarts, and replays. The sequence comparison decides whether the event is old, next, or impossible. The conditional database update decides which competing consumer wins. The transition map decides whether the winning event is semantically legal. Together, they make at-least-once delivery survivable.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Store <code>last_processed_seq</code> beside the entity,</strong> not in consumer memory or a non-atomic side system.</li>
+    <li><strong><code>seq &lt;= last</code> is duplicate or backwards;</strong> do not apply it again.</li>
+    <li><strong><code>seq == last + 1</code> is next;</strong> apply effect and advance sequence in one transaction.</li>
+    <li><strong><code>seq &gt; last + 1</code> is a gap;</strong> reject for replay or buffer briefly, never silently apply.</li>
+    <li><strong>The conditional update is the race breaker:</strong> exactly one competing consumer can move the row forward.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I would store a per-aggregate sequence number in the database and advance it with a conditional update in the same transaction as the business effect. That makes duplicates harmless, exposes gaps instead of hiding them, and allows exactly one consumer generation to win a race."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why can you not rely on Kafka ordering alone?</summary>
+  <div class="answer">
+    <p>There are three holes. First, rebalances can make two consumer generations process overlapping messages. Second, redelivery after an uncommitted offset intentionally creates duplicates. Third, operational replays can deliver old ordered events into a database that already contains newer state.</p>
+    <p>None of these violate Kafka's per-partition ordering promise. They are cases where transport order and application state diverge in context.</p>
+    <p>That is why correctness belongs at the point of state mutation. The database sequence check knows what has actually been applied, which is something Kafka cannot know.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Who should assign sequence numbers when events come from multiple sources?</summary>
+  <div class="answer">
+    <p>Ideally, not multiple sources. A sequence is meaningful only if it is a single ordered history for one aggregate. If two independent services both emit sequence 5 for the same job, the number no longer identifies a unique step.</p>
+    <p>The cleanest designs give sequence authority to one writer path: the aggregate service, a database-assigned event counter, or a single producer component. Other systems can send commands or facts to that authority, but they do not independently mint positions in the job's history.</p>
+    <p>If multiple sources are unavoidable, you need a stronger ordering scheme or separate streams per source. Do not pretend that independent counters combine into one sequence just because they are both integers.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you decide between rejecting a gap and buffering it?</summary>
+  <div class="answer">
+    <p>Ask how often small out-of-order arrivals are expected, how quickly missing events can be recovered, and what the cost of delay is. If ordered redelivery is reliable and gaps should be rare, rejecting is simpler and safer.</p>
+    <p>If tiny reordering windows are common because of producer or partitioning behavior, a short bounded buffer can reduce churn. But bounded is the key word. You need a maximum count, maximum age, metrics, and a fallback rejection path.</p>
+    <p>The invariant is unchanged: never apply the future event before the missing middle. The choice is only how patiently you wait for the missing middle.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Two consumers race to apply sequence 5. Both execute <code>UPDATE ... WHERE last_processed_seq = 4</code>. What is the correct outcome?</p>
+  <ol>
+    <li>Both update the row, because both read sequence 4 earlier.</li>
+    <li>Neither updates, because concurrent updates cancel.</li>
+    <li>Exactly one update matches; the other affects zero rows and knows the step was already claimed or applied.</li>
+    <li>The database chooses both winners but merges the effects.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Last processed sequence is 4, and sequence 7 says "release reserved funds". Why is applying it immediately dangerous?</p>
+  <ol>
+    <li>Sequences 5 and 6 may contain the debit and reservation without which release has no valid meaning.</li>
+    <li>Kafka does not allow sequence numbers above 5.</li>
+    <li>All odd sequence numbers are control messages.</li>
+    <li>The release event is always encrypted.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A correctly sequenced event tries to move a job from REFUNDED back to PENDING. What should the consumer do?</p>
+  <ol>
+    <li>Apply it because correct sequence overrides business rules.</li>
+    <li>Silently drop it because terminal states are inconvenient.</li>
+    <li>Delete the job row to prevent further misuse.</li>
+    <li>Reject or quarantine it, record the illegal transition, and alert because it indicates a bug or fraud even if ordering is correct.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> The database evaluates the condition atomically at write time. After the winner moves the sequence to 5, the loser's condition no longer matches. Options A and D ignore atomic row update semantics. Option B is wrong because one transaction can legitimately succeed.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> A gap means the consumer lacks part of the story. Applying a later dependent action can corrupt state because its prerequisites may never have happened. Options B, C, and D invent constraints that have nothing to do with sequence reasoning.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Ordering and semantic legality are separate checks. A backwards transition from a terminal state should never be silently applied or silently ignored. Option A treats sequence as a universal override, and options B and C destroy evidence or data.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Say "next" for Part 9: Transactional Outbox.</p>
+</main>
+</body>
+</html>

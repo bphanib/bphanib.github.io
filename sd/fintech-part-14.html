@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 14: DSA: Sliding Window</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 14</h1>
+<p class="sub">The sliding window pattern taught through rate limiting &mdash; fixed vs sliding windows, weighted counters, and five fintech-flavored problems. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li class="now">Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the shopkeeper's counting tray</h3>
+<p>Imagine a shopkeeper who may serve at most 100 customers per hour &mdash; shop rules. She keeps a tray where each entering customer drops a token. Now, two ways to count.</p>
+<p><strong>Fixed window:</strong> at the top of each hour she empties the tray and starts fresh. Simple &mdash; but watch the loophole. A crowd of 100 can enter at 10:59, the tray empties at 11:00, and another 100 enter at 11:01. Two hundred customers in two minutes, and every rule was technically followed. The boundary leaks.</p>
+<p><strong>Sliding window:</strong> instead, the question is always "how many tokens were dropped in the last 60 minutes ending right now" &mdash; a rolling hour that follows you like a shadow, with no boundary to game. At 11:01, the relevant window is 10:01 to 11:01, which includes both crowds. Accurate &mdash; but now she must remember when each token was dropped, not just count them.</p>
+<p>That trade-off &mdash; simplicity with boundary leaks versus accuracy with memory costs &mdash; is the heart of rate limiting, and it is also a perfect doorway into the sliding window algorithm pattern. This part teaches both at once, because fintech interviews genuinely ask both.</p>
+<div class="card callout"><span class="tag">New word: sliding window (algorithm pattern)</span><p>A technique for problems about contiguous stretches of a sequence: maintain a window defined by two pointers, expand the right edge to include new elements, shrink the left edge when the window becomes invalid, and track your answer as you go. Each element enters and leaves the window once, so what looked like O(n&sup2;) becomes O(n).</p></div>
+
+<h3>Rate limiting precisely: log versus counter</h3>
+<p><strong>Sliding window log</strong> is the exact version: store the timestamp of every request. On each new request, evict timestamps older than 60 seconds, count what remains, decide. Exact &mdash; no boundary effects. But memory is proportional to request volume per key. A million users each with their own window of timestamps is real memory.</p>
+<p><strong>Sliding window counter</strong> is the approximate, O(1)-memory version &mdash; and the weighting math is simpler than it sounds. Keep two counters: the previous fixed minute's count and the current minute's count. When asked "how many requests in the last 60 seconds" at 15 seconds past the minute, estimate like this: 45 of the 60 relevant seconds lie in the previous minute, so count 75% of the previous minute's total, plus 100% of the current minute so far.</p>
+<pre>// At 15s into the current minute:
+estimate = prevMinuteCount * (45.0 / 60) + currentMinuteCount
+// The previous minute's requests are assumed spread evenly &mdash;
+// true on average, wrong in bursts. That is the approximation.</pre>
+<div class="card warn"><span class="tag">Trap: the evenly-spread assumption</span><p>The weighted counter assumes the previous minute's requests were uniformly distributed. If 90 requests all arrived in the last second of the previous minute, the estimate undercounts massively &mdash; you think the window holds fewer than it does. Accuracy is worst exactly when traffic is bursty, and traffic is bursty exactly when rate limiting matters. For protecting cheap downstream APIs, fine. For money-movement throttles, prefer the exact log or accept over-counting in the safe direction.</p></div>
+
+<h3>The algorithm template</h3>
+<p>Every sliding window problem is the same skeleton. Expand right; while the window is invalid, shrink left; update the answer. Memorize this shape, not individual solutions:</p>
+<pre>int left = 0;
+for (int right = 0; right &lt; n; right++) {
+  include(arr[right]);                    // expand
+  while (windowIsInvalid()) {             // shrink until valid
+    remove(arr[left]);
+    left++;
+  }
+  best = Math.max(best, right - left + 1);  // or min, or sum
+}</pre>
+<p>Why this is O(n): each pointer only moves right, and each element is added once and removed once. The brute force &mdash; checking every start and every end &mdash; is O(n&sup2;) or worse, and the entire optimization is refusing to re-examine pairs you have already implicitly ruled out. In interviews, say the brute force first, out loud, before optimizing. It shows the optimization is a choice, not luck.</p>
+
+<h3>Five problems, fintech flavor</h3>
+<h3>1. Logger rate limiter &mdash; dedupe messages within 10 seconds</h3>
+<p>A fraud-detection system fires alerts, but the same alert repeated within 10 seconds should be suppressed. Design: a hashmap from message to the last timestamp it was printed. On each message: if absent, or now minus last timestamp is at least 10, print and update; otherwise suppress. O(1) per message. The follow-up is memory &mdash; old entries need eviction, which is itself a tiny sliding window problem.</p>
+
+<h3>2. Design a hit counter &mdash; hits in the last 5 minutes</h3>
+<p>Count hits in a rolling 300-second window. The classic answer: a circular buffer of 300 buckets, one per second, each holding a count and its timestamp. A hit increments the current second's bucket (resetting it first if its timestamp is stale). Queries sum buckets &mdash; or maintain a running total, adding new hits and subtracting buckets as they age out. O(1) memory, O(1) per operation with the running total. This is the sliding window counter made concrete &mdash; and you can now see it is the array version of exactly the same trade-off as the rate limiter.</p>
+
+<h3>3. Maximum sum subarray of size k &mdash; the warm-up</h3>
+<p>Given daily profit-and-loss figures, find the best k-day stretch. Window of fixed size k: sum the first k, then slide &mdash; add the element entering on the right, subtract the one leaving on the left, track the max. Each step O(1), total O(n). Brute force recomputes each window's sum: O(nk). Say both.</p>
+
+<h3>4. Longest substring without repeating characters</h3>
+<p>The canonical variable-size window. Keep a map of each character's last-seen index. Expand right; when the new character was last seen inside the current window, jump the left edge past that occurrence. Track the max length. Java sketch:</p>
+<pre>int longestUnique(String s) {
+  Map&lt;Character, Integer&gt; lastSeen = new HashMap&lt;&gt;();
+  int left = 0, best = 0;
+  for (int right = 0; right &lt; s.length(); right++) {
+    char c = s.charAt(right);
+    if (lastSeen.containsKey(c)) {
+      left = Math.max(left, lastSeen.get(c) + 1);  // never move backwards
+    }
+    lastSeen.put(c, right);
+    best = Math.max(best, right - left + 1);
+  }
+  return best;
+}</pre>
+<p>The detail that trips everyone: <code>Math.max(left, ...)</code> &mdash; the last occurrence might be behind the current left edge, and moving left backwards corrupts the window. Expect the interviewer to probe exactly there.</p>
+
+<h3>5. Burst detection &mdash; max events in any 60-second window</h3>
+<p>The genuinely fintech-flavored one: given a sorted list of transaction timestamps for an account, find the maximum number of events in any 60-second window &mdash; real fraud systems watch for exactly this kind of burst. Sorted timestamps, two pointers: expand right; while <code>timestamps[right] - timestamps[left] &gt;= 60</code>, advance left. The window size at each step is a candidate. O(n) after the sort.</p>
+<pre>int maxBurst(int[] t) {           // t sorted ascending, seconds
+  int left = 0, best = 0;
+  for (int right = 0; right &lt; t.length; right++) {
+    while (t[right] - t[left] &gt;= 60) left++;
+    best = Math.max(best, right - left + 1);
+  }
+  return best;
+}</pre>
+<p>Notice this is the exact sliding window log, computed offline over recorded data. The online rate limiter and the offline fraud detector are the same algorithm wearing different clothes &mdash; say that sentence in the interview and watch the interviewer nod.</p>
+
+<h3>Complexity honesty and narration</h3>
+<p>The pattern earns its keep when brute force re-examines overlapping windows. Checking every 60-second window naively means re-scanning events that overlap massively &mdash; O(n&sup2;). The window trick works because of monotonicity: as the window slides right, validity can only be restored by moving left forward too, never backward. When the interviewer asks "why is this linear", the answer is the two-pointers-never-backtrack argument, not "because sliding window is fast".</p>
+<div class="card callout"><span class="tag">New word: distributed rate limiting</span><p>One rate limiter per machine undercounts when traffic is spread across ten servers &mdash; each sees a tenth. The standard answer: shared counters in Redis (the exact or weighted window logic, centralized), accepting the small race windows that come with it. This is where Part 11's judgment applies: rate limiting fails safe enough to tolerate a cache-tier authority, unlike balances.</p></div>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Fixed window leaks at boundaries:</strong> 100 at 10:59 plus 100 at 11:01 passes every rule. Sliding windows have no boundary to game.</li>
+    <li><strong>Sliding log is exact but memory-hungry; sliding counter is O(1) memory</strong> but assumes the previous window was evenly spread &mdash; worst exactly when traffic bursts.</li>
+    <li><strong>Template:</strong> expand right, shrink left while invalid, track the answer; each element enters and leaves once, hence O(n).</li>
+    <li><strong>Key problems:</strong> logger dedupe (map of timestamps), hit counter (circular buckets), fixed-size max sum, longest unique substring (last-seen index), burst detection (two pointers on sorted timestamps).</li>
+    <li><strong>Narration:</strong> state the brute force first, then optimize &mdash; and the linear-time argument is that neither pointer ever moves backwards.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "The sliding window pattern turns brute-force re-scanning into linear time because each pointer moves only forward &mdash; expand right, shrink left while invalid. For rate limiting, sliding logs are exact but memory-heavy while weighted counters are constant-memory but approximate, and that approximation is worst exactly when traffic is bursty."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Explain exactly where the sliding window counter's approximation error comes from, with numbers.</summary>
+  <div class="answer">
+    <p>The counter knows only two totals &mdash; last minute and this minute &mdash; nothing about when inside the minute requests arrived. Suppose the limit is 100 per minute, last minute had 60 requests, and it is now 30 seconds into the current minute. The estimate weights last minute by half: 60 times 0.5 equals 30 &mdash; the algorithm assumes half of last minute's requests fall inside the trailing 60-second window.</p>
+    <ul>
+      <li><strong>If those 60 requests were evenly spread</strong>, the estimate is right: roughly 30 of them really did fall in the last 30 seconds of the previous minute.</li>
+      <li><strong>If all 60 arrived in the final second of the previous minute</strong> &mdash; a burst &mdash; then all 60 are actually inside the trailing window, but the estimate counts only 30. The limiter undercounts by 30 and admits traffic it should have blocked. Worst-case error is up to half a window's worth of traffic, in either direction.</li>
+      <li><strong>In the other direction</strong>, if all 60 arrived in the first second of the previous minute, none are really in the window but the estimate counts 30 &mdash; the limiter over-blocks honest traffic.</li>
+    </ul>
+    <p>The design response: know which failure direction is safer. Over-blocking is annoying; under-blocking can overload the downstream. Some systems bias the weighting deliberately toward over-counting. Naming that bias choice is a senior answer.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. When does the sliding window log's memory actually blow up?</summary>
+  <div class="answer">
+    <p>Multiply three numbers: keys, rate per key, window size. The log stores one timestamp per request per key per window. For a per-user API limiter with a 60-second window and a limit of 100 requests, a heavily-abusive user costs 100 timestamps &mdash; 800 bytes at 8 bytes each, trivial. But now scale: 10 million active users is 8 GB of timestamps in the worst case, and worst cases arrive exactly when abuse arrives &mdash; attackers maximize precisely the thing you store per unit of.</p>
+    <ul>
+      <li>Worse: the keys themselves multiply when the limiter key is fine-grained &mdash; per user per endpoint, per IP per route. Multiplication is the theme of this whole course and it applies here too.</li>
+      <li>Mitigations: cap stored timestamps at the limit itself &mdash; once you have 100 timestamps in a 100-request window, additional ones are irrelevant, so stop storing or stop the request; evict idle keys aggressively; or accept the weighted counter's approximation for the cheap tier of protection and reserve exactness for sensitive endpoints.</li>
+    </ul>
+    <p>The interview shape: memory cost is not a constant footnote, it is proportional to abuse volume &mdash; which means the resource usage of your defense scales with the attack. That sentence alone is worth the question.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How does rate limiting work when your service runs on ten machines behind a load balancer?</summary>
+  <div class="answer">
+    <p>Local counters undercount by the machine count: with round-robin traffic across ten servers, each server's window sees a tenth of a user's true rate, so a limit of 100 per minute effectively becomes 1,000. The options, in increasing order of strictness:</p>
+    <ul>
+      <li><strong>Divide the limit by machine count.</strong> Crude but sometimes acceptable &mdash; works only if traffic really is evenly spread, which it never quite is.</li>
+      <li><strong>Centralize in Redis.</strong> The sliding log or weighted counter logic runs against shared keys in Redis &mdash; one atomic increment-and-check per request. This is the standard answer, and it is exactly the kind of non-authoritative, fail-safe-enough role where Part 11 says Redis belongs. If Redis is down, the failure is degraded protection, not corrupted money.</li>
+      <li><strong>Sticky routing</strong> &mdash; same user always hits the same machine &mdash; makes local counters accurate but creates hot spots and breaks on failover. Rarely the first choice.</li>
+    </ul>
+    <p>And the honest tail: even Redis-backed limiters have small race windows &mdash; check-then-increment is not atomic unless you use a Lua script or the increment itself as the check. For rate limiting, a few extra requests slipping through during a race is acceptable. If it is not acceptable, you are no longer building a rate limiter &mdash; you are building a correctness gate, and different rules apply.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A fixed-window limiter allows 100 requests per hour, resetting on the hour. A client sends 100 requests at 10:59:30 and 100 more at 11:00:30. How many requests were effectively allowed in the two-minute span, and why?</p>
+  <ol>
+    <li>100 &mdash; the second batch counts toward the new hour.</li>
+    <li>200 &mdash; the window boundary resets the count between the two bursts, so the fixed window leaks a 2x burst at every boundary.</li>
+    <li>150 &mdash; the average of the two windows applies.</li>
+    <li>Zero &mdash; rate limiters reject boundary traffic.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. The limit is 100 per minute. Last minute saw 90 requests, all in that minute's final 5 seconds. Now, 30 seconds into the current minute, the weighted counter estimates last-minute usage. What does it assume versus reality?</p>
+  <ol>
+    <li>Assumes 45 of the 90 are in the trailing window; in reality all 90 are &mdash; the limiter undercounts by 45 and may admit traffic it should block.</li>
+    <li>Assumes 90; reality is 45 &mdash; overcounts.</li>
+    <li>The estimate is exact because weights correct for position.</li>
+    <li>Assumes 45; reality is zero &mdash; the limiter over-blocks.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why does the sliding window technique reduce the maximum-burst problem from O(n&sup2;) to O(n)?</p>
+  <ol>
+    <li>Because it uses a hashmap, which is O(1).</li>
+    <li>Because it sorts the timestamps first.</li>
+    <li>Because it caches intermediate sums.</li>
+    <li>Because neither pointer ever moves backwards &mdash; each element enters the window once and leaves once, so total work is bounded by 2n instead of re-scanning every overlapping window.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Both batches pass: the first fills the 10 o'clock window, the reset wipes the count, the second fills the 11 o'clock window. 200 requests in 120 seconds against a 100-per-hour intent. This is not a corner case &mdash; adversarial clients discover boundary timing quickly. Options A and D misunderstand the reset semantics, and C describes a sliding counter, not a fixed window. The leak is precisely why sliding windows exist.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> Thirty seconds in, the weight on last minute is half: 90 times 0.5 equals 45 assumed inside the trailing window. But all 90 arrived in the final 5 seconds &mdash; every one of them genuinely is within the last 60 seconds. Undercount by 45, and the limiter admits roughly 45 requests too many. Option D inverts the scenario &mdash; that would be the burst happening at the minute's start instead. The lesson: the approximation error is worst for bursty traffic, and bursty traffic is the traffic you most needed to catch.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> The complexity argument is the pointer invariant, full stop. Brute force examines every start-end pair &mdash; many overlapping windows re-scan the same elements. Sliding window exploits monotonicity: once an element leaves the window, no future valid window can include it, so there is never a reason to examine it again. Total work is 2n movements regardless of how many windows exist. Option B confuses a preprocessing step with the reason (and unsorted input changes the problem, not the argument); A and C name mechanisms the core pattern does not need.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 14. Say "next" for Part 15: DSA: Hashing and Intervals.</p>
+</main>
+</body>
+</html>

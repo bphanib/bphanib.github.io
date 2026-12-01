@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflows - Part 5: Durable Workflows</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Job Scheduler &amp; Workflow Orchestrator &mdash; Part 5</h1>
+<p class="sub">Histories, replay, determinism, activities, timers, signals, and versioning for processes that survive crashes. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: jobs, workflows, and why one machine's alarm clock fails</li>
+  <li>Part 2 &mdash; Delayed Execution: how to fire millions of timers at the right second</li>
+  <li>Part 3 &mdash; Leases and Heartbeats: recovering work when a worker dies mid-job</li>
+  <li>Part 4 &mdash; Idempotency: making a job safe to run twice</li>
+  <li class="now">Part 5 &mdash; Durable Workflows: multi-step processes that survive any crash</li>
+  <li>Part 6 &mdash; Partition Scaling: spreading millions of jobs across machines</li>
+  <li>Part 7 &mdash; Timeouts, Retries, and Sagas: the reliability details</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: Temporal, Step Functions, and how teams run them</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The recipe book and the save-game file</h3>
+<p>In Part 1, we imagined baking a cake over two days and writing every finished step in a recipe notebook: "batter done, in the fridge, blue bowl." Now make the notebook stricter. After every step you write not only what you did, but also the exact result: "used 420 grams of flour", "the oven was preheated to 175 degrees", "the delivery person took the cake at 4 pm."</p>
+<p>If you faint in the kitchen, your friend does not need to guess. She reads the notebook, reconstructs the current state of the cake, and continues at the next unfinished step.</p>
+<p>A durable workflow is that notebook plus a very stubborn kitchen. It is also like a video game save system. You do not replay every fight you already won every time the power goes out. You load the save file, rebuild the world, and continue.</p>
+
+<h3>What a workflow actually is</h3>
+<p>A workflow is code that coordinates steps over time. For example:</p>
+<ol>
+  <li>charge the customer's card,</li>
+  <li>reserve the inventory,</li>
+  <li>wait up to one day for warehouse confirmation,</li>
+  <li>book shipment,</li>
+  <li>send the confirmation email.</li>
+</ol>
+<p>This does not fit in one normal function call. It may run for seconds or months. Machines will crash during it. Deployments will happen during it. Humans may cancel it while it is waiting. So the orchestrator must remember where the workflow is and what results previous steps produced.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Durable execution</span>
+  <p><strong>Durable execution</strong> means the progress of running code is recorded durably, so execution can continue on another process or machine after a crash. Imagine a musical performance where every finished note is written down; if the violinist is replaced mid-song, the replacement knows exactly where to resume.</p>
+</div>
+
+<h3>The history is the memory</h3>
+<p>The central mechanism is an append-only history, often called an event log. Instead of storing only a mutable field like <code>current_step = 3</code>, the system records facts in order:</p>
+<pre>
+WorkflowStarted(order=99)
+ActivityScheduled(ChargeCard)
+ActivityCompleted(ChargeCard, result=charge ch_123)
+TimerStarted(wait 1 day)
+SignalReceived(user-cancelled)
+ActivityScheduled(RefundCard)
+</pre>
+<p><strong>Append-only</strong> means events are added at the end and old events are not edited. The current state is derived by reading the events, just as your bank balance is derived from the list of deposits and withdrawals. This style is closely related to event sourcing, though you do not need to use that buzzword to explain it.</p>
+<p>Why not simply mutate one row that says "step 3"? Because the details matter. Step 1 may have produced a charge ID needed for refund. A timer may already have been started. A signal may have arrived while the workflow was sleeping. The history is richer and safer than a single mutable note.</p>
+
+<h3>Replay: the trick that makes it work</h3>
+<p>Now comes the concept interviewers use to separate memorization from understanding. Suppose a worker crashes after the charge completes but before booking shipment. Another worker picks up the workflow. How does it know where to continue?</p>
+<p>In systems like Temporal, the new worker re-runs the workflow function from the beginning in a special mode called <strong>replay</strong>. That sounds terrifying &mdash; will it charge the card again? No, because the workflow function does not directly perform side effects. It asks the orchestrator to perform them.</p>
+<p>The replay works roughly like this. The code says, "schedule activity ChargeCard." The worker looks in the history and finds, "ChargeCard already completed with result ch_123." So it does not run the activity again. It feeds the recorded result back into the workflow code. The workflow continues. When the code reaches a point not present in history &mdash; say, scheduling shipment &mdash; that becomes new work.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Replay</span>
+  <p><strong>Replay</strong> means re-running orchestration logic while feeding it the already-recorded answers from history. It is like re-reading a choose-your-own-adventure book using the same choices you wrote down. You reach the same page without opening every door again.</p>
+</div>
+
+<h3>Why determinism is non-negotiable</h3>
+<p>For replay to work, the workflow code must make the same decisions every time it sees the same history. This is called <strong>determinism</strong>. If the code reaches a different branch during replay, the commands it produces no longer match the recorded history, and the workflow cannot safely continue.</p>
+<p>Here is a bad example:</p>
+<pre>
+if random() &gt; 0.5:
+    schedule_activity(send_email)
+else:
+    schedule_activity(send_sms)
+</pre>
+<p>During the original execution, randomness chose email and the history recorded an email activity. During replay on another worker, randomness might choose SMS. Now the code says, "schedule SMS," while the history says, "email happened." The notebook and the cook disagree. The system must stop or fail the workflow rather than corrupting it.</p>
+<p>The same problem applies to direct clock reads. If workflow code calls <code>now()</code> directly, replay at a different wall-clock time may take a different branch. Durable execution systems therefore provide controlled APIs: "workflow time" and "schedule a timer". Their results are recorded in history, so replay receives the same answer that the original execution received.</p>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>Do not put randomness, direct system time, network calls, database reads, or process-local state inside workflow decision logic. Workflow code is the conductor reading the score, not the orchestra making noise. Side effects belong in activities.</p>
+</div>
+
+<h3>Activities: where the real world happens</h3>
+<p>An <strong>activity</strong> is a unit of side-effecting work: charge a card, call a warehouse API, write to a database, send an email. Activities run on workers like ordinary jobs. They can be retried, given timeouts, heartbeated, and made idempotent using everything from Parts 3 and 4.</p>
+<p>The workflow code decides <em>when</em> activities should happen and what to do with their results. The activity does the noisy, unreliable real-world action. This separation is the architectural hygiene of durable execution:</p>
+<table>
+  <tr><th>Workflow code</th><th>Activity code</th></tr>
+  <tr><td>Pure orchestration decisions</td><td>Network calls, database writes, payments, email</td></tr>
+  <tr><td>Must be deterministic</td><td>Can be nondeterministic because results are recorded</td></tr>
+  <tr><td>Replayed after crashes</td><td>Not blindly re-executed if already completed in history</td></tr>
+  <tr><td>Should be small and careful</td><td>Uses retries, heartbeats, idempotency keys</td></tr>
+</table>
+
+<h3>Durable sleep is not a sleeping thread</h3>
+<p>Workflow code often wants to say "wait three days." A beginner imagines a thread sleeping for three days. We already know why that fails: memory dies with the process, and millions of sleeping threads are absurd.</p>
+<p>A durable workflow timer is different. The workflow emits a command: "start a timer for three days." The orchestrator writes that fact into durable history and into its timer system, using the machinery from Part 2. Then the worker can shut down completely. No thread needs to exist. Three days later the timer fires, a worker reloads the workflow history, replays up to that point, and continues as if the workflow had been awake the whole time.</p>
+<p>This is one of the most magical-feeling features of durable execution, and it is just disciplined bookkeeping.</p>
+
+<h3>Signals, queries, and children</h3>
+<p>Real workflows interact with the world while they run.</p>
+<ul>
+  <li><strong>Signal:</strong> an external event delivered into a running workflow, such as "user cancelled" or "warehouse approved". Think of slipping a note under the kitchen door while the recipe is in progress.</li>
+  <li><strong>Query:</strong> a read-only question about current workflow state, such as "which step are we on?" A query must not change the workflow.</li>
+  <li><strong>Child workflow:</strong> a workflow started by another workflow. Useful for fan-out, isolation, or modeling a repeated subprocess, such as running one shipment workflow per package in an order.</li>
+</ul>
+<p>Signals are particularly important because time passes. A three-day workflow cannot be a closed box. Users cancel, approvals arrive, payment states change, and the orchestration must react while preserving its history.</p>
+
+<h3>Versioning: the pain nobody mentions first</h3>
+<p>Now imagine 100,000 workflows are in flight, each halfway through a thirty-day process. You deploy new workflow code. The new code has an extra step near the beginning. When an old workflow resumes, replay uses the old history but the new code emits different commands. The notebook and the recipe no longer match.</p>
+<p>This is the versioning problem. It is not a small deployment detail; it is a direct consequence of replay. Common strategies include:</p>
+<ul>
+  <li><strong>Version-aware branching:</strong> keep compatibility branches in code so old histories still follow the old path.</li>
+  <li><strong>Patching APIs:</strong> frameworks such as Temporal provide mechanisms to mark where a change was introduced, so old executions can remain consistent with their histories.</li>
+  <li><strong>Worker versioning or routing:</strong> keep old workers running old workflow versions until old executions drain.</li>
+  <li><strong>Migrations:</strong> for some systems, explicitly transform or complete old state before switching versions.</li>
+</ul>
+<p>The interview sentence is: "workflow code changes are schema changes for running executions." Treat them with the same care as database migrations.</p>
+
+<h3>A tiny end-to-end example</h3>
+<pre>
+start OrderWorkflow(order 99)
+  -&gt; history records input
+  -&gt; workflow asks to charge card
+  -&gt; activity worker charges card, idempotency key order-99-charge
+  -&gt; result ch_123 is recorded
+  -&gt; workflow asks for durable timer: wait for warehouse cutoff
+worker crashes here; nobody cares
+new worker replays:
+  charge card? already done, result ch_123
+  timer? already started, still waiting
+timer fires
+  -&gt; replay continues and schedules shipment activity
+</pre>
+<p>Nothing here is magic. The magic is the discipline: every meaningful fact enters the history, workflow decisions are deterministic, side effects are isolated into activities, and workers remain replaceable.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Durable execution</strong> records workflow progress in an append-only history so another worker can continue after a crash.</li>
+    <li><strong>Replay</strong> re-runs orchestration logic using recorded results; completed activities are not blindly repeated.</li>
+    <li><strong>Workflow code must be deterministic</strong>: no direct randomness, wall-clock reads, network calls, or process-local decision state.</li>
+    <li><strong>Activities own side effects</strong> and use retries, heartbeats, and idempotency keys; workflow code owns orchestration decisions.</li>
+    <li><strong>Durable timers, signals, queries, and child workflows</strong> model time and interaction; code changes must respect replay versioning.</li>
+  </ul>
+  <div class="script">Say this out loud: "A durable workflow records commands and results in an event history, so after a crash a worker can replay deterministic orchestration code against that history and resume exactly where execution stopped. Side effects live in retried, idempotent activities, while durable timers and signals let the workflow wait and react without holding threads or memory for days."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why must workflow code be deterministic? Explain replay like a story.</summary>
+  <div class="answer">
+    <p>Imagine the workflow as a person following written instructions while events are recorded in a notebook. The first time through, the instructions say to charge the card, the activity completes, and the notebook records the charge result. A crash happens later.</p>
+    <p>A replacement worker does not magically jump into the middle of your programming language stack. It starts the workflow function again, but every time the function asks for something already recorded, the system answers from the notebook instead of redoing the side effect. The function uses those same answers to arrive at the same decision point where the crash happened.</p>
+    <p>If the function is not deterministic, it may make a different decision even though the notebook is the same. Then the system cannot match new commands to old history. Determinism is what makes replay reconstruction valid rather than a parallel universe.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How is "sleep for three days" implemented if no thread sleeps for three days?</summary>
+  <div class="answer">
+    <p>The workflow emits a timer command. The orchestrator writes the timer intent and due time durably, then the execution becomes passive. It consumes no worker thread and no process memory while waiting.</p>
+    <p>The timer system from Part 2 notices when the due time arrives and makes the workflow runnable again. A worker loads the history, replays the deterministic workflow logic up to the wait point, sees that the timer fired, and continues with the next command.</p>
+    <p>The key idea is that durable waiting is state, not a thread. That is why millions of workflows can be sleeping for days at once.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. When should an external event signal an existing workflow instead of starting a new workflow?</summary>
+  <div class="answer">
+    <p>Signal the existing workflow when the event is part of that workflow's continuing story. "User cancelled order 99", "warehouse approved shipment for order 99", and "customer uploaded the missing document" all change decisions inside one ongoing process. The workflow identity already exists, and the event should be added to its history.</p>
+    <p>Start a new workflow when the event begins an independent process with its own lifecycle. A separate chargeback investigation or a new subscription renewal may be related to the order but deserves its own state, timers, retries, and ownership.</p>
+    <p>The test is continuity. If the event answers a question an existing workflow is waiting on, it is probably a signal. If it starts a new question, it is probably a new workflow.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Workflow code calls <code>now()</code> directly and branches differently during replay hours later. What is the problem?</p>
+  <ol>
+    <li>Nothing; clocks always move forward.</li>
+    <li>Replay should always disable branching.</li>
+    <li>The workflow made a nondeterministic decision, so its commands may diverge from the recorded history.</li>
+    <li>The history should delete all timestamps.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A worker crashes after an activity completes but before the workflow continues. On recovery, what should happen?</p>
+  <ol>
+    <li>The activity must always run again from scratch.</li>
+    <li>The workflow state is rebuilt by replay, and the recorded activity result is reused rather than blindly rerunning the activity.</li>
+    <li>The workflow must be cancelled because partial progress is impossible.</li>
+    <li>The activity result is ignored because only the final workflow result matters.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why can editing workflow code break in-flight workflows?</p>
+  <ol>
+    <li>Because old workers dislike new deployments culturally.</li>
+    <li>Because all workflow histories are deleted on every deploy.</li>
+    <li>Because activities cannot be retried after a deploy.</li>
+    <li>Because replay of an old history with new decision logic may emit commands that no longer match that history.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Direct wall-clock reads can produce different decisions at replay time. Durable systems provide recorded workflow time instead. A ignores the replay model, B would make workflows useless, and D destroys evidence rather than fixing determinism.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> The history contains the completed activity result, so replay can continue from the correct point without repeating the side effect. A wastes work and may duplicate effects; C and D throw away exactly the information durable execution exists to preserve.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Versioning is dangerous because old execution histories must remain compatible with the decision logic being replayed. B is false in a correct system, and A and C miss the actual replay mismatch mechanism.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 5. Say "next" for Part 6: Partition Scaling.</p>
+</main>
+</body>
+</html>

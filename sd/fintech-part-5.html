@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 5: Double-Entry Ledger</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 5</h1>
+<p class="sub">How immutable balanced entries, integer money, rounding rules, and FX accounts make bad money states hard to represent. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li class="now">Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: money as water in tanks</h3>
+<p>Imagine a building full of connected water tanks. One tank is a customer account. One is a merchant account. One is a settlement account at a banking partner. One is a fees account. Water never appears from nowhere and never disappears into nowhere. It only moves through pipes from one tank to another.</p>
+<p>Now imagine every pipe transfer is written down as two observations: "minus ten liters from tank A" and "plus ten liters to tank B". If you add every observation for one transfer, the total is zero. Water moved, but the building did not gain or lose water.</p>
+<p>That is double-entry bookkeeping. Money in your system is the water. Accounts are the tanks. Entries are the signed observations. If the total across all entries in one currency ever changes, something is wrong — not commercially wrong, but physics wrong.</p>
+
+<div class="card callout">
+  <span class="tag">New word: double-entry ledger</span>
+  <p>A double-entry ledger records every movement of value as two or more entries whose signed amounts sum to zero for each currency. Money moves between accounts; it is never created or destroyed inside the books.</p>
+</div>
+
+<p>This feels indirect if you are used to storing a balance column on a user row. But that indirectness is exactly the power. A balance column says what the system believes. A ledger says why the system believes it.</p>
+
+<h3>The core rule: every transaction balances</h3>
+<p>Suppose customer account C pays merchant account M 10.00 USD. In minor units, that is 1000 cents. The ledger transaction contains two entries.</p>
+<pre>transaction tx_123: customer pays merchant 10.00 USD
+
+account              amount_minor    currency
+-------------------  ------------    --------
+customer_C                 -1000    USD
+merchant_M                 +1000    USD
+                                  ----
+sum                             0    USD</pre>
+<p>One account goes down, another goes up, and the signed sum is zero. That is the invariant.</p>
+<p>What about a deposit from outside, where money really does enter your platform? It still has a source inside the books. Perhaps the source is a partner settlement account, a bank clearing account, or an external world account. You are not pretending the banking system created money magically. You are modeling the account from which value entered your internal universe.</p>
+<pre>transaction tx_200: card settlement received for customer
+
+account                       amount_minor    currency
+----------------------------  ------------    --------
+partner_settlement                 -100000    USD
+customer_C                         +100000    USD
+                                           ----
+sum                                     0    USD</pre>
+
+<div class="card warn">
+  <span class="tag">Trap: "deposit" does not mean one-sided entry</span>
+  <p>If a customer balance increases and no other account decreases, your books literally say money appeared from nowhere. Even external deposits need a source account such as partner settlement or clearing.</p>
+</div>
+
+<h3>Entries are immutable history</h3>
+<p>Ledger entries are inserted and never edited. Never means never. If yesterday's entry is wrong, you do not update it. You insert a reversal transaction that points back to the original and undoes its effect.</p>
+<pre>original transaction tx_300
+account              amount_minor    currency
+-------------------  ------------    --------
+customer_C                -25000    USD
+merchant_M                +25000    USD
+
+reversal transaction tx_301 reversing tx_300
+account              amount_minor    currency
+-------------------  ------------    --------
+customer_C                +25000    USD
+merchant_M                -25000    USD</pre>
+<p>Why be so strict? Because the mistake is itself part of history. A chargeback dispute, an audit, or a regulatory inquiry may ask: "What did you know, when did you know it, and what exactly did you correct?" If you edit the original row, you destroy evidence and make the past unknowable. If you reverse it, the books tell the true story: first this happened, then we corrected it.</p>
+
+<div class="card callout">
+  <span class="tag">New word: reversal entry</span>
+  <p>A reversal entry is a new ledger entry that undoes the effect of an earlier entry without modifying it. Corrections are additions to history, not rewrites of history.</p>
+</div>
+
+<h3>A practical schema sketch</h3>
+<p>The simplest shape separates the transaction, which groups entries, from the entries themselves.</p>
+<pre>CREATE TABLE ledger_transaction (
+    id              BIGSERIAL PRIMARY KEY,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    type            TEXT NOT NULL,
+    reference       TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ledger_entry (
+    id              BIGSERIAL PRIMARY KEY,
+    transaction_id  BIGINT NOT NULL REFERENCES ledger_transaction(id),
+    account_id      BIGINT NOT NULL,
+    amount_minor    BIGINT NOT NULL CHECK (amount_minor &lt;&gt; 0),
+    currency        CHAR(3) NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ledger_entry_account_idx
+ON ledger_entry (account_id, id);</pre>
+<p>The sign of <code>amount_minor</code> carries direction: negative means value leaves the account, positive means value enters it. Some systems instead use separate debit and credit columns. Both can work, but signed integer amounts make the sum-zero invariant especially direct.</p>
+<p>Do not enforce the sum-zero invariant with only good intentions. At minimum the application service validates it before insert. Stronger systems use transactional validation, stored procedures, generated totals, or reconciliation jobs because the invariant is too important to trust to one code path forever.</p>
+
+<h3>The Money type: integer minor units, never binary float</h3>
+<p>Money must not live in a binary floating-point number. In most languages, this is the famous surprise.</p>
+<pre>0.1 + 0.2 = 0.30000000000000004</pre>
+<p>The reason is not that computers are bad at arithmetic. It is that binary floating point stores fractions in base two. Many tidy decimal fractions, like one tenth, cannot be represented exactly in base two, just as one third cannot be represented exactly as a finite decimal. Each error is tiny. Millions of ledger operations later, tiny errors become unreconciled money.</p>
+<p>So fintech systems usually represent money as an integer count of minor units plus a currency code.</p>
+<pre>class Money {
+    long amountMinor;   // 10035 means 100.35 in a 2-decimal currency
+    String currency;    // "USD", "INR", "JPY"
+}</pre>
+<p>In Java, <code>BigDecimal</code> can also be exact when used carefully, and databases have fixed-precision decimal types. But integer minor units are simple, compact, fast, and exact for addition and subtraction. Whatever representation you choose, binary float is the forbidden one.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: one hundred units is not one hundred units</span>
+  <p><code>100</code> minor units of USD means one dollar because USD has two decimal places. <code>100</code> minor units of JPY means one hundred yen because JPY normally has no minor unit. Some currencies use three decimal places. A raw integer means nothing without the currency exponent.</p>
+</div>
+
+<p>Therefore money equality is currency-aware equality. <code>Money(100, "USD")</code> and <code>Money(100, "JPY")</code> are not the same amount in any meaningful sense. Even operations inside one currency need a lookup table or currency metadata saying how many decimal places the currency uses. Do not scatter hard-coded assumptions like "divide by 100" through the codebase.</p>
+
+<h3>Rounding is a business rule, not an accident</h3>
+<p>Addition and subtraction of minor units are exact. Division, percentages, interest, tax, and fee allocation are not. If a 100-cent fee must be divided across three sub-accounts, exact thirds do not exist in cents. You get 33, 33, and 34 — but which account gets the extra cent?</p>
+<p>That is not a math detail to improvise inside whichever service happens to divide first. It is a business decision that must be written down. Common approaches include allocating the remainder by largest remainder, always assigning remainder to a designated fee or rounding account, or using a stated rounding mode.</p>
+
+<div class="card callout">
+  <span class="tag">New word: rounding mode</span>
+  <p>A rounding mode is the exact rule for converting an unrepresentable decimal into a representable one. <code>HALF_UP</code> rounds 2.5 up to 3, while <code>HALF_EVEN</code> rounds to the nearest even digit, so 2.5 becomes 2 and 3.5 becomes 4. Different rules produce different money outcomes at scale.</p>
+</div>
+
+<p>In interviews, say the uncomfortable part out loud: rounding can create tiny leftovers. Those leftovers must go somewhere explicit — a rounding gain/loss account, a fee account, or a deterministic recipient. If nobody owns the remainder, the ledger eventually stops balancing or the business silently leaks value.</p>
+
+<h3>Foreign exchange: two currencies, two balanced stories</h3>
+<p>Currency conversion is where weak ledger models collapse. Suppose a customer converts 10.00 USD into 9.00 EUR at a recorded rate. You cannot simply write "minus 1000, plus 900" and call the sum zero. Cents and euro cents are different units, so adding them is meaningless.</p>
+<p>Instead, each currency must balance separately, often through conversion or clearing accounts.</p>
+<pre>transaction tx_400: convert 10.00 USD to 9.00 EUR, rate recorded
+
+account                    amount_minor    currency
+-------------------------  ------------    --------
+customer_USD                    -1000      USD
+fx_clearing_USD                 +1000      USD
+customer_EUR                     +900      EUR
+fx_clearing_EUR                  -900      EUR
+
+sum in USD: 0
+sum in EUR: 0</pre>
+<p>The transaction should store the rate used, the source amount, the target amount, and enough reference information to explain the conversion. If spread, fees, or rate movements create a difference, that difference goes to an explicit FX gain/loss or fee account. The word "explicit" is doing all the work: foreign exchange differences are real economic effects, not rounding dust to hide under the table.</p>
+
+<h3>Validation invariants worth writing down</h3>
+<ul>
+  <li>Every ledger transaction has at least two entries.</li>
+  <li>Entries in each currency sum to zero within the transaction.</li>
+  <li>Every entry has exactly one valid currency and a nonzero signed integer amount.</li>
+  <li>Entries are insert-only; corrections are reversal transactions referencing originals.</li>
+  <li>Currency conversion records rate, source amount, target amount, and explicit gain/loss or fee entries.</li>
+</ul>
+<p>These rules turn many categories of corruption into impossible states. That is the real goal of ledger modeling: do not merely detect bad money movement after it happens; shape the data so bad movement cannot be represented at all.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Every transaction has two or more entries</strong> and sums to zero per currency; money moves, it does not appear.</li>
+    <li><strong>Entries are insert-only.</strong> Mistakes are corrected by reversal entries that preserve history.</li>
+    <li><strong>Money is integer minor units plus currency.</strong> Binary floats are forbidden because their tiny representation errors accumulate.</li>
+    <li><strong>Currency exponents differ.</strong> 100 USD cents, 100 JPY units, and 100 KWD fils are not the same kind of quantity.</li>
+    <li><strong>Rounding and FX differences need explicit owners,</strong> usually deterministic allocation rules or gain/loss accounts.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "A double-entry ledger makes money movement a balanced fact: every transaction sums to zero per currency, and external deposits still enter from a settlement or clearing account. I would store immutable signed integer minor units with currency metadata, correct mistakes only through reversals, and make rounding or FX residuals flow to explicit accounts."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why not store only the balance directly and skip all these entries?</summary>
+  <div class="answer">
+    <p>A balance is a conclusion. Entries are evidence. If a customer disputes a balance, "the row says 500" is not an explanation. You need to show which payments, fees, reversals, and settlements produced that number.</p>
+    <p>Entries also let you reconstruct state after bugs. If a balance update was wrong but entries are intact, you can rebuild the balance. If the balance is all you stored, there is nothing to rebuild from.</p>
+    <p>Operationally, audits, chargebacks, reconciliation, and regulatory questions all depend on history. You may absolutely maintain a derived balance for speed — Part 6 is exactly about that — but it should be derived from entries, not replace them.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. An entry posted yesterday is wrong. A support engineer suggests updating the amount in place. What do you do?</summary>
+  <div class="answer">
+    <p>You do not update it. You insert a reversal transaction that references the original transaction and reverses its entries, then post the correct transaction if one is needed.</p>
+    <p>This preserves the true sequence of events. The original mistake happened, it affected balances for some period, and then it was corrected. Editing the original would pretend the mistake never happened and make audits and disputes impossible to reason about.</p>
+    <p>If the mistake affected customer-visible balances, the correction path also needs business review, customer communication rules, and possibly compliance approval. The ledger gives you the evidence; process decides who is allowed to reverse what.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. When a fee or interest calculation does not divide exactly into cents, where does the leftover go?</summary>
+  <div class="answer">
+    <p>Somewhere explicit, according to a written rule. There is no universally correct destination because it is a business and sometimes legal decision.</p>
+    <p>One system may allocate remainders by largest remainder so the largest shares receive the extra cents deterministically. Another may assign all rounding dust to a company rounding gain/loss account. Another may specify <code>HALF_EVEN</code> for interest calculations and <code>HALF_UP</code> for a consumer-facing fee, depending on regulation and contracts.</p>
+    <p>The unacceptable answer is "whatever integer division happens to do". Accidental language behavior is not a rounding policy. The interviewer is listening for deterministic allocation, documented rounding mode, and an explicit account for residuals.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Why is binary floating point dangerous for ledger arithmetic?</p>
+  <ol>
+    <li>It cannot store negative numbers.</li>
+    <li>It cannot represent many decimal fractions exactly, so tiny errors can accumulate across many money operations.</li>
+    <li>It uses too little memory for large balances.</li>
+    <li>It automatically rounds every value to whole units.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Which entry design makes the balance-per-transaction invariant most direct?</p>
+  <ol>
+    <li>Store all amounts as positive numbers and infer direction from account type.</li>
+    <li>Store only the net account balance after each transaction.</li>
+    <li>Store a single row per transaction with a comma-separated list of accounts.</li>
+    <li>Store signed integer minor units per account and require entries to sum to zero per currency.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A customer deposits 100.00 USD through a card settlement. Which ledger model is correct?</p>
+  <ol>
+    <li>A +10000 customer entry and a matching negative entry on a partner settlement or clearing account.</li>
+    <li>A single +10000 entry on the customer account, because the money came from outside.</li>
+    <li>A direct update of the customer balance with no entries.</li>
+    <li>Two positive entries, one on the customer and one on the partner account.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The problem is exact representation, not negativity or memory size. Values like 0.1 have no finite binary representation. Option D is wrong because floating point does not reliably round to whole units; that would at least be predictable, which it is not.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Signed minor units make the invariant a simple sum per currency. Option A hides direction in implicit account semantics, which becomes fragile. Option B loses history. Option C destroys row-level integrity and makes validation and indexing painful.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Money entering the internal system still moves from a modeled external or clearing source. Option B creates money from nowhere. Option C destroys auditability. Option D increases both sides, violating the zero-sum movement rule.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 5. Say "next" for Part 6: Deriving Balances.</p>
+</main>
+</body>
+</html>

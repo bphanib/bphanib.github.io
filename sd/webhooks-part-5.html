@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webhooks - Part 5: Dead Letter Queues</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 5</h1>
+<p class="sub">Dead Letter Queues. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li>Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li>Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li>Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li class="now">Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li>Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li>Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the dead letter office</h3>
+<p>In the old postal system, letters that could not be delivered were not thrown into a fire. They went to a special room called the dead letter office. Clerks recorded them, tried to read smudged addresses, and sometimes returned them to the sender. Once in a while someone went through the room to understand what was going wrong.</p>
+<p>That is exactly the spirit of a dead letter queue. When the engine finally gives up, it does not pretend the event never existed. It moves the message into a visible, inspectable place, together with the story of what happened.</p>
+<p>A DLQ is not the trash can. It is the evidence room.</p>
+
+<h3>What goes into the DLQ?</h3>
+<p>Four kinds of messages typically end up there.</p>
+<p>First, messages whose <strong>retries are exhausted</strong>. The engine tried for ten attempts over two days. The endpoint never recovered. Continuing forever would clog the system, so the message moves aside.</p>
+<p>Second, messages with <strong>non-retryable failures</strong>. The endpoint returns 400 or 422 because the payload is invalid for it, or 410 because the resource is gone. There is no reason to wait a day to discover that the same bytes are still invalid.</p>
+<p>Third, messages that are <strong>internally malformed</strong>. Perhaps the payload cannot be serialized, the event references a tenant that no longer exists, or schema validation fails before delivery even starts.</p>
+<p>Fourth, messages that <strong>expire</strong>. Some events are simply not useful after a certain age. A live inventory update from three days ago may be worse than useless. If the business defines a maximum lifetime, expiration is a valid end state — as long as it is visible.</p>
+<div class="card callout">
+  <span class="tag">New word: Dead letter queue</span>
+  <p>A <strong>dead letter queue</strong>, or DLQ, is a holding area for messages that could not be delivered after all reasonable attempts. It is like the post office's undeliverable-mail room: not success, not loss, but a controlled end state with evidence attached.</p>
+</div>
+
+<h3>Why not just drop failures?</h3>
+<p>Because one day a customer will say: "You never sent event X."</p>
+<p>Without a DLQ and delivery records, you are stuck in a terrible conversation. Maybe your producer never emitted it. Maybe intake lost it. Maybe the customer's endpoint rejected it. You do not know, and because you do not know, you look guilty even if you behaved perfectly.</p>
+<p>With a DLQ, you can answer precisely: "We received event X at 14:02. We attempted delivery seven times. Your endpoint returned 500, then timed out, then returned 401 after your secret rotation. It entered the DLQ at 16:40. Here is the event ID, the final response, and the redrive button."</p>
+<p>That is not just good engineering. It is customer support, auditability, compliance, and trust.</p>
+
+<h3>DLQs are for tenants too</h3>
+<p>Many teams treat the DLQ as an internal sewer. That is a mistake. Most webhook delivery failures are caused by the tenant's endpoint, so the tenant should be able to see them.</p>
+<p>A good system exposes per-tenant failed deliveries in a dashboard: event type, time, attempts, last status code, error message, and payload metadata. Often the tenant is the only one who can fix the problem. Hiding failures from them means everyone suffers longer.</p>
+<p>But visibility does not mean infinite storage. DLQs need retention periods and size limits. Perhaps failed messages are retained for 30 or 90 days. Perhaps each tenant has a quota. A DLQ that grows forever is just a slower, more expensive outage.</p>
+<div class="card warn">
+  <span class="tag">Trap</span>
+  <p>Alert on DLQ growth rate, not only total size. A huge old DLQ may be stable history. A small DLQ that suddenly grows by thousands per minute means something is failing right now.</p>
+</div>
+
+<h3>Poison messages: a different species</h3>
+<p>So far we have blamed endpoints. But sometimes the message itself is dangerous.</p>
+<p>A <strong>poison message</strong> is one that crashes or breaks your worker every time it is processed. Perhaps the payload triggers a parser bug. Perhaps a giant or malformed field causes memory failure. The endpoint never even gets a chance to respond because your worker dies while preparing the request.</p>
+<p>This is very different from a dead endpoint. A dead endpoint is outside your house. A poison message is a bomb inside the package room. Because the worker crashes before deleting the message, the broker redelivers it, the next worker crashes too, and one message can crash-loop your fleet.</p>
+<div class="card callout">
+  <span class="tag">New word: Poison message</span>
+  <p>A <strong>poison message</strong> is a message whose contents repeatedly crash or break the consumer itself, independent of whether the destination is healthy. Like a parcel whose strange chemical smell makes every clerk who opens it faint.</p>
+</div>
+<p>Detection usually relies on repeated redelivery without endpoint involvement, crash markers, or processing failure counts. Once detected, quarantine quickly. Do not let a single poisonous parcel rotate through every worker you own.</p>
+
+<h3>Redrive: giving the message a second life</h3>
+<p>Eventually the tenant fixes their endpoint. Now what? You need a way to move messages from the DLQ back into delivery. That operation is called <strong>redrive</strong>.</p>
+<p>Redrive sounds trivial — "just put them back" — but it is operationally delicate. Imagine 500,000 dead messages accumulated over three days. The endpoint has only just recovered. If you redrive all of them instantly, you flatten it again. This is the redrive storm.</p>
+<p>The safe flow is:</p>
+<ol>
+  <li>Verify the endpoint is healthy with a small test or a few messages.</li>
+  <li>Redrive in controlled batches or at a controlled rate.</li>
+  <li>Watch failures, latency, and DLQ re-entry as the batch runs.</li>
+  <li>Pause automatically if failure rates climb again.</li>
+</ol>
+<p>Some systems automate pieces of this, but fully automatic redrive is dangerous. The endpoint must first prove it is alive. Otherwise the system plays a tragic game of carrying packages out of the dead-letter room and throwing them directly back in.</p>
+<div class="card callout">
+  <span class="tag">New word: Redrive</span>
+  <p><strong>Redrive</strong> means moving messages from the dead letter queue back into the delivery pipeline so they can be attempted again. It is the postal clerk carrying undeliverable mail back out after the street is rebuilt.</p>
+</div>
+
+<h3>The end-to-end principle: DLQ is not failure</h3>
+<p>Here is the mindset shift. A message entering the DLQ does not mean your system failed. It means the system reached the honest end of a failed delivery and recorded it.</p>
+<p>The real failure is <strong>silent loss</strong>: a message disappears with no record, no explanation, no metric, and no chance of recovery. A visible DLQ entry is unpleasant but manageable. Silent loss is a lie your system tells both you and the customer.</p>
+<p>So the success metric is not "the DLQ is always empty." Endpoints will break; customers will misconfigure things; poison payloads will occasionally appear. The success metric is "nothing is ever silently dropped, and every failure has a visible end state."</p>
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>The DLQ is an evidence room, not a trash can.</strong> Messages arrive after retry exhaustion, permanent rejection, schema failure, or expiration.</li>
+    <li><strong>Visibility beats false hope.</strong> Tenants should inspect their own failed deliveries because usually only they can repair the endpoint.</li>
+    <li><strong>DLQs need limits and alerts.</strong> Retention, quotas, and especially growth-rate alerts prevent the evidence room becoming a landfill.</li>
+    <li><strong>Poison messages are not dead endpoints.</strong> They crash your workers and can crash-loop the fleet, so detect and quarantine them quickly.</li>
+    <li><strong>Redrive is controlled surgery.</strong> Verify endpoint health, move batches slowly, watch errors, and pause when failure returns.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "A dead letter queue is the controlled end state for messages that cannot be delivered, preserving evidence for audit, support, analysis, and recovery. We alert on its growth, quarantine poison messages quickly, and redrive carefully in batches only after the endpoint has proven healthy."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. A customer says: "Your engine lost my events. Fix it." Walk through the investigation using the DLQ.</summary>
+  <div class="answer">
+<p>Start with the event IDs or time range. Look in the durable event ledger first: did intake receive those events at all? If not, the problem may be upstream of the delivery engine.</p><p>If intake did receive them, inspect delivery attempts. You might see the endpoint returned 500 for two hours, then began timing out, then finally 401 after a secret rotation. The messages exhausted retries and entered the DLQ at a precise time.</p><p>Now the conversation changes completely. You can show the customer their own endpoint behavior, explain that nothing was silently lost, and offer redrive after they verify the endpoint. The DLQ turns a blaming conversation into a forensic one.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Should redrive be automatic?</summary>
+  <div class="answer">
+<p>Usually not fully automatic. Automatic redrive assumes that because time passed, the endpoint is healthy. That assumption is often wrong.</p><p>Picture the loop: endpoint down, messages go to DLQ, automatic redrive puts them back, they fail again, they return to DLQ, and the system endlessly pumps the same load through workers. If the redrive is large, the recovering endpoint is crushed by the redrive storm itself.</p><p>A good compromise is controlled assistance: detect endpoint recovery, suggest redrive, or perform a small canary batch automatically. But mass redrive should be rate-limited, observable, pausable, and often human-approved for large backlogs.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How long should you retain DLQ messages?</summary>
+  <div class="answer">
+<p>Long enough for customers to notice, diagnose, and recover from realistic incidents — but not forever. Thirty to ninety days is a common style of answer for valuable business events, though the correct number depends on compliance, payload sensitivity, and customer expectations.</p><p>Also consider payload risk. Webhook bodies can contain sensitive personal or financial data. Keeping them forever increases breach impact and storage cost. Sometimes you retain full payloads briefly and metadata longer.</p><p>The interview answer is not a magic number. It is the trade-off: audit and recovery value versus cost, privacy risk, and the fact that old events may no longer be safe or meaningful to deliver.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A worker crashes every time it reads one particular malformed message, before making any HTTP request. The broker redelivers it and more workers crash. What is this?</p>
+  <ol>
+    <li>A dead endpoint problem, because no response arrives.</li>
+    <li>A poison message problem, because the message itself crashes consumers.</li>
+    <li>A successful delivery with incorrect logging.</li>
+    <li>A normal retry caused by endpoint overload.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why is fully automatic immediate redrive dangerous after an endpoint outage?</p>
+  <ol>
+    <li>DLQ messages cannot be delivered twice under any circumstances.</li>
+    <li>Redrive is impossible once messages leave the main queue.</li>
+    <li>It deletes the original event ledger.</li>
+    <li>It can create a redrive storm that overloads the recovering endpoint and loops messages back into the DLQ.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. What is the biggest risk of a DLQ with no retention or size limits?</p>
+  <ol>
+    <li>It becomes a slowly growing operational and cost problem and can hide active failure signals.</li>
+    <li>It automatically improves delivery latency.</li>
+    <li>It prevents tenants from rotating secrets.</li>
+    <li>It guarantees exactly-once delivery.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The defining feature is consumer failure caused by the message contents before endpoint interaction. Calling it a dead endpoint blames the wrong component, calling it successful delivery ignores the crash loop, and endpoint overload is not involved.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Redrive is powerful but must be controlled. Claiming redelivery is impossible contradicts the purpose of redrive, claiming messages can never leave the DLQ is false, and deleting the ledger is invented behavior. The real danger is a storm that loops messages through failure again.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Unlimited retention increases cost and sensitive-data exposure, while the sheer volume makes operations harder. Improved latency and exactly-once delivery are fantasy benefits, and secret rotation is unrelated.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 5. Say "next" for Part 6: HMAC Signing.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 15: DSA: Hashing and Intervals</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 15</h1>
+<p class="sub">Prefix sums, multiset reconciliation, and interval merging &mdash; the algorithm patterns hiding inside finance work. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li class="now">Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: pairing socks from two laundry piles</h3>
+<p>Imagine doing laundry with a roommate, and everything got mixed. You have two piles of socks &mdash; yours and theirs &mdash; and you need to confirm both piles contain the same socks, and find what is missing or extra. The naive way: take a sock from pile one, dig through all of pile two for its match, repeat. Painfully slow &mdash; for every sock, a full search.</p>
+<p>The smart way: sort socks into bins by what makes them the same sock &mdash; color plus pattern plus size. Then pairing is instant: look in the one bin where the match must live. That binning is hashing. And notice the subtlety: if you own two identical black socks, you need the bin to count them, not just note "black sock exists" &mdash; that counting is a multiset, and it is the difference between correct reconciliation and a subtle bug.</p>
+<p>Bank reconciliation is exactly this laundry problem wearing a suit: the bank's statement and your internal ledger are two independent lists of the same reality, and the job is matching them and &mdash; the part juniors miss &mdash; <em>analyzing what is left over</em>. This part covers the three patterns that power it: prefix sums, multiset hashing, and intervals.</p>
+<div class="card callout"><span class="tag">New word: reconciliation</span><p>The process of proving two independent records of the same events agree &mdash; the bank says these fifty transactions happened, your ledger says these fifty, and every unmatched leftover on either side is a bug, a timing gap, or fraud. Reconciliation is not optional housekeeping in fintech; it is how you discover money is wrong before users do.</p></div>
+
+<h3>Prefix sums: answer any range question in O(1)</h3>
+<p>The setup: daily profit-and-loss figures for a year, and you are constantly asked "what was the total P&amp;L from day X to day Y?" Naive: sum the range each time, O(n) per query. The prefix sum trick: precompute cumulative totals once &mdash; <code>prefix[i]</code> is the sum of everything up to day i. Then any range sum is one subtraction:</p>
+<pre>// days = [3, -2, 5, 1, -4, 6]
+// prefix = [0, 3, 1, 6, 7, 3, 9]   (prefix[0] = 0, empty sum)
+// sum of days[2..4] = prefix[5] - prefix[2] = 3 - 1 = 2  (5 + 1 - 4)</pre>
+<p>Build once in O(n), answer every query in O(1). Finance loves this because balances-over-time, cumulative volume, and P&amp;L windows are range queries on cumulative data &mdash; this is literally the algorithmic version of Part 6's balance derivation.</p>
+<p>Now the harder pattern, the one interviews actually ask: <strong>count subarrays summing to exactly k</strong>. The key insight: if the prefix sum at two positions differs by k, the subarray between them sums to k. So walk the array maintaining a running sum, and keep a hashmap of how many times each prefix sum has appeared. At each position, ask: have I seen <code>runningSum - k</code> before? Each past occurrence is one valid subarray ending here.</p>
+<pre>int countSubarrays(int[] arr, int k) {
+  Map&lt;Integer, Integer&gt; prefixCounts = new HashMap&lt;&gt;();
+  prefixCounts.put(0, 1);            // the empty prefix &mdash; do not forget this
+  int running = 0, count = 0;
+  for (int x : arr) {
+    running += x;
+    count += prefixCounts.getOrDefault(running - k, 0);
+    prefixCounts.merge(running, 1, Integer::sum);
+  }
+  return count;
+}</pre>
+<p>Walk it with <code>arr = [1, 2, 3], k = 3</code>: running sums are 1, 3, 6. At running 3, we look for 3 minus 3 equals 0 &mdash; seen once, the empty prefix &mdash; so the subarray [1, 2] counts. At running 6 we look for 3 &mdash; seen once &mdash; so [3] counts. Total 2. That <code>prefixCounts.put(0, 1)</code> seed is the detail everyone forgets: without it, subarrays starting at index zero are invisible.</p>
+<div class="card warn"><span class="tag">Trap: querying the map after updating it</span><p>Order matters &mdash; query first, then insert the current prefix. If you insert first, a subarray of length zero (when running minus k equals running, i.e. k is zero) counts itself. Query-then-update guarantees you only match strictly-earlier prefixes, which means non-empty subarrays. Say this ordering rule aloud when you write the code.</p></div>
+
+<h3>Multiset hashing: reconciliation done right</h3>
+<p>Two unsorted lists: the bank statement and your internal ledger. Match them. The design questions, in order:</p>
+<p><strong>1. What is the match key?</strong> Not just amount &mdash; two different coffees cost the same. Typically amount plus date plus some identifier fragment. The key defines what "same transaction" means, and choosing it is a domain decision, not a coding detail. Say so out loud.</p>
+<p><strong>2. Why a multiset &mdash; counts, not presence?</strong> Because duplicates are legitimate. You really did buy two identical coffees today. If your matching structure is a set &mdash; "a 4.50 coffee on Tuesday exists" &mdash; the second coffee matches the first one's counterpart, and the genuine duplicate on the other side looks unmatched. Or worse, an actual missing transaction hides because its twin matched twice. Count occurrences on both sides; compare counts per key.</p>
+<pre>Map&lt;Key, Integer&gt; bankCounts = countByKey(bankStatement);
+Map&lt;Key, Integer&gt; ledgerCounts = countByKey(internalLedger);
+// a key present in one map but not the other = unmatched
+// a key with unequal counts = partially matched, leftover is the signal
+// matched = min of the two counts per key; the REST is the answer</pre>
+<p><strong>3. The leftovers are the deliverable.</strong> Juniors think the output is "matched: 98%". The actual product is the analysis of the 2% &mdash; bank-side-only entries are missing internal records (did we fail to record?), ledger-side-only entries are un-settled or phantom transactions (did the bank not process, or did we double-count?). Reconciliation exists to produce that leftover list. Complexity: O(n) with hashing versus O(n&sup2;) naive pairwise search &mdash; at a million transactions a day, the difference between seconds and a day of compute.</p>
+
+<h3>Intervals: merging billing periods</h3>
+<p>The third pattern. Given billing or repayment periods that may overlap, merge them into clean coverage &mdash; or find the gaps. The algorithm is always: sort by start time, sweep once, merge or split as you go. Sorting is what makes overlap local &mdash; after sorting, any period overlapping the current one is adjacent in the ordering.</p>
+<pre>List&lt;int[]&gt; merge(List&lt;int[]&gt; intervals) {
+  intervals.sort(Comparator.comparingInt(a -&gt; a[0]));
+  List&lt;int[]&gt; merged = new ArrayList&lt;&gt;();
+  for (int[] iv : intervals) {
+    if (merged.isEmpty() || merged.get(merged.size()-1)[1] &lt; iv[0]) {
+      merged.add(iv);                       // no overlap &mdash; new block
+    } else {
+      merged.get(merged.size()-1)[1] =
+          Math.max(merged.get(merged.size()-1)[1], iv[1]);  // extend
+    }
+  }
+  return merged;
+}</pre>
+<p>Example: [1,4], [2,5], [7,9], [8,10] become [1,5], [7,10]. Notice [5,7] is a gap &mdash; and gap detection is the same sweep with the comparison flipped. For billing systems, gaps mean unbilled periods; for repayment schedules, overlaps mean double-charging. The edge case interviewers probe: is [1,5] overlapping [5,9]? Are endpoints inclusive or exclusive? Adjacent touching intervals merge or not &mdash; the answer depends on the domain, and asking the question aloud is the correct move. Complexity is O(n log n) &mdash; dominated by the sort, not the sweep.</p>
+<div class="card callout"><span class="tag">New word: sweep line</span><p>The technique behind interval problems: imagine a vertical line sweeping left to right across the timeline, processing events in order. Once sorted, each item is considered exactly once against the current state &mdash; that is why the sweep itself is linear and sorting dominates.</p></div>
+
+<h3>The pitfalls that actually bite in finance</h3>
+<ul>
+  <li><strong>Floating point keys.</strong> Hashing amounts as doubles means 4.5 and 4.5000000001 bin separately &mdash; or worse, equal amounts bin differently depending on arithmetic history. Money is integer minor units, as Part 5 drilled. Hash cents, never doubles.</li>
+  <li><strong>Timezone bugs in date keys.</strong> A transaction at 11pm UTC is a different date in local timezones. If the bank keys by UTC date and you key by local, every late-evening transaction becomes unmatched. Pick one canonical zone &mdash; usually UTC &mdash; and normalize before keying.</li>
+  <li><strong>Tolerance matching is genuinely hard.</strong> Real reconciliation matches amounts within a cent or two after FX rounding. But approximate matching breaks hashing: 100.00 and 100.01 should match, but 100.01 and 100.02 should too &mdash; chaining everything together. The honest answer: exact keys first, then a fuzzy pass on small leftover candidate sets. Interviewers respect that honesty far more than a handwave.</li>
+</ul>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Prefix sums:</strong> build cumulative sums once, answer any range query in O(1); subarray-sum-equals-k uses a hashmap of prefix counts, query before insert, seed the zero prefix.</li>
+    <li><strong>Reconciliation is multiset matching:</strong> count occurrences per key on both sides, compare counts &mdash; and the leftovers, not the matches, are the actual deliverable.</li>
+    <li><strong>Intervals:</strong> sort by start, sweep once; overlaps, gaps, and insertions are all the same sweep; clarify endpoint inclusivity aloud.</li>
+    <li><strong>Finance pitfalls:</strong> never hash floats, canonicalize timezones, and tolerance matching needs an exact pass then a fuzzy pass on leftovers.</li>
+    <li><strong>Complexity:</strong> hashing makes reconciliation O(n) vs O(n&sup2;); interval problems are dominated by the O(n log n) sort.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Reconciliation is multiset matching &mdash; count keys on both sides and analyze the leftovers, because the unmatched transactions are the actual answer. Prefix sums turn range queries into subtractions, and interval problems are all sort-then-sweep, but in finance the real traps are float keys, timezone normalization, and the genuine difficulty of tolerance matching."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Two identical coffee transactions happen on the same day. How exactly does naive matching break, and why does multiset counting fix it?</summary>
+  <div class="answer">
+    <p>Walk the failure. Bank side has two entries: coffee 4.50, coffee 4.50. Your ledger has only one &mdash; because the second charge is genuinely missing, which is exactly the kind of bug reconciliation exists to catch. Now watch naive matching hide it:</p>
+    <ul>
+      <li><strong>Set-based matching</strong> (presence, not counts): the ledger's one coffee matches "a 4.50 coffee exists on the bank side". Both bank entries look covered by the same single ledger entry &mdash; one logical entry matched twice. Result: zero leftovers, reconciliation reports perfect agreement, and a missing transaction is invisible. You built a system that cannot see the failures it exists to detect.</li>
+      <li><strong>Greedy pairwise matching</strong> without counts has the mirror problem: depending on order, matches can be consumed incorrectly, and unmatched items get reported on the wrong side.</li>
+    </ul>
+    <p>Multiset counting fixes it structurally: bank side counts key (4.50, Tuesday, merchant) as 2; ledger counts it as 1. Matched is the minimum &mdash; 1 &mdash; and the leftover of 1 on the bank side is reported. Duplicates are legitimate data, not noise, and counting is the only representation that respects that. The general principle: whenever duplicates are meaningful, sets lie and multisets tell the truth.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why do all interval problems end up O(n log n) &mdash; why does sorting dominate?</summary>
+  <div class="answer">
+    <p>Because sorting is what makes the problem local, and once it is local everything else is trivially linear. Before sorting, "does this interval overlap anything" is a global question &mdash; any interval anywhere in the input might overlap, so naive comparison is pairwise, O(n&sup2;). After sorting by start time, overlap becomes a neighboring property: intervals overlapping the current one are necessarily adjacent in the ordering, because any interval starting beyond the current one's end cannot overlap it, and sorted order means everything after that is even further along.</p>
+    <ul>
+      <li>So the sweep needs only compare each interval with the current merged block &mdash; one comparison per interval, O(n) total.</li>
+      <li>The sort costs O(n log n), and that dominates: the final complexity is the sort's, not the algorithm's. This is why interviewers ask "what dominates" rather than "what is the complexity" &mdash; the answer reveals whether you understand where the cost lives.</li>
+      <li>Corollary worth mentioning: if input arrives already sorted &mdash; time-ordered event streams often do, like ledger entries by time &mdash; the sort is free and intervals become genuinely linear. Knowing when you can skip the sort is a real production insight.</li>
+    </ul>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Reconciliation at scale &mdash; millions of transactions a day. Does the O(n) hashing approach survive?</summary>
+  <div class="answer">
+    <p>O(n) is fine for a day &mdash; millions of rows hash in seconds. The real scaling problems are memory, key distribution, and time boundaries, and the answer to all three is the same: <strong>partition first, reconcile in chunks</strong>.</p>
+    <ul>
+      <li><strong>Partition by time first.</strong> Reconcile day-by-day or hour-by-hour rather than month-in-one-go. Transactions match within narrow time windows almost always &mdash; settlement delay is bounded &mdash; so a transaction from June 1 never needs comparison with June 30. Partitioning shrinks memory from the whole dataset to one window at a time, and parallelizes trivially.</li>
+      <li><strong>Partition by account or currency second</strong>, when volume within a day is still too large &mdash; matches never cross accounts, so partitioning by account loses nothing.</li>
+      <li><strong>Boundary handling is the trap.</strong> Transactions near partition edges settle across the boundary &mdash; the bank records it tomorrow, you recorded it today. So reconciliation windows must overlap deliberately, or unmatched-at-boundary items must carry into the next window's run before being flagged. Age matters too: a leftover is not a problem at hour one &mdash; settlement lag &mdash; it is a problem at day three. Real reconciliation systems report leftovers with age, and alarm only on aged ones.</li>
+    </ul>
+    <p>The pattern generalizes beyond this problem: exact-match-at-scale is never one giant hashmap &mdash; it is partition by the dimensions that cannot cross, then hash within partitions.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Counting subarrays summing to k: at some position the running sum is 10 and k is 4. The prefix-count map currently holds {0:1, 3:1, 6:2, 10:1} &mdash; including the current position already inserted. How many valid subarrays ending here are counted, and is there a bug?</p>
+  <ol>
+    <li>Lookup 10 minus 4 equals 6, count 2 &mdash; correct as long as the current position was inserted after querying.</li>
+    <li>Lookup 10 minus 4 equals 6, count 2 &mdash; but since the current prefix was inserted before querying, subarrays of zero length may be miscounted when k equals 0, so the ordering is buggy in general.</li>
+    <li>Lookup 4, count 0.</li>
+    <li>Count is 1 because duplicate prefixes cannot occur.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Which interval pairs should merge in a billing system &mdash; [1,5] and [5,9]?</p>
+  <ol>
+    <li>They never merge &mdash; the intervals only touch.</li>
+    <li>They always merge &mdash; touching is overlapping.</li>
+    <li>It depends on endpoint semantics &mdash; if intervals are inclusive, 5 is double-covered and they overlap; if half-open [start, end), they are adjacent with no gap and no overlap, and whether to merge adjacent intervals is a domain decision the candidate should ask about.</li>
+    <li>They merge only if amounts match.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A reconciliation system matches transactions using a set of keys seen on the bank side. The bank shows two identical 4.50 coffee charges; the internal ledger correctly recorded only one (the second charge is a genuine bank error). What does the system report?</p>
+  <ol>
+    <li>One unmatched bank transaction &mdash; the error is caught.</li>
+    <li>Two unmatched bank transactions.</li>
+    <li>One unmatched ledger transaction.</li>
+    <li>Perfect agreement &mdash; the single ledger entry satisfies the set-membership check for both bank entries, so the genuine duplicate error is invisible.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The arithmetic in A is right &mdash; two subarrays ending here sum to k &mdash; but the question embeds the ordering bug: the current prefix was inserted before the query. For nonzero k the self-match never fires (running minus k differs from running), so the bug is invisible until k equals 0 &mdash; the worst kind, silently correct in testing and wrong in production. The correct pattern is query first, then insert. Option C queries the wrong key, and D is false &mdash; duplicate prefix sums are exactly what the counts exist for.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> Endpoint semantics are a domain decision, not a universal rule &mdash; inclusive ranges double-cover day 5, half-open ranges do not. The interview move is to ask, out loud, which semantics the system uses, because in billing the answer determines whether customers are double-charged or unbilled for boundary days. Options A and B are both wrong precisely because they assert universality. Option D introduces irrelevant dimensions &mdash; merging is about time coverage.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> The set answers "does this key exist" &mdash; and yes, it exists, for both bank entries, because sets have no memory of quantity. One ledger entry covers unlimited bank duplicates. The genuine error &mdash; a duplicate charge, real money &mdash; is invisible. This is why reconciliation uses multiset counts: bank count 2 versus ledger count 1 leaves a leftover of 1 on the bank side, which is exactly the signal. Options A and B describe what a correct multiset system reports, not this broken one; C reports the wrong side entirely.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 15. Say "next" for Part 16: DSA: Trees and Graphs.</p>
+</main>
+</body>
+</html>

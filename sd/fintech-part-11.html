@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 11: When NOT to Cache</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 11</h1>
+<p class="sub">The invalidation race, the idempotency paradox, safe patterns, and a judgment framework for money reads. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li class="now">Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the menu board and the till</h3>
+<p>Imagine a busy restaurant. Outside the door is a chalkboard with today's menu. The kitchen ran out of fish twenty minutes ago, but the board still lists it. Is that a disaster? No. It is mildly annoying. A customer asks, the waiter apologizes, life goes on. The menu board can be a little stale because nobody makes irreversible decisions from it.</p>
+<p>Now imagine the cashier's till. At the end of the night the cash in the drawer must match the records exactly &mdash; to the rupee, right now. Would you copy that number onto a whiteboard in the kitchen that "usually matches" and let the accountant read the whiteboard? Of course not. The till count is a correctness gate: real decisions depend on it being exact at the moment of the decision.</p>
+<p>That is the entire caching question in fintech. A cache is a copy. Copies are always somewhat stale. The skill interviewers probe is not whether you know Redis &mdash; it is whether you can tell the menu boards from the tills.</p>
+
+<h3>What caching is for &mdash; and what it is not for</h3>
+<p>Caching is correct for data with three properties: <strong>read-heavy</strong> (many reads per write), <strong>write-rare</strong> (so staleness windows are rare), and <strong>staleness-tolerant</strong> (a slightly old answer is acceptable). Reference data like bank codes and currency metadata, product catalogs, FX rates that feed display rather than settlement &mdash; these are menu boards.</p>
+<p>Caching is wrong for correctness gates &mdash; reads that decide whether money moves:</p>
+<ul>
+  <li><strong>Balance checks.</strong> "Does this account have enough funds for this withdrawal?" If the answer comes from a copy, you are deciding real money movement on maybe-data.</li>
+  <li><strong>Idempotency keys.</strong> "Have we processed this payment before?" Get this wrong and you double-charge &mdash; the worst possible miss.</li>
+  <li><strong>Ledger writes and account state transitions.</strong> Anything whose incorrectness creates money or loses it.</li>
+</ul>
+<div class="card callout"><span class="tag">New word: cache-aside</span><p>The most common caching pattern: the application checks the cache first; on a miss it reads the database and populates the cache; writes go to the database and then invalidate the cache entry. Simple, popular &mdash; and it has a race condition you must know cold.</p></div>
+
+<h3>The invalidation race, step by step</h3>
+<p>Here is the interleaving that breaks naive cache-aside. Walk it slowly, because interviewers will ask you to:</p>
+<ol>
+  <li>Request A reads the cache for account 7's balance. Miss.</li>
+  <li>Request A queries the database. Balance: 500.</li>
+  <li><strong>Meanwhile</strong>, a withdrawal commits in the database: balance is now 100. The write invalidates the cache &mdash; deletes the key.</li>
+  <li>Now request A resumes and writes what it read &mdash; 500 &mdash; into the cache.</li>
+  <li>The invalidation already happened. Nothing will remove the stale 500. For the entire TTL, every reader sees a balance that no longer exists.</li>
+</ol>
+<div class="card warn"><span class="tag">Trap: reordering does not save you</span><p>Delete-before-write instead of after? Then a reader can miss, read the pre-write value, and populate the cache after the delete &mdash; same hole, different shape. There is no ordering of two non-atomic operations that closes the window completely. TTL becomes your backstop, not your guarantee &mdash; and for money decisions, a backstop is not good enough.</p></div>
+<p>Notice the shape of the failure: the cache does not serve slightly-old data for a few milliseconds. It serves wrong data <em>durably</em> &mdash; until expiry or the next lucky write. The failure mode is worse than the optimization it was meant to protect.</p>
+
+<h3>The dedupe paradox: caching the one thing you cannot afford to lose</h3>
+<p>This one catches even experienced engineers. Idempotency keys feel perfect for Redis: fast lookups, natural TTLs. "Have we seen payment event X? Check Redis!" Fast, yes. Correct, no &mdash; and here is why.</p>
+<p>The idempotency check is not a performance optimization. It <em>is the correctness gate</em>. It is the only thing standing between a retried webhook and a double-credited customer. Now ask: what happens when Redis evicts the key under memory pressure? Or Redis is down for ninety seconds? Or a failover loses un-replicated writes? Duplicates slip through &mdash; and here is the truly nasty part &mdash; <strong>failures correlate</strong>. Redis is most likely to be degraded exactly when everything else is degraded: the same traffic spike, the same deploy, the same network event. The retries that cause duplicates arrive precisely when your dedupe layer is most likely to lose keys. You built an umbrella that dissolves in rain.</p>
+<div class="card callout"><span class="tag">New word: authority vs hint</span><p>The authority is the system whose answer is final &mdash; for idempotency, the unique constraint in the strong store. A hint is a fast preliminary check that may be wrong. Redis can be a hint (skip the database round-trip when the key is present and you trust positive hits), but the database constraint must always remain the authority that actually enforces uniqueness at write time.</p></div>
+
+<h3>Safe patterns when you genuinely must cache</h3>
+<p>Sometimes the read load is real and you must cache. The honest toolbox:</p>
+<ul>
+  <li><strong>Delete, never update, on writes.</strong> Writing a new value into the cache after a database write creates ordering races with concurrent writes. Deleting is idempotent and converges &mdash; the next reader repopulates from the database.</li>
+  <li><strong>TTL as backstop.</strong> Because invalidation is unreliable, every entry carries a time-to-live so staleness is bounded. You choose the TTL by asking "how wrong can this be, for how long?" &mdash; for menu boards, minutes; never zero-risk.</li>
+  <li><strong>Version stamps.</strong> Store a version or timestamp with the cached value and compare before trusting it &mdash; stale writes from racing readers can be detected and dropped. This narrows the race window, honestly, without eliminating it.</li>
+  <li><strong>Write-through with strict ordering</strong> &mdash; writes go through the cache layer itself in one ordered path &mdash; moves the coordination problem into one component. More machinery, fewer windows, still not a correctness gate.</li>
+</ul>
+<div class="card callout"><span class="tag">New word: cache stampede</span><p>Also called the dogpile: a hot key expires, and a thousand concurrent requests all miss at once, all hit the database simultaneously, all recompute the same value. Mitigations: a per-key mutex so only one request recomputes, request coalescing, or random jitter on TTLs so keys do not expire in waves. Mention it when the interviewer asks "what else goes wrong with caches" &mdash; but know it is an availability problem, not a correctness one.</p></div>
+
+<h3>The judgment framework: three questions</h3>
+<p>When an interviewer asks "would you cache this?", do not answer yes or no. Ask the three questions out loud:</p>
+<ol>
+  <li><strong>What is the cost of staleness?</strong> If a stale answer moves money wrongly &mdash; no cache. If it shows a slightly old exchange rate on a display screen &mdash; fine.</li>
+  <li><strong>What happens when the cache is down or loses data?</strong> If the answer is "correctness breaks", the cache was never optional decoration; it became load-bearing, and load-bearing caches are bugs waiting for their moment.</li>
+  <li><strong>Who invalidates, and in what order?</strong> If you cannot describe the invalidation ordering and its race windows precisely, you do not yet understand your own system well enough to cache.</li>
+</ol>
+<p>And the flip side &mdash; where Redis genuinely belongs in a fintech stack: rate limiting counters, session data, distributed locks with care, dedupe hints backed by real constraints, leaderboards and dashboards. All non-authoritative roles. Fast copies of things the strong store owns the truth about.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Cache menu boards, never tills:</strong> caching is for read-heavy, write-rare, staleness-tolerant data &mdash; never for reads that decide money movement.</li>
+    <li><strong>The invalidation race is unfixable by ordering:</strong> two non-atomic operations always have a window; TTL and versions bound the damage but do not close it.</li>
+    <li><strong>Idempotency keys in Redis are a paradox:</strong> the check is the correctness gate, and cache failures correlate with the retry storms that cause duplicates.</li>
+    <li><strong>Safe patterns:</strong> delete-not-update, TTL backstop, version stamps &mdash; and honest acknowledgment of residual risk.</li>
+    <li><strong>Three questions:</strong> cost of staleness, behavior when the cache is down, invalidation order. Uncomfortable answers mean do not cache.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I cache reference data and staleness-tolerant reads, but never correctness gates like balance checks or idempotency enforcement &mdash; the invalidation race is unfixable by ordering, so the strong store must remain the authority. Redis earns its place in rate limiting, sessions, and hints, not in decisions that move money."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk me through the cache invalidation race. And why can't you fix it by deleting before the write instead of after?</summary>
+  <div class="answer">
+    <p>The classic ordering &mdash; write to database, then delete cache key &mdash; has this window: a reader misses, queries the database (getting the old value), and before it populates the cache, a writer commits and deletes the key. The reader then writes its stale value into the cache after the delete. Nothing will invalidate it again &mdash; it serves wrong data until expiry.</p>
+    <p>Reverse the order &mdash; delete first, then write the database &mdash; and a mirror-image window appears: after the delete, a reader misses, reads the pre-write database value, and populates the cache while the writer is still committing. Same stale value, same durability.</p>
+    <ul>
+      <li>The root cause is not the ordering. It is that cache and database are two systems with no atomic operation spanning them &mdash; there is always an instant where they can disagree, and a reader can capture that disagreement permanently into the cache.</li>
+      <li>Mitigations honestly narrow rather than close the hole: TTLs bound how long the poisoned entry lives; version stamps let writers detect they are writing older data than what should win; delete-with-delay ("delete, write, delete again after a beat") shrinks the window further.</li>
+      <li>The mature interview answer admits the residual risk and draws the conclusion: this is exactly why correctness gates do not read from caches at all. You do not patch a fundamental race &mdash; you decline to depend on the racy copy for decisions that matter.</li>
+    </ul>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What if we cache balances with a one-second TTL? How wrong can one second be?</summary>
+  <div class="answer">
+    <p>This is the interviewer's favorite trap, because the answer is arithmetic, not opinion. Ask: how many decisions does the system make per second?</p>
+    <ul>
+      <li>At 1,000 withdrawal attempts per second against cached balances, a one-second staleness window is not one wrong decision &mdash; it is up to a thousand decisions made on a balance that no longer exists. The unit of damage is decisions-per-second times staleness-seconds times blast-radius-per-decision.</li>
+      <li>And the damage is not random noise. An attacker &mdash; or just a buggy client retrying &mdash; can concentrate attempts inside the window deliberately. Stale balance windows are exploitable double-spend primitives: withdraw, watch the cache stay warm, withdraw again against money that is already gone.</li>
+      <li>Even without malice, the failure arrives exactly when you are busiest: the traffic spike that creates the most cache misses is the same spike that creates the most concurrent writes &mdash; correlated failure again.</li>
+    </ul>
+    <p>The deeper point: "how wrong can one second be" is the right question only for menu boards. For tills the rule is simpler &mdash; a correctness gate needs the correct value at decision time, and that means the strong store, inside the same transaction that moves the money. The balance check and the debit must be one atomic decision, which Part 3's locking and Part 6's balance derivation cover directly.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. So where does Redis actually belong in a fintech stack? Is the answer "nowhere"?</summary>
+  <div class="answer">
+    <p>Nowhere near correctness gates &mdash; but everywhere else, it is excellent. The pattern: Redis is perfect for roles where it is a <em>hint or a helper</em>, never the authority.</p>
+    <ul>
+      <li><strong>Rate limiting.</strong> Sliding-window counters in Redis are the industry standard. If Redis drops a counter, the consequence is a few extra requests slipping through or a few legitimate ones blocked &mdash; a degraded but safe failure. This is the canonical good use, and Part 14 builds the algorithms behind it.</li>
+      <li><strong>Session and ephemeral state.</strong> Login sessions, short-lived tokens, UI caches. Expirable by nature, so Redis's TTL model fits perfectly.</li>
+      <li><strong>Idempotency hints.</strong> A Redis fast-path that avoids a database round-trip for known-duplicates is fine &mdash; as long as the unique constraint in PostgreSQL remains the real enforcement at write time. The hint speeds up the common case; the authority guarantees the correctness case.</li>
+      <li><strong>Dashboards, leaderboards, derived analytics.</strong> Anything humans look at that does not itself move money.</li>
+    </ul>
+    <p>The one-line test you can say aloud: "if Redis lost this data entirely tonight, would money be wrong tomorrow morning?" Yes means strong store. No means cache away.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Reader A misses the cache, reads balance 500 from the database. Before A populates the cache, a withdrawal commits (balance now 100) and the writer deletes the cache key. Then A writes 500 into the cache. What happens next?</p>
+  <ol>
+    <li>The cache corrects itself on the next write.</li>
+    <li>The next cache read detects the mismatch and refreshes.</li>
+    <li>The stale 500 is served for the full TTL &mdash; the invalidation already happened, and nothing will remove the poisoned entry until expiry or a lucky later write.</li>
+    <li>The database rejects the cache write as inconsistent.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A team stores idempotency keys only in Redis with a 24-hour TTL to make webhook dedupe fast. Redis evicts keys under memory pressure during a traffic spike. What is the consequence?</p>
+  <ol>
+    <li>Slightly slower dedupe, since keys can be re-fetched.</li>
+    <li>Duplicate payments processed exactly during the degraded period &mdash; the eviction coincides with the retry storm that creates duplicates, because failures correlate.</li>
+    <li>No impact, because Redis TTLs are reliable.</li>
+    <li>The system fails safe and rejects all webhooks.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. In the cache-aside pattern, what should a writer do after committing a database write?</p>
+  <ol>
+    <li>Update the cache entry with the new value, to save readers a database round-trip.</li>
+    <li>Nothing &mdash; the cache will expire on its own.</li>
+    <li>Write the new value to the cache before committing the database transaction.</li>
+    <li>Delete the cache key &mdash; deletion is idempotent and converges, while updating the cache races with concurrent writes and can lock in stale values.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> The invalidation fired before the stale value arrived &mdash; there is no memory of it. The entry lives until TTL expiry. Option A is only accidentally true if a later write happens to touch the same key; B assumes caches validate against the database, which they do not &mdash; that would defeat their purpose; D confuses the cache with a transactional system. This exact interleaving is why "the cache usually matches" is not a correctness strategy.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> The cruelty of the failure is the correlation: memory pressure comes from the traffic spike, and the traffic spike is when partners retry most. Evicted keys mean the dedupe check passes for events already processed, so payments apply twice &mdash; precisely when the system is least able to cope. Option C is factually wrong &mdash; TTLs are maximum lifetimes, not minimums, and eviction can drop keys any time. Option D assumes a fail-closed design the team never built. The authority for dedupe must be the strong store's unique constraint.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Delete-not-update is the standard correct answer. Option A races: two concurrent writers can update the cache in the opposite order of their database commits, locking in the loser forever. Option C inverts the ordering guarantee entirely &mdash; cache first means readers see money movements that may never commit. Option B abandons invalidation entirely, leaving staleness at full TTL for every write. Even D is honest about its limits: the race window discussed in this part still exists, which is why correctness gates bypass the cache entirely.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 11. Say "next" for Part 12: LLD: Payment Processor.</p>
+</main>
+</body>
+</html>

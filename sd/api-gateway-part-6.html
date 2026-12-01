@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 6: Rate Limiting at Scale</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 6</h1>
+<p class="sub">Rate Limiting at Scale: local batch leasing. Each gateway takes a handful of tokens from Redis at once and spends them from its own memory. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li>Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li>Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li>Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li>Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li class="now">Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li>Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The problem left over from Part 5</h3>
+<p>In Part 5, every request made one trip to Redis. That is correct, but it hurts at scale.</p>
+<ul>
+  <li><strong>Delay.</strong> Each trip adds about a millisecond to every request.</li>
+  <li><strong>Redis load.</strong> 100,000 requests per second means 100,000 script runs per second.</li>
+  <li><strong>The hot key.</strong> One huge tenant has one bucket. One bucket lives on one Redis server. Adding more Redis servers does not help, because you cannot split a single key. Like one very popular cashier: opening more counters does not help if everyone must see that one person.</li>
+  <li><strong>Redis is in the path of every request.</strong> If it is slow, everything is slow.</li>
+</ul>
+
+<h3>Start with a picture: the ATM and your wallet</h3>
+<p>You do not walk to the bank for every cup of tea. You take out some cash once, put it in your wallet, and spend from the wallet all day. When the wallet is nearly empty, you go to the ATM again.</p>
+<ul>
+  <li><strong>The bank account</strong> = the tenant's bucket in Redis. The one true balance.</li>
+  <li><strong>Your wallet</strong> = a small pile of tokens in the gateway's own memory.</li>
+  <li><strong>The ATM trip</strong> = one Redis call that takes many tokens at once.</li>
+</ul>
+<p>This is <strong>local batch leasing</strong>.</p>
+
+<div class="card callout">
+  <span class="tag">New words: Batch and Lease</span>
+  <p>A <strong>batch</strong> is many items handled at once. Like buying a crate of eggs, not one egg per trip.</p>
+  <p>A <strong>lease</strong> is something you hold for a limited time. Like a library book: it is yours for now, but there is a return date.</p>
+</div>
+
+<h3>How it works</h3>
+<pre>
+                         Redis:  bucket for acme = 1000 tokens
+                                      ^
+       "give me 100 for acme"         |        (one call, same Lua script, cost = 100)
+   +----------------------------------+
+   |
+Gateway node 1                         Gateway node 2
+wallet[acme] = 100                     wallet[acme] = 100
+   |                                      |
+ request -> wallet 99   (no Redis)      request -> wallet 99   (no Redis)
+ request -> wallet 98   (no Redis)      ...
+ ...
+ wallet low -> ask Redis for 100 more
+</pre>
+<ol>
+  <li>A request for Acme arrives. The node has no tokens for Acme.</li>
+  <li>The node asks Redis: "give me 100 tokens for Acme". It is the script from Part 5, with <code>cost = 100</code>.</li>
+  <li>Redis takes 100 out of the shared bucket and says yes.</li>
+  <li>The node serves the next 100 Acme requests from its own memory. <strong>Zero network calls.</strong></li>
+  <li>When the wallet runs low, it leases again.</li>
+</ol>
+<p>The win is big. A node that gets 1,000 Acme requests per second with a batch of 100 makes <strong>10</strong> Redis calls per second, not 1,000. And most requests are checked in memory in well under a millisecond.</p>
+
+<h3>The most important fact: you can never go over</h3>
+<p>The tokens leave the shared bucket <strong>before</strong> they are spent. So all nodes together can never spend more than the bucket gave out.</p>
+<p>It is <strong>prepaid</strong>, like a prepaid phone card. You pay first, then you talk. You cannot run up a bill.</p>
+
+<table>
+  <tr><th></th><th>Lease first (this design)</th><th>Count locally, report later</th></tr>
+  <tr><td><strong>Like</strong></td><td>Prepaid card</td><td>Postpaid bill</td></tr>
+  <tr><td><strong>How</strong></td><td>Take tokens from Redis, then spend</td><td>Let requests pass, send counts to Redis every second</td></tr>
+  <tr><td><strong>Error direction</strong></td><td>Can be a little <strong>too strict</strong></td><td>Can go <strong>over</strong> the limit</td></tr>
+  <tr><td><strong>Never over the limit?</strong></td><td>Yes</td><td>No</td></tr>
+</table>
+<p>The cost of leasing is on the other side: tokens can sit unused. Let us look at that.</p>
+
+<h3>Problem 1: stranded tokens</h3>
+<p>Node 1 leases 100 tokens for Acme. Then Acme's traffic moves to node 2. Node 1 sits on 100 tokens nobody uses. Node 2 asks Redis for more and may hear "empty".</p>
+<p>So Acme is rejected, while its own tokens sit idle on another node. These are <strong>stranded tokens</strong>. Like cash in a jacket you left at home: it is your money, but you cannot spend it at the shop.</p>
+<p>Three fixes, used together:</p>
+<ul>
+  <li><strong>Short lease time.</strong> Tokens in the wallet expire after about one second. So tokens are never stranded for long.</li>
+  <li><strong>Small batches.</strong> A small wallet means little can be stranded.</li>
+  <li><strong>Give back.</strong> A node can return unused tokens to Redis when its lease ends. This is optional. Many systems just let them go, because the bucket refills anyway.</li>
+</ul>
+
+<h3>Problem 2: one node grabs everything</h3>
+<p>The bucket has 30 tokens. Node 1 asks for 100. What should Redis do?</p>
+<ul>
+  <li>Say no? Then 30 good tokens go unused.</li>
+  <li>The right answer: <strong>give what is there</strong>. Node 1 gets 30. This is a <strong>partial grant</strong>. Like an ATM that says "I only have 30, here you go".</li>
+</ul>
+<p>Also, cap the batch size. No single node should take more than a small share of the bucket, say 10%, in one call. Then other nodes still find tokens.</p>
+
+<h3>How big should the batch be?</h3>
+<p>This is the main tuning knob.</p>
+<table>
+  <tr><th>Batch size</th><th>Good</th><th>Bad</th></tr>
+  <tr><td>Too small</td><td>Very exact</td><td>Many Redis calls. Back to the Part 5 problem</td></tr>
+  <tr><td>Too big</td><td>Very few Redis calls</td><td>Stranded tokens. Unfair between nodes</td></tr>
+</table>
+<p>The good answer is <strong>adaptive</strong>: the node picks the size from what it sees.</p>
+<pre>
+batch  =  the tokens this node used for this tenant in the last ~200 ms
+          (never less than 1, never more than ~10% of the capacity)
+</pre>
+<p>A node with heavy Acme traffic takes big batches. A node that sees Acme once a minute takes one token at a time. You take out more cash on a shopping day than on a quiet day at home.</p>
+
+<h3>Small limits: do not batch at all</h3>
+<p>Say a free-plan tenant has 5 requests per second, and you run 50 gateway nodes. If each node holds even 1 token, that is 50 tokens out. But the bucket only has 5.</p>
+<p>So for small limits, use a batch of 1. That is the plain per-request check from Part 5.</p>
+<p>And this is fine. <strong>A small limit means little traffic.</strong> Little traffic means few Redis calls. The heavy load on Redis comes from the big tenants, and those are the ones that batch well.</p>
+
+<h3>Refill early, in the background</h3>
+<p>Do not wait for the wallet to hit zero. If you do, one unlucky request must wait for the Redis trip.</p>
+<p>Instead, when the wallet drops below about 20%, the node asks for more <strong>in the background</strong>, while requests keep spending the tokens that are left. Like going to the ATM when you still have a little cash, not when you are standing at the checkout with nothing.</p>
+<p>Result: almost no request ever waits on Redis.</p>
+
+<h3>A blocked tenant should cost nothing</h3>
+<p>Acme's bucket is empty. Acme's broken script still sends 20,000 requests per second. If every one makes the node ask Redis, the blocked tenant is now attacking your Redis.</p>
+<p>So when Redis answers "nothing left", it also says <strong>when</strong> tokens will be back, for example "in 300 ms". The node writes this down: "Acme is empty until time T". Until then, it rejects Acme's requests from memory with 429. No Redis call.</p>
+<p>Like a shop that puts up a sign "Bread back at 3 pm", so the staff do not check the store room for every customer who asks.</p>
+
+<h3>When things go wrong</h3>
+<ul>
+  <li><strong>A node crashes with tokens in its wallet.</strong> Those tokens are lost. The tenant gets a little less for a moment. Then the bucket refills. It is the <strong>safe direction</strong>: nobody goes over the limit. The most you can lose is one batch, which is one more reason to keep batches small.</li>
+  <li><strong>Redis goes down.</strong> Each node spends what is left in its wallet. Then it falls back to the rough local limit from Part 5. And here is a nice bonus: with leasing, a short Redis hiccup of a few hundred milliseconds is not even noticed.</li>
+  <li><strong>Nodes are added or removed.</strong> Nothing to change. A new node simply starts leasing. The shared bucket is the single truth, so the total stays right.</li>
+  <li><strong>The limit is changed.</strong> The control plane lowers Acme from 1,000 to 100 per second. Nodes still hold leases from the old limit. For up to one lease time, about a second, Acme can spend a bit more than the new limit. Then it settles. Short leases keep this small.</li>
+</ul>
+
+<h3>Three designs side by side</h3>
+<table>
+  <tr><th></th><th>Redis per request (Part 5)</th><th>Batch leasing (this part)</th><th>Local only</th></tr>
+  <tr><td><strong>Redis calls</strong></td><td>One per request</td><td>One per batch</td><td>None</td></tr>
+  <tr><td><strong>Added delay</strong></td><td>About 1 ms each</td><td>Almost none</td><td>None</td></tr>
+  <tr><td><strong>Exact?</strong></td><td>Yes</td><td>Never over. Can be a bit strict</td><td>No. Wrong by up to the number of nodes</td></tr>
+  <tr><td><strong>If Redis is slow</strong></td><td>Every request is slow</td><td>Hidden by the wallet</td><td>No effect</td></tr>
+  <tr><td><strong>Best for</strong></td><td>Small limits, costly actions</td><td>Big, busy tenants</td><td>Fallback only</td></tr>
+</table>
+<p>A real gateway uses all three: batch leasing for busy tenants, per request for small limits, and local only as the fallback when Redis is down.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Batch leasing</strong> = take many tokens from Redis in one call, spend them from local memory. ATM and wallet.</li>
+    <li><strong>Prepaid:</strong> tokens leave the shared bucket first, so the total can never go over the limit. The error is on the strict side.</li>
+    <li><strong>Main cost: stranded tokens.</strong> Fix with short lease time (about 1 second), small adaptive batches, and partial grants.</li>
+    <li><strong>Small limits use batch = 1.</strong> Refill in the background before the wallet is empty.</li>
+    <li><strong>Blocked tenant:</strong> remember "empty until T" and reject from memory. No Redis calls.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "To take Redis off the hot path, each gateway leases a batch of tokens from the tenant's global bucket and serves requests from local memory, refilling in the background. Because tokens are deducted globally before use, we never exceed the limit, and I bound the under-use from stranded tokens with short lease lifetimes and adaptive batch sizes."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. A tenant's limit is 10 requests per second, and you have 50 gateway nodes. Does batch leasing work?</summary>
+  <div class="answer">
+    <p>Not with real batches. Even one token per node would be 50 tokens out, and the bucket holds about 10. Most would be stranded, and the tenant would get 429 while it still has tokens "somewhere".</p>
+    <p>So for small limits the batch size is 1. That is the per-request Redis check.</p>
+    <p>This does not hurt Redis. A tenant with a limit of 10 per second can cause at most a small number of useful calls, and once it is blocked, the node remembers "empty until T" and stops calling. The tenants that would overload Redis are the big ones, and those batch very well.</p>
+    <p>The adaptive rule gives this for free: batch = recent use on this node, which for a tiny tenant is 1.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. A node crashes while holding 500 leased tokens. What happens? Is the limit broken?</summary>
+  <div class="answer">
+    <p>The limit is not broken. Those 500 tokens were already taken out of the shared bucket. They are simply never spent.</p>
+    <ul>
+      <li>The tenant gets a bit less than its limit for a moment. That is the safe direction.</li>
+      <li>The bucket refills at its normal rate, so the loss heals by itself in a short time.</li>
+      <li>The most that can be lost is one batch per node. This is why I cap the batch at a small share of the capacity and keep the lease time near one second.</li>
+    </ul>
+    <p>I would not build a system to recover those tokens. It adds a lot of moving parts to save one second of slightly strict limiting.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Traffic for one tenant suddenly jumps 20 times on one node. How does your limiter react?</summary>
+  <div class="answer">
+    <ul>
+      <li>The wallet drains fast. It crosses the 20% mark and a background refill starts.</li>
+      <li>The adaptive batch size grows, because recent use is now high. The next leases are bigger, up to the cap.</li>
+      <li>If requests arrive faster than the refill returns, the wallet hits zero for a moment. Then I have a choice: let those few requests wait a very short time for the refill (say up to 5 ms), or reject them. I prefer a tiny wait, because rejecting a tenant that still has tokens in Redis is a false "no".</li>
+      <li>If the jump is over the tenant's limit, Redis soon answers "nothing left, back at T". The node then rejects from memory until T.</li>
+    </ul>
+    <p>Only one refill per tenant runs at a time on a node, so a spike does not send a pile of lease calls.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. With lease-first batching, 20 nodes, and a batch size of 100: by how much can a tenant go <strong>over</strong> its global limit?</p>
+  <ol>
+    <li>By up to 2,000 (20 nodes &times; 100).</li>
+    <li>It cannot go over. Tokens are removed from the shared bucket before they are spent.</li>
+    <li>By up to 100, one batch.</li>
+    <li>By any amount, since nodes do not talk to each other.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. The shared bucket has 30 tokens. A node asks to lease 100. What is the best behavior?</p>
+  <ol>
+    <li>Refuse, because 100 are not there.</li>
+    <li>Give 100 and let the bucket go to -70.</li>
+    <li>Give the 30 that are there.</li>
+    <li>Make the node wait until 100 tokens have built up.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A tenant's bucket is empty. Its script sends 20,000 requests per second across 10 nodes. In a good design, about how many Redis calls does this cause?</p>
+  <ol>
+    <li>Very few. Each node remembers "empty until T" and calls again only after that time.</li>
+    <li>20,000 per second, one per request.</li>
+    <li>Zero forever, until an admin resets the tenant.</li>
+    <li>200 per second, one per batch of 100.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> This is the prepaid idea. Every token a node spends was first taken out of Redis by the atomic script. Answer A describes the other design, "count locally and report later", where each node can overspend before it reports. With leasing the risk is the opposite: too strict, because of stranded tokens.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> A partial grant. Refusing (A) leaves 30 real tokens unused while requests are rejected. Going negative (B) breaks the limit, and the tenant is then blocked for a long time while the bucket climbs back. Waiting (D) holds up requests for tokens that already exist.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Redis tells the node when tokens will be back. Until then the node answers 429 from memory. So each node makes roughly one call per refill wait: a handful per second in total, not thousands. C is wrong because the bucket refills by itself and the tenant should be served again as soon as tokens return.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 6. Next is Part 7: Noisy Neighbors (bulkhead isolation).</p>
+
+</main>
+</body>
+</html>

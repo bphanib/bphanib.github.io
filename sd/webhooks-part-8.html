@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webhooks - Part 8: Putting It Together</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 8</h1>
+<p class="sub">Putting It Together. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li>Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li>Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li>Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li>Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li>Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li>Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li class="now">Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: running the whole courier company</h3>
+<p>Now imagine you are no longer designing one shelf or one van. You are running the entire courier company. Packages arrive at the depot ledger. They are sorted into fair bins. Couriers leave with time limits. Some doors never open, so packages return later. Truly impossible ones go to the dead-letter room. Every courier wears a uniform, every package has a seal, and every receiving desk is trained.</p>
+<p>That is what the interview answer must feel like: not a list of buzzwords, but a working company. In this part we practice saying the whole design end to end.</p>
+
+<h3>Step one: clarify before drawing</h3>
+<p>Do not start with boxes. Start with questions. Good ones:</p>
+<ul>
+  <li>How many events per second, at average and peak?</li>
+  <li>How many tenants and endpoints?</li>
+  <li>How large are payloads?</li>
+  <li>What delivery latency is acceptable — seconds, minutes?</li>
+  <li>Does any tenant require strict ordering?</li>
+  <li>Which event classes are critical, and which are low-value?</li>
+  <li>How long should the system retry before giving up?</li>
+</ul>
+<p>This is not ceremony. The answers determine queue partitioning, retention, worker sizing, ordering trade-offs, and DLQ policy.</p>
+
+<h3>Step two: draw the machine</h3>
+<pre>
+  producers / internal services
+        |
+        v
+  intake API --&gt; durable event ledger
+        |             (write-ahead, idempotency keys)
+        v
+  routing/subscription lookup
+        |
+        v
+  queues: fast lane + retry lane
+  partitioned or weighted by tenant
+        |
+        v
+  worker fleet --HTTP POST--&gt; tenant endpoints
+        |                     |
+        | success             | failure
+        v                     v
+  delete/complete       retry scheduler
+                        backoff + jitter
+                              |
+                       exhausted / permanent
+                              v
+                             DLQ
+                              |
+                         dashboard/redrive
+
+  control plane:
+  endpoints, signing secrets, subscriptions,
+  verification, rotation, tenant dashboard
+</pre>
+<p>Explain the split. The control plane is where humans configure endpoints, secrets, event subscriptions, and policies. The data plane is the hot path moving events. Do not make every delivery perform complex control-plane work synchronously if it can use cached routing configuration.</p>
+
+<h3>Step three: walk one event end to end</h3>
+<p>Say it like a story:</p>
+<ol>
+  <li>The payment service emits <code>payment.succeeded</code> with an idempotency key.</li>
+  <li>Intake validates it and writes the event plus delivery obligations to durable storage before acknowledging.</li>
+  <li>Routing determines tenant Acme subscribed and the task enters Acme's appropriate lane.</li>
+  <li>A worker picks it up. The broker hides it under a visibility timeout.</li>
+  <li>The worker signs the exact raw payload using Acme's endpoint secret and POSTs with connect and read timeouts.</li>
+  <li>Acme verifies the signature, dedupes by event ID, durably accepts, and returns 200 quickly.</li>
+  <li>The worker records success and deletes the queue message.</li>
+</ol>
+<p>Now introduce failure. Acme returns 500. The worker does not retry instantly. It records the failure and schedules attempt two with backoff plus jitter. Later Acme recovers, a retry succeeds, and the event completes. Nothing was lost, and the endpoint was not hammered while sick.</p>
+
+<h3>Step four: walk the duplicate path explicitly</h3>
+<p>Interviewers love this because weak candidates hide from it. Do the opposite.</p>
+<p>Suppose the first worker successfully delivers to Acme, but crashes before deleting the message. The visibility timeout expires. A second worker receives the same message and delivers it again. Acme sees the same event ID. Its dedupe transaction recognizes the duplicate, does not repeat the business effect, and still returns 200. The second worker deletes the message.</p>
+<p>Now say the sentence clearly: the network may deliver twice, but the business effect happens once because the receiver is idempotent. That is the contract.</p>
+<div class="card warn">
+  <span class="tag">Interview gold</span>
+  <p>Volunteer the duplicate story before being asked. It proves you understand the cost of at-least-once delivery rather than repeating the phrase like a slogan.</p>
+</div>
+
+<h3>Step five: the failure table</h3>
+<table>
+  <tr><th>Failure</th><th>Expected behavior</th></tr>
+  <tr><td>Worker crashes mid-delivery</td><td>Visibility timeout expires; message is retried; receiver dedupes if first attempt secretly succeeded</td></tr>
+  <tr><td>Queue broker partially down</td><td>Durable ledger remains source of truth; intake may slow or apply backpressure; sweeper reconciles missing tasks after recovery</td></tr>
+  <tr><td>Retry scheduler down</td><td>New retries pause, but events are not lost; scheduler state is durable and resumes when service returns</td></tr>
+  <tr><td>One tenant floods events for dead endpoint</td><td>Intake quotas and fair queues isolate tenant; endpoint concurrency caps and slow lanes protect workers</td></tr>
+  <tr><td>Poison message crashes workers</td><td>Repeated consumer failure detected; message quarantined fast instead of crash-looping fleet</td></tr>
+  <tr><td>Signing secret leaks</td><td>Rotate per-endpoint secret, overlap old/new briefly, retire old, inspect suspicious deliveries</td></tr>
+  <tr><td>DLQ fills rapidly</td><td>Growth-rate alert fires; enforce retention/quota; investigate endpoint or systemic sender bug</td></tr>
+</table>
+
+<h3>Step six: discuss trade-offs like an adult</h3>
+<p><strong>At-least-once versus exactly-once theater.</strong> Exactly-once network delivery is impossible because success responses can be lost. The real design is at-least-once transport plus idempotent processing.</p>
+<p><strong>Ordering versus parallelism.</strong> Strict ordering means single-file processing and head-of-line blocking. Parallelism improves throughput but permits reordering. Offer sequence numbers and ordering only where business-critical.</p>
+<p><strong>Fast retry versus endpoint protection.</strong> Fast retries reduce latency but amplify failure. Backoff and jitter trade a little delay for system survival.</p>
+<p><strong>Per-tenant isolation versus efficiency.</strong> Isolated lanes cost more bookkeeping and sometimes lower utilization, but prevent one tenant's failure from becoming everyone's outage. Weighted borrowing can recover idle capacity.</p>
+<p><strong>Retention versus privacy and cost.</strong> Keeping payloads longer helps support and redrive, but increases storage cost and sensitive-data exposure.</p>
+
+<h3>Metrics that prove the machine is healthy</h3>
+<ul>
+  <li>First-attempt delivery latency, p50 and p99.</li>
+  <li>Overall end-to-end delivery latency including retries.</li>
+  <li>Retry rate and attempts per delivered message.</li>
+  <li>Per-endpoint failure rate, latency, and response-code mix.</li>
+  <li>Queue depth and age of oldest message, per lane and per tenant.</li>
+  <li>DLQ ingress rate and redrive rate.</li>
+  <li>Worker utilization and time spent in timeouts.</li>
+  <li>Duplicate estimate, where observable through receiver feedback or sampling.</li>
+</ul>
+<p>The key metric is not merely queue size. <strong>Age of oldest message</strong> tells you whether work is actually moving. A million-message queue draining quickly may be healthier than a thousand-message queue stuck for hours.</p>
+
+<h3>War story: Black Friday, biggest tenant down</h3>
+<p>It is Black Friday, 13:00. Your largest tenant's endpoint deploys a bad release and starts timing out. Within one minute, per-endpoint failure rate jumps from 0.1 percent to 99 percent. First-attempt latency for other tenants begins rising because workers are entering ten-second timeouts.</p>
+<p>At 13:02, endpoint health scoring marks the endpoint critical. Concurrency to it drops from 100 parallel attempts to 2. Retries move into the slow lane. At 13:03, fast-lane latency for other tenants recovers. The big tenant's backlog grows, but it is isolated.</p>
+<p>At 13:10 the tenant fixes the deployment. Probes begin succeeding, but the circuit does not snap open instantly. Traffic resumes gradually. Because the backlog is huge, fresh first attempts are prioritized while old retries drain at controlled rates. By 13:40 the system is normal. No other tenant noticed more than a brief latency bump.</p>
+<p>That is the difference between a diagram and an operating system.</p>
+
+<h3>Mistakes that cost points</h3>
+<ul>
+  <li>Saying "exactly once" without explaining duplicates and idempotency.</li>
+  <li>Drawing a queue but no durable event ledger.</li>
+  <li>Retrying immediately with no backoff or jitter.</li>
+  <li>Ignoring tenant isolation until asked.</li>
+  <li>Treating the DLQ as a trash can.</li>
+  <li>Forgetting signing, replay protection, or endpoint verification.</li>
+  <li>Assuming receivers process synchronously before returning 200.</li>
+  <li>No metrics, no dashboards, no operational story.</li>
+</ul>
+<p>And remember the one rule that ties everything together: <strong>nothing is ever silently dropped</strong>. Every event ends in success, a visible retrying state, quarantine, expiration, or the DLQ — with evidence.</p>
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Clarify volume, latency, ordering, payload size, and tenant shape first.</strong> Those answers drive the architecture rather than decorating it.</li>
+    <li><strong>The core path is ledger, routing, fair queues, workers, retry scheduler, endpoints, and DLQ.</strong> Control plane manages endpoints, secrets, subscriptions, verification, and dashboards.</li>
+    <li><strong>Walk success and duplicate paths explicitly.</strong> The duplicate story demonstrates real understanding of at-least-once delivery.</li>
+    <li><strong>Every failure needs a visible end state.</strong> Crashes, broker outages, poison messages, secret leaks, and DLQ growth all have designed behavior.</li>
+    <li><strong>Metrics and operations are part of the design.</strong> Latency, retry rates, queue age, endpoint health, DLQ ingress, and worker timeout time tell you whether the machine is healthy.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "My design stores events durably before delivery, routes them through fair fast and retry lanes to timeout-bounded workers, uses signed requests, idempotent receivers, backoff with jitter, and visible DLQ end states. I would explain both the happy path and the duplicate path, then discuss failure behavior, trade-offs, metrics, and operations."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Give me the concise end-to-end interview answer.</summary>
+  <div class="answer">
+<p>"I would start by clarifying event volume, tenant count, payload size, ordering requirements, and acceptable latency. Producers call an intake API with idempotency keys; intake writes events and delivery obligations to a durable ledger before enqueueing. Routing uses subscription configuration, then places work into tenant-aware fast and retry lanes. Workers deliver with bounded concurrency, connect and read timeouts, HMAC signatures, and per-endpoint caps. Failures go through capped exponential backoff with jitter; permanent failures or exhausted attempts go to a per-tenant-visible DLQ. Receivers verify signatures, dedupe by event ID, acknowledge quickly, and process asynchronously. I would monitor first-attempt latency, retry rates, queue age, endpoint health, and DLQ ingress, and I would explicitly design for duplicates because exactly-once network delivery is impossible."</p><p>That is the compressed version. In a real interview you expand whichever branch the interviewer probes.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Which trade-off do interviewers most often use to test depth?</summary>
+  <div class="answer">
+<p>Usually ordering versus parallelism, because it exposes whether you understand distributed systems or merely collected components.</p><p>Strong ordering sounds attractive until you realize it means single-file processing per tenant or endpoint. One slow or failed event blocks all later ones. Throughput drops, and head-of-line blocking becomes severe.</p><p>Parallel delivery scales beautifully but permits reordering, especially with retries. The mature answer is to ask which business flows truly need order, isolate those into ordered lanes, and give everyone else sequence numbers or timestamps so receivers can reconcile. Do not pretend ordering is free.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What is the one sentence you should end the design with?</summary>
+  <div class="answer">
+<p>"Nothing is ever silently dropped; every event has a visible terminal state."</p><p>That sentence forces coherence. If success, delivery is recorded. If retrying, state is visible. If malformed, quarantined. If expired, expiration is intentional and logged. If undeliverable, it sits in the DLQ with tenant-facing evidence and redrive.</p><p>Interviewers may not remember every box you drew. They will remember whether your system can explain itself during an incident.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Why should intake write the event ledger before enqueueing delivery work?</p>
+  <ol>
+    <li>The durable record survives crashes and can be reconciled if later handoff fails.</li>
+    <li>It makes HTTP signatures unnecessary.</li>
+    <li>It prevents receivers from needing idempotency.</li>
+    <li>It reduces payload size.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. During an incident, which metric best shows whether queued work is actually progressing?</p>
+  <ol>
+    <li>Number of deployed workers only.</li>
+    <li>Total API documentation pages.</li>
+    <li>Number of tenants registered.</li>
+    <li>Age of oldest message, alongside queue depth.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which statement is the best summary of the end-to-end reliability posture?</p>
+  <ol>
+    <li>Exactly-once is easy if the queue is durable enough.</li>
+    <li>Retries can continue forever because storage is cheap.</li>
+    <li>Nothing is silently dropped; duplicates are expected and receivers use idempotency while failures end visibly in retry, quarantine, expiration, or DLQ.</li>
+    <li>The sender should wait synchronously until every endpoint finishes processing.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; A.</strong> The ledger is the memory that survives process crashes and enables reconciliation. It does not replace signatures, does not remove receiver idempotency requirements, and has nothing to do with shrinking payloads.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Queue depth alone is ambiguous; a deep queue may drain quickly. Age of oldest reveals staleness. Worker count by itself is insufficient, while documentation pages and tenant count do not measure delivery progress.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> This captures the whole philosophy. Exactly-once claims are impossible over unreliable networks, endless retries create clog, and synchronous waiting couples sender health to receiver internals.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Say "next" for Part 9: Production Tools.</p>
+</main>
+</body>
+</html>

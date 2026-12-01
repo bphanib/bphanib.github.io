@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 3: Global vs Regional Quotas</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 3</h1>
+<p class="sub">How to enforce one world-wide budget without paying for an ocean crossing on every request. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li>Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li class="now">Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li>Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li>Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li>Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li>Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: one marketing budget, three country offices</h3>
+<p>Imagine a company with one world-wide marketing budget of $100,000 per month. It has offices in the United States, Europe, and Asia.</p>
+<p>Headquarters could insist that every poster, every coffee coupon, and every billboard needs approval from the head office. No office can overspend. But every approval email crosses an ocean. By the time Europe hears back, the local event is over.</p>
+<p>The other extreme is to tell every office: "Spend as you like, we will add it up at month end." Fast, but dangerous. All three offices can honestly spend $60,000 each in the same week. At month end, the company learns it spent $180,000.</p>
+<p>This is the global quota problem. You want one world-wide budget, but asking the world for permission on every request is too slow.</p>
+
+<h3>Why the ocean matters</h3>
+<p>A network round trip inside one data center can be under a millisecond or a few milliseconds. A round trip across an ocean is often 100 to 300 milliseconds. Even before heavy load, physics is already expensive. Light takes time to travel through fiber, and networks add routing and queuing.</p>
+<p>If a user request normally takes 50 milliseconds, adding a 150 millisecond quota check is not a small detail. You tripled the wait. Worse, during the check the caller's worker thread is occupied. At high traffic, those waiting threads become a second outage.</p>
+<p>So a centralized quota service cannot mean "one machine in Virginia decides everything for the planet". It must mean one logical budget, enforced by a design that respects distance.</p>
+
+<div class="card callout">
+  <span class="tag">New word: round trip</span>
+  <p>A <strong>round trip</strong> is the time for a message to go from you to another computer and for the answer to come back. Like texting a friend and waiting for the reply. Even if both messages are tiny, distance still makes the exchange take time.</p>
+</div>
+
+<h3>Option 1: one global counter</h3>
+<p>The simplest correct design is one authoritative counter in one region. Every region asks it before allowing usage.</p>
+<table>
+  <tr><th>Good</th><th>Bad</th></tr>
+  <tr><td>Exact global enforcement. Nobody can exceed the world-wide budget.</td><td>Every remote request pays cross-ocean latency.</td></tr>
+  <tr><td>Simple mental model.</td><td>If the counter region is down or unreachable, every region is blind at the same time.</td></tr>
+  <tr><td>No rebalancing logic.</td><td>The global counter becomes a hot dependency and possibly a hot key.</td></tr>
+</table>
+<p>This can be acceptable for low-volume, high-value operations. For example, a bank approving a large international transfer might accept the delay. It is usually unacceptable for ordinary API requests.</p>
+
+<h3>Option 2: static split</h3>
+<p>The next idea is to divide the global budget in advance. If the global quota is 1,000 requests per second, give the United States 600, Europe 300, and Asia-Pacific 100.</p>
+<pre>
+Global budget: 1000 requests/sec
+
+US slice    = 600/sec
+EU slice    = 300/sec
+APAC slice  = 100/sec
+total       = 1000/sec
+</pre>
+<p>Now each region can enforce locally. No cross-ocean check. The total can never exceed the global budget because the slices add up to it.</p>
+<p>This is like giving each office a fixed monthly allowance. It is simple and safe. It is also wasteful. Imagine Europe is quiet and uses only 50 of its 300. The United States is full at 600 and rejecting customers. There are 250 unused units of capacity in the world, but the United States cannot touch them. Static money cannot move.</p>
+<p>Static splits also become wrong when the system changes. Add a fourth region, and someone must redesign the split. Lose a region, and its slice is stranded unless you reassign it. In a cloud system, adding and losing regions is normal operations, not a once-a-decade event.</p>
+
+<h3>Option 3: dynamic rebalancing</h3>
+<p>Now imagine headquarters watches each office's spending. Every hour or every few minutes, it moves unused budget toward offices that need it.</p>
+<p>That is <strong>dynamic rebalancing</strong>. A control plane collects usage per region. It notices demand changing. It updates regional allocations and pushes them to the regions.</p>
+<div class="card callout">
+  <span class="tag">New word: control plane</span>
+  <p>The <strong>control plane</strong> is the slow decision-making layer: rules, allocations, configuration, and policy. Like headquarters deciding office budgets. The <strong>data plane</strong> is the fast request-serving layer. Like cashiers actually selling tickets.</p>
+</div>
+<p>Example. The global quota is 1,000 per second. At noon the allocation is US 600, EU 300, APAC 100. A product launch makes European traffic jump. Europe reaches its cap and starts rejecting, while the United States uses only 350 of 600. The rebalancer sees this and shifts capacity:</p>
+<pre>
+before:  US 600   EU 300   APAC 100
+after:   US 450   EU 450   APAC 100
+total stays 1000
+</pre>
+<p>Europe now has more room. The total still cannot exceed 1,000. Nobody needed a cross-ocean call per request.</p>
+
+<h3>The catch: convergence lag</h3>
+<p>Rebalancing is not instant. Usage data must be collected, aggregated, decided on, distributed, and applied. This delay is called <strong>convergence lag</strong>. Converge means the distributed system gradually moves toward the new correct state.</p>
+<p>During that lag, one of two things happens:</p>
+<ul>
+  <li>The busy region is <strong>under-served</strong>. It rejects traffic even though unused global budget exists elsewhere.</li>
+  <li>If you allow temporary borrowing, the system is briefly <strong>over-served</strong>. Regions collectively use more than the global budget until allocations catch up.</li>
+</ul>
+<p>A good quota service usually prefers under-serving for strict global budgets. It would rather reject a few extra requests for two minutes than violate the global ceiling. For softer protection limits, controlled over-use may be acceptable. Again, exactness is a dial.</p>
+
+<h3>Do not allocate every last drop</h3>
+<p>Suppose you allocate exactly 100% of the budget at all times. Then a sudden traffic shift has no slack. The busy region must wait for a rebalance before it can serve more.</p>
+<p>Real systems often keep some budget unallocated, like a central emergency wallet. For example, allocate only 900 of a 1,000-per-second budget as fixed slices. Keep 100 in reserve. A region can request extra from the reserve in larger units when demand spikes.</p>
+<p>Also keep a hard per-region cap as a backstop. A bug or malicious tenant should not be able to suck the entire world-wide budget into one region in seconds. This is defense in depth: several imperfect walls instead of one perfect wall.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: rebalancing too fast</span>
+  <p>If the controller reacts instantly to every tiny change, it can overcorrect. Europe looks hot, so it receives more budget. Then traffic naturally falls, so budget is yanked away. Then the next measurement looks hot again. The system oscillates, meaning it swings back and forth like a shower that keeps jumping from freezing to scalding because you turn the handle too far each time.</p>
+</div>
+
+<p>To avoid oscillation, use dampening. That means smoothing measurements over time, limiting how much allocation can change in one step, and enforcing a minimum time between reversals. Slow enough to be stable, fast enough to help. Like steering a large ship: small corrections early, not violent turns late.</p>
+
+<h3>Option 4: hierarchical leases</h3>
+<p>The strongest design combines the global budget with prepaid withdrawals. Think of it as a tree:</p>
+<pre>
+global budget
+  -> regional lease
+       -> node lease
+            -> requests spend tokens locally
+</pre>
+<p>The global allocator gives each region a chunk. Each region gives smaller chunks to its nodes. Each node spends locally. Every chunk is deducted atomically from its parent before it is used.</p>
+<p>This is prepaid again. The world cannot exceed the global budget because every token handed out was subtracted from a parent first. The cost is stranded tokens: capacity can sit unused inside a region or node lease. Short lease times and adaptive lease sizes keep this waste bounded. Part 6 goes deep into that mechanism.</p>
+<p>Hierarchical leasing is usually the right mental model for a serious multi-region quota service. It gives you exact global upper bounds without exact global coordination per request.</p>
+
+<h3>What happens during a network partition?</h3>
+<p>A <strong>partition</strong> means two parts of the system cannot talk to each other. Imagine the phone lines between headquarters and the European office fail. The office is still open. Customers are still arriving. What should it do?</p>
+<div class="card callout">
+  <span class="tag">New word: availability versus consistency, in plain words</span>
+  <p><strong>Availability</strong> means the office keeps serving customers. <strong>Consistency</strong> means the office never risks spending money headquarters cannot verify. During a partition you often cannot have both. You must choose which pain you prefer.</p>
+</div>
+<p>For quotas, systems usually choose bounded availability. Europe keeps serving using its already allocated slice. It does not ask for more while cut off. This preserves service locally and bounds global error, because Europe can never use more than its prepaid slice.</p>
+<p>The opposite choice is consistency: Europe stops or rejects when it cannot refresh its allocation. That may be correct for money-like operations, but it turns a network problem into a regional outage. Most protection-oriented rate limits do not deserve that cost.</p>
+
+<h3>Whose quota is it when a user moves?</h3>
+<p>Quota normally belongs to a tenant or account, not to a physical city. If a user travels from Berlin to New York, the tenant's quota does not reset or clone. The usage record follows the tenant identity.</p>
+<p>Regional enforcement is just an implementation detail. The tenant may hit the US slice while physically in the United States and the EU slice while in Europe, depending on routing. If strict fairness matters, the hierarchy must ensure that one tenant cannot receive separate full slices in every region. Usually the tenant's lease is allocated inside one global tenant budget, so movement does not create extra allowance.</p>
+
+<h3>The interview framing</h3>
+<p>When asked to design this, say the quiet truth early: a global exact counter per request is simple but physically too slow, so I would bound the global budget and push enforcement closer to users. Then walk the ladder: static split, dynamic rebalancing, and hierarchical leases. Mention reserve capacity, convergence lag, partition behavior, and oscillation control. Those four details sound like production experience because they are.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>One global counter</strong> is exact but slow across oceans and fragile when its region is unreachable.</li>
+    <li><strong>Static regional splits</strong> are fast and safe, but waste capacity when traffic is uneven.</li>
+    <li><strong>Dynamic rebalancing</strong> moves slices toward demand, but only after measurement and propagation lag.</li>
+    <li><strong>Hierarchical leases</strong> preserve a global prepaid ceiling while allowing local fast decisions.</li>
+    <li><strong>During partitions</strong>, quota systems usually serve the existing local slice and stop asking for more: bounded availability rather than perfect consistency.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I would avoid a cross-ocean quota check per request and instead enforce a prepaid global budget through regional allocations or hierarchical leases. I would keep reserve capacity, rebalance gradually toward demand, and during a partition let each region use only its existing bounded slice."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. A network partition cuts Europe off from the global control plane. What breaks?</summary>
+  <div class="answer">
+    <p>Existing local enforcement does not have to break. Europe can continue using the slice it already holds. That is the main benefit of prepaid allocation.</p>
+    <p>What breaks is adaptation. Europe cannot report fresh usage, cannot receive a larger slice, and cannot learn policy changes. If its traffic spikes, it hits its old cap even if other regions are idle. If you allow borrowing without central approval, then global exactness is what breaks.</p>
+    <p>So I would state the chosen behavior: serve within the last valid allocation, do not grant new global budget during the partition, reconcile usage after healing, and alert because stale allocations are a degraded mode.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How fast can rebalancing react, and what limits it?</summary>
+  <div class="answer">
+    <p>Usually seconds to minutes, not milliseconds. The pipeline has several steps: regions emit usage metrics, the control plane aggregates them, a policy decides new allocations, and those allocations propagate to every region.</p>
+    <p>Each step has batching and network delay. Fast reaction also risks reacting to noise. A ten-second burst may be over before the new allocation arrives. If the system constantly chases short bursts, it oscillates and creates operational confusion.</p>
+    <p>The right target depends on the quota. A monthly billing quota can rebalance slowly. A protection rate limit may need faster local caps rather than pretending global rebalancing can be instantaneous.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. A tenant's users move between regions during the month. Does the quota follow the user or the tenant?</summary>
+  <div class="answer">
+    <p>The quota follows the tenant record, because plans and billing are attached to the tenant or account. Physical location should not create extra budget.</p>
+    <p>Regional slices are only enforcement containers. When traffic enters a region, the region withdraws capacity against the tenant's global logical budget. The tenant cannot receive one full monthly quota in Europe and another full monthly quota in the United States.</p>
+    <p>There may be separate data-residency rules for where usage records are stored, but that is a different concern. The entitlement is global; enforcement may be regional.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A global budget of 1,000 per second is statically split as US 600, EU 300, APAC 100. EU traffic drops to 50, while US demand rises to 900. What happens?</p>
+  <ol>
+    <li>US can automatically use EU's unused 250 because the budget is global.</li>
+    <li>Total traffic becomes exactly 1,000 because static splits adapt instantly.</li>
+    <li>US is capped at 600 and rejects demand, while 250 units of EU allocation sit unused.</li>
+    <li>EU is forced to consume its full 300 before US can be served.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. During a partition, a region cannot reach the global allocator. Which behavior best matches bounded availability?</p>
+  <ol>
+    <li>Keep serving within the region's existing prepaid slice, but request no additional global budget.</li>
+    <li>Reject all traffic until the partition heals.</li>
+    <li>Let the region borrow unlimited tokens and reconcile next month.</li>
+    <li>Move all global traffic into that region.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why can very fast dynamic rebalancing make the system worse?</p>
+  <ol>
+    <li>Redis keys expire when allocations change.</li>
+    <li>Fast reallocations permanently delete tenant usage history.</li>
+    <li>Cross-ocean latency becomes zero.</li>
+    <li>Overcorrection creates a feedback loop, so allocations swing back and forth instead of settling.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> A static split does not move by itself. A is wrong because global budget ownership does not imply automatic borrowing. B is wrong because no adaptation is present. D is nonsense; regions are not required to consume unused capacity.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> The prepaid slice gives a hard bound while preserving local service. B chooses consistency at the cost of a self-inflicted outage. C can violate the global budget by an unbounded amount. D does not follow from a partition.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Measurement lag plus aggressive correction makes the controller chase stale noise. A and B are not inherent effects of rebalancing speed. C is physically impossible; control-plane speed does not remove distance.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 3. Say "next" for Part 4: Hot Tenants.</p>
+</main>
+</body>
+</html>

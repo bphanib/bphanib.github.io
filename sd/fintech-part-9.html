@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 9: Transactional Outbox</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 9</h1>
+<p class="sub">How one database transaction keeps business state and Kafka publication intent from drifting apart. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li class="now">Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the registered letter</h3>
+<p>Imagine you must do two things at exactly the same indivisible instant: write an entry in your ledger and hand a registered letter to the postman. The ledger entry says the payment settled. The letter tells the rest of the company that it happened.</p>
+<p>The problem is physical. You cannot be inside the records room writing in the ledger and outside at the door handing the letter to the postman in literally the same instant. If you write first, you might collapse before reaching the door. If you mail first, you might collapse before writing the ledger.</p>
+<p>So you use a special drawer called the outbox. In the same motion that you write the ledger entry, you put the letter into that drawer. Not before, not after — the ledger write and the drawer write are part of the same atomic act. Later, a trusted mail clerk empties the drawer and posts the letters. If the clerk is unsure whether a letter was posted, he posts it again. Receiving offices know how to recognize duplicate letters.</p>
+<p>That is the transactional outbox pattern. It exists because PostgreSQL and Kafka cannot participate in one ordinary distributed transaction in the way your application wishes they could.</p>
+
+<h3>The dual-write problem, stated precisely</h3>
+<p>A payment service often wants to do two writes:</p>
+<ol>
+  <li>Commit the payment state and ledger entries in the database.</li>
+  <li>Publish <code>PaymentSettled</code> to Kafka.</li>
+</ol>
+<p>There are only two naive orderings. Both are broken.</p>
+<p><strong>Ordering one: commit the database first, then publish.</strong> If the process crashes after the commit but before the publish, the database is correct but downstream services never hear the event. Billing does not update. Notifications do not fire. Analytics is missing history. The event is lost even though the business fact exists.</p>
+<p><strong>Ordering two: publish first, then commit the database.</strong> If the process crashes after publishing but before the database commit, downstream services receive an event for a payment that does not exist in the authoritative database. This is worse in many systems because consumers may act on phantom money. You cannot reliably retract a fact after other services have consumed it.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: there is no ordinary shared transaction across PostgreSQL and Kafka</span>
+  <p>Your application process may feel like one program, but the database commit and the network publish are two independent durable actions. Crashes can occur between them. Retrying does not change the ordering hole; it only changes when you notice it.</p>
+</div>
+
+<p>This is called the dual-write problem. It is not solved by being careful. It is solved by making the two important facts — business state and intent to publish — share one transactional boundary.</p>
+
+<h3>The outbox table: put the event in the same database transaction</h3>
+<p>The solution is almost embarrassingly simple. Create an outbox table in the same database as the business data.</p>
+<pre>CREATE TABLE outbox_event (
+    id              BIGSERIAL PRIMARY KEY,
+    aggregate_type  TEXT NOT NULL,
+    aggregate_id    TEXT NOT NULL,
+    event_type      TEXT NOT NULL,
+    payload         JSONB NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    published_at    TIMESTAMPTZ
+);
+
+CREATE INDEX outbox_unpublished_idx
+ON outbox_event (id)
+WHERE published_at IS NULL;</pre>
+<p>Now the payment transaction does this:</p>
+<pre>BEGIN;
+
+UPDATE payment
+SET status = 'SETTLED'
+WHERE id = 'pay-123';
+
+INSERT INTO ledger_entry (...) VALUES (...);
+
+INSERT INTO outbox_event
+(aggregate_type, aggregate_id, event_type, payload)
+VALUES
+('PAYMENT', 'pay-123', 'PaymentSettled', '{...}'::jsonb);
+
+COMMIT;</pre>
+<p>The database guarantees atomicity. Either the payment state, ledger entries, and outbox row all exist, or none of them do. There is no crash window between "the payment settled" and "we intend to publish that it settled".</p>
+<p>The application does not publish to Kafka inside this transaction. It merely records the event. Publishing is someone else's job.</p>
+
+<h3>The relay: a clerk that empties the drawer</h3>
+<p>A separate relay process reads unpublished outbox rows and publishes them to Kafka. In the polling version, it repeatedly runs a query like:</p>
+<pre>SELECT id, aggregate_id, event_type, payload
+FROM outbox_event
+WHERE published_at IS NULL
+ORDER BY id
+LIMIT 100;</pre>
+<p>For each row, the relay publishes to Kafka using the aggregate id as the message key. After Kafka acknowledges the write, the relay marks the row published.</p>
+<pre>UPDATE outbox_event
+SET published_at = now()
+WHERE id = 9001;</pre>
+<p>Polling is simple to understand and operate. Its latency depends on poll interval. Poll every second and events are usually published within a second or two. Poll faster and you trade more database load for lower latency.</p>
+<p>The other common design is change data capture, often shortened to CDC. A tool such as Debezium tails the database write-ahead log — the database's own record of committed changes — and turns outbox inserts into Kafka events. This avoids repetitive polling and can reduce latency, but adds a connector system, operational monitoring, and schema handling complexity. The core pattern is unchanged: the outbox row is the durable bridge.</p>
+
+<div class="card callout">
+  <span class="tag">New word: write-ahead log</span>
+  <p>A write-ahead log, or WAL, is the database's internal append-only record of committed changes. Databases use it for crash recovery and replication, and CDC tools can read it to observe changes without polling tables.</p>
+</div>
+
+<h3>The honest delivery semantics: at least once</h3>
+<p>Now comes the part juniors often miss and seniors say immediately: the outbox does not make Kafka delivery exactly once.</p>
+<p>Imagine the relay publishes event 9001 to Kafka. Kafka acknowledges it. Before the relay marks the row as published, the relay crashes. On restart, event 9001 still looks unpublished. The relay publishes it again. Kafka now contains two copies.</p>
+<p>You could reverse the order — mark published first, then publish — but that recreates the original loss hole: crash after marking, before publishing, and the event never reaches Kafka. So the correct design accepts at-least-once publication and deduplicates downstream.</p>
+<p>This is where the course closes its loop. Part 2 gave you database idempotency keys. Part 8 gave you move-forward-only state machines. Those are exactly the defenses consumers use against duplicate outbox events. The outbox guarantees that committed facts eventually reach the stream; consumer-side idempotency guarantees that repeated delivery does not corrupt state.</p>
+
+<div class="card callout">
+  <span class="tag">New word: effectively-once processing</span>
+  <p>Effectively-once processing means duplicates may be delivered, but duplicates are recognized at the point of state mutation so the business effect happens once. It is built from at-least-once delivery plus idempotent processing.</p>
+</div>
+
+<h3>Ordering and scaling the relay</h3>
+<p>Outbox rows have a natural insertion order. If you use one relay worker reading in id order, publishing is simple and mostly ordered. But one worker may not be enough forever.</p>
+<p>To scale, you partition the relay work. The important rule is to preserve per-aggregate ordering, not pretend you need global ordering. Events for the same payment or job should map to the same relay partition and the same Kafka key. Different aggregates can publish in parallel. This is the same key parallelism idea from Part 7.</p>
+<p>If multiple workers simply grab arbitrary unpublished rows, they can publish events for one aggregate out of order. Some systems use row locking, owner shards, sequence columns, or a single writer per aggregate range. The details vary, but the warning does not: scaling the relay must not destroy the ordering story you carefully created with aggregate keys.</p>
+
+<h3>Operational details that make or break the pattern</h3>
+<p>The outbox table grows. Published rows must eventually be deleted or archived, otherwise the table becomes an ever-growing index scan and storage burden. Cleanup should happen only after publication is durable and after any downstream recovery window you consciously choose.</p>
+<p>You also need monitoring. The most important metric is outbox lag: how old is the oldest unpublished row, and how many unpublished rows exist? If lag grows, downstream systems are not merely "slow"; they are drifting away from authoritative state. Alert before users notice.</p>
+<p>Failure behavior should be boring. If publishing one poison message fails repeatedly, the relay needs retry limits, dead-letter handling, or operator tooling. If the relay falls behind, you need backpressure and batching. If Kafka is unavailable, the outbox rows simply wait safely in the database — that is one of the pattern's great strengths.</p>
+
+<h3>Why the alternatives are usually lesser</h3>
+<p><strong>Publish first and write an audit row later.</strong> Sometimes called listening to yourself, this still has the dual-write hole. A crash after publish but before the audit leaves downstream acting on an event the source cannot explain.</p>
+<p><strong>Use Kafka transactions.</strong> Kafka transactions are powerful for atomic writes within Kafka — for example writing to multiple topics or coupling consume-transform-produce workflows. They do not transactionally include your PostgreSQL commit.</p>
+<p><strong>Skip the outbox because these events are low-value.</strong> Sometimes that is a legitimate judgment call. If the event is merely a convenience cache invalidation and missing it is harmless, you may choose simplicity. But say it as a risk decision, not as ignorance. For payment state, ledger movement, settlement, or compliance-relevant facts, "probably it won't crash there" is not an architecture.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: do not insert the outbox row in a separate transaction</span>
+  <p>If the business write commits first and the outbox insert happens later, a crash between them loses the event. That is exactly the dual-write problem recreated inside the database.</p>
+</div>
+
+<h3>The complete sentence for interviews</h3>
+<p>A strong answer sounds like this: "Since I cannot atomically write to PostgreSQL and Kafka together, I write the business state and an outbox event in one database transaction. A relay publishes that event to Kafka, ordered and keyed by aggregate, and marks it published after acknowledgment. This gives at-least-once publication, so consumers remain idempotent and sequence-aware."</p>
+<p>That single paragraph connects database correctness, event streaming, and consumer state machines. It is not a pattern recitation; it is a systems argument.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Both naive dual-write orders fail:</strong> database-then-publish can lose events; publish-then-database can emit phantom facts.</li>
+    <li><strong>The outbox row is inserted in the same transaction as the business write,</strong> making state and publication intent atomic.</li>
+    <li><strong>A relay publishes asynchronously</strong> by polling the outbox or using CDC from the write-ahead log.</li>
+    <li><strong>Publication is at-least-once</strong> because the relay can crash after publish but before marking; consumers must dedupe.</li>
+    <li><strong>Scale by aggregate key and monitor lag.</strong> Multiple relay workers must not destroy per-aggregate ordering.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "The transactional outbox turns an impossible atomic write across PostgreSQL and Kafka into one atomic database commit plus asynchronous publication. Because relay crashes can duplicate publication, consumers still need idempotency keys or move-forward-only state machines."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Prove that both naive dual-write orderings are broken.</summary>
+  <div class="answer">
+    <p>If you commit the database first and crash before publishing, the authoritative state exists but downstream never receives the event. The system has lost a fact consumers needed.</p>
+    <p>If you publish first and crash before the database commit, downstream receives an event for state that never became authoritative. Consumers may send emails, move money in other ledgers, or update projections based on a phantom fact.</p>
+    <p>Retries do not solve the fundamental problem because the crash happens between two independent durable systems. You need one atomic source of truth for both business state and intent to publish, which is what the outbox row provides.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Should the relay poll the outbox table or use CDC such as Debezium?</summary>
+  <div class="answer">
+    <p>Polling is simpler. It is easy to reason about, easy to implement in any language, and often perfectly adequate at moderate scale. Its costs are repeated database queries and latency tied to the poll interval.</p>
+    <p>CDC reads committed outbox inserts from the database write-ahead log. It can reduce polling load and latency, but introduces connector deployment, monitoring, offset management, and schema evolution concerns.</p>
+    <p>I would choose polling first unless throughput or latency requirements clearly justify CDC. The architectural correctness comes from the transactional outbox row, not from which relay technology carries it.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What if the relay publishes events out of order after a crash or restart?</summary>
+  <div class="answer">
+    <p>First, design the relay so this is unlikely: order by insertion id, use aggregate ids as Kafka keys, and avoid letting multiple workers interleave events for the same aggregate.</p>
+    <p>Second, assume it can still happen operationally. A relay might crash after publishing one batch and before recording progress, or an operator might replay rows manually. Kafka keying helps preserve the order in which messages were produced, but it cannot repair a producer that emitted them in the wrong sequence.</p>
+    <p>Therefore consumers carry their own defense: Part 8's per-aggregate sequence numbers. The outbox reduces disorder; it does not remove the need for a state machine that knows what has already been applied.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A service commits payment state and then crashes before publishing to Kafka. What is the consequence?</p>
+  <ol>
+    <li>The event is lost downstream even though the database fact committed.</li>
+    <li>Kafka automatically reconstructs the event.</li>
+    <li>The database transaction rolls back because the crash happened.</li>
+    <li>The payment is duplicated immediately.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A relay publishes an outbox event to Kafka and crashes before marking it published. What should happen after restart?</p>
+  <ol>
+    <li>The row is deleted unseen to avoid duplication.</li>
+    <li>The relay must never publish it again.</li>
+    <li>Kafka automatically informs the database that publication occurred.</li>
+    <li>The event may be published again, and consumers must deduplicate it because outbox publication is at-least-once.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. What failure mode appears if the payment update commits in one transaction but the outbox insert is attempted in a later separate transaction?</p>
+  <ol>
+    <li>There is no failure mode because both use the same database.</li>
+    <li>A crash between the two transactions can commit the payment without recording the event, recreating the dual-write loss hole.</li>
+    <li>Kafka receives duplicates but never loses events.</li>
+    <li>The payment update becomes dirty read data.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; A.</strong> Once committed, the database fact is durable, but Kafka has no automatic knowledge of your application-level event intent. Option C is impossible because committed transactions remain committed after crashes. Options B and D are unrelated myths.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Since the mark never happened, the row still looks unpublished and may be sent again. This is the deliberate at-least-once trade. Option A loses events. Option B also loses events. Option C reverses responsibility; Kafka does not update your relational outbox table.</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> Sharing a database is not enough; the writes must share a transaction. Separate transactions create a crash window in which state exists without publication intent. Option A confuses physical location with atomicity. Option C describes the opposite failure, and option D misuses the term dirty read.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 9. Say "next" for Part 10: Query Optimization.</p>
+</main>
+</body>
+</html>

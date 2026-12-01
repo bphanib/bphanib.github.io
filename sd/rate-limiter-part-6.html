@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 6: Speed</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 6</h1>
+<p class="sub">How leases, local wallets, adaptive batches, and denial caching keep quota checks off the hot path. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li>Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li>Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li>Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li>Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li class="now">Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li>Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: cash in your wallet</h3>
+<p>Imagine paying for every coffee by walking back to the bank, standing in line, and withdrawing exactly four dollars. You would spend your whole day in the bank queue.</p>
+<p>Instead, you withdraw two hundred dollars once, put it in your wallet, and spend small amounts all day. When the wallet gets low, you refill it before it is empty.</p>
+<p>That is leasing. In a quota service, the bank account is the shared counter. The wallet is memory inside a limiter node or caller. The withdrawal is one atomic deduction from the shared counter. You saw the basic idea in the gateway course. Here we go deeper into the knobs, the error math, and the failure behavior.</p>
+
+<h3>Why inline checks are expensive</h3>
+<p>An inline check asks the central store before every request. It is simple and exact. But the cost grows in four directions at once:</p>
+<ul>
+  <li><strong>Latency:</strong> each request waits for a network call.</li>
+  <li><strong>Throughput:</strong> the counter store must process one operation per request.</li>
+  <li><strong>Coupling:</strong> if the store slows, every caller slows.</li>
+  <li><strong>Hot keys:</strong> big tenants concentrate enormous traffic on one counter.</li>
+</ul>
+<p>Leasing attacks all four at once. It removes most checks from the request path. The price is complexity and bounded under-use.</p>
+
+<h3>The one safety rule: prepaid, not postpaid</h3>
+<p>Tokens are deducted centrally before the node spends them locally. This is the most important sentence in this part.</p>
+<p>Because the deduction happens first, the sum of all outstanding leases plus all spent tokens can never exceed the global budget. The system can be too strict. It cannot be too loose.</p>
+<table>
+  <tr><th></th><th>Lease first</th><th>Count locally, report later</th></tr>
+  <tr><td><strong>Style</strong></td><td>Prepaid wallet</td><td>Postpaid bill</td></tr>
+  <tr><td><strong>Can exceed global limit?</strong></td><td>No</td><td>Yes, before reports arrive</td></tr>
+  <tr><td><strong>Main error</strong></td><td>Under-use from stranded tokens</td><td>Over-use during reporting delay</td></tr>
+  <tr><td><strong>Best for strict enforcement?</strong></td><td>Yes</td><td>No</td></tr>
+</table>
+
+<h3>The error math, slowly</h3>
+<p>Suppose the tenant limit is 1,000 requests per second. There are 20 nodes. Each node can hold a lease of at most 100 tokens.</p>
+<p>Maximum over-allocation is zero. Tokens are prepaid, so nodes cannot spend what was never deducted.</p>
+<p>Maximum under-use is bounded by the tokens sitting in wallets but not yet spent:</p>
+<pre>
+worst stranded tokens ~= lease size x number of nodes
+                     ~= 100 x 20
+                     ~= 2000 tokens
+</pre>
+<p>That sounds awful until you add time. If leases expire after one second, those stranded tokens return naturally after the lease lifetime. In practice, adaptive sizing keeps most wallets far below the maximum.</p>
+<p>Notice the trade. Large leases reduce central calls but increase possible stranding. Small leases reduce stranding but increase central calls. This is not a bug in one implementation. It is the physics of the design.</p>
+
+<h3>The four lease knobs</h3>
+<table>
+  <tr><th>Knob</th><th>Meaning</th><th>If too large</th><th>If too small</th></tr>
+  <tr><td><strong>Lease size</strong></td><td>How many tokens are withdrawn at once</td><td>Stranded tokens and unfairness between nodes</td><td>Too many central calls</td></tr>
+  <tr><td><strong>Lease TTL</strong></td><td>How long a lease remains valid</td><td>Longer stranding after crashes or traffic shifts</td><td>Refetch load grows</td></tr>
+  <tr><td><strong>Refill watermark</strong></td><td>When background refill starts, often around 20%</td><td>Refill too early, extra central calls</td><td>Requests may wait at empty wallet</td></tr>
+  <tr><td><strong>Maximum share</strong></td><td>Cap on how much of the bucket one node can take</td><td>One node hoards the budget</td><td>Hot nodes refill too often</td></tr>
+</table>
+
+<div class="card callout">
+  <span class="tag">New word: TTL</span>
+  <p><strong>TTL</strong> means time to live. It is the expiration time of a piece of state. Like a parking ticket that is valid for two hours. After that time, the ticket no longer counts, and nobody has to chase you down to cancel it.</p>
+</div>
+
+<h3>Why TTL is the quiet hero</h3>
+<p>Now the key insight: leases expire. That is what makes the design safe without a complicated cleanup protocol.</p>
+<p>Imagine a node crashes while holding 500 tokens. Nobody can immediately tell the central store, because the node is dead. If those tokens were permanent, they would vanish forever. But they are not permanent. Their lease expires after, say, one second or five seconds. After expiry, the central budget treats them as unused again.</p>
+<p>You do not need a perfect crash detector. You do not need distributed garbage collection. Time itself cleans up.</p>
+<p>This is why lease duration is a safety parameter, not just a performance parameter. Long leases make crashes expensive. Short leases make recovery natural.</p>
+
+<h3>Adaptive lease sizing</h3>
+<p>A fixed lease size is easy but crude. Traffic is not fixed. A better node asks: "How fast have I been burning this tenant's tokens recently?"</p>
+<p>A practical policy:</p>
+<pre>
+target lease ~= expected burn during one TTL or refill interval
+minimum      = 1 token
+maximum      = small fraction of tenant capacity
+</pre>
+<p>Example. A node used 300 tokens for Acme in the last second. It might lease enough for the next 200-500 milliseconds: perhaps 60 to 150 tokens. A node that sees one Acme request every minute leases one token.</p>
+<p>This is like buying milk. A family that drinks two liters a day buys several liters. A person who drinks milk twice a month buys one small carton. Buying a crate because "some people use a lot" is silly.</p>
+<p>Adaptive sizing needs dampening. Do not jump from 1 to 1,000 because one burst arrived. Smooth the estimate, cap increases, and shrink gradually. Otherwise you recreate the oscillation problem from Part 3 inside every node.</p>
+
+<h3>Refill before empty</h3>
+<p>Never wait until the wallet is empty. If you do, some poor request must pause while a refill call crosses the network.</p>
+<p>When the wallet drops below roughly 20%, start an asynchronous refill. Asynchronous means it happens in the background while normal work continues. Requests keep spending the remaining tokens. When the refill arrives, the wallet is replenished.</p>
+<p>If a spike drains the wallet before the refill returns, you have a small policy choice: wait a few milliseconds or reject. For protection quotas, a tiny wait is often kinder because rejecting a tenant that still owns central budget is a false rejection. For abuse-sensitive limits, rejecting may be safer. Yet another per-limit dial.</p>
+
+<h3>Negative caching: make rejected tenants cheap</h3>
+<p>Now picture the other side. Acme is out of tokens. Its broken script keeps sending 20,000 requests per second. If each rejection causes a fresh central call, the rejected tenant is attacking the limiter.</p>
+<p>Instead, the central response includes a hint: "empty until T." The node stores that in memory and rejects locally until T.</p>
+<pre>
+Redis says: no tokens; refill expected at 10:00:01.300
+node stores: acme empty until 10:00:01.300
+next requests before then -> local 429, no network call
+</pre>
+<p>This is negative caching. Negative because you cache a no. It is like a sign on a shop door saying "sold out until 3 pm" so the staff do not walk to the storeroom for every customer.</p>
+
+<h3>Partial grants prevent silly waste</h3>
+<p>If a node asks for 100 tokens but only 30 remain centrally, what should happen? Granting nothing wastes the 30. Granting 100 overdrives the budget. Waiting for 100 makes the node useless while other nodes might have used the 30.</p>
+<p>The right answer is usually a <strong>partial grant</strong>: give the 30. The node can serve 30 requests. If zero remain, return empty-until-T. This preserves prepaid safety while avoiding artificial denial.</p>
+
+<h3>Hierarchical leases connect back to regions</h3>
+<p>From Part 3, the tree can look like this:</p>
+<pre>
+global budget
+  -> region lease
+       -> node lease
+            -> request spends locally
+</pre>
+<p>Each layer deducts from its parent atomically. Each layer has a TTL. This means local speed does not require global uncertainty. The further down the tree you go, the shorter and smaller the leases usually become.</p>
+<p>At scale, this hierarchy also helps hot tenants. A region can manage allocation among its own nodes without waking the global counter every few milliseconds.</p>
+
+<h3>When leasing is the wrong tool</h3>
+<p>Leasing is not free intelligence. Do not use real batches when the quota is tiny, the operation is precious, or traffic is sparse.</p>
+<ul>
+  <li><strong>Tiny quotas:</strong> quota is 10 per minute, but you have 50 nodes. Even one token per node strands more budget than the tenant owns. Use lease size one or direct checks.</li>
+  <li><strong>High-value operations:</strong> money transfer, password reset, SMS. A wrong extra permission is expensive, so favor direct atomic checks or very small leases.</li>
+  <li><strong>Low-volume tenants:</strong> they do not create enough central load to justify complexity. Keep them simple.</li>
+  <li><strong>Strict end-of-period accounting:</strong> near a monthly deadline, unused leased tokens can matter. Use smaller leases or synchronous final checks.</li>
+</ul>
+
+<h3>Monthly quotas can lease too, but carefully</h3>
+<p>Yes, leasing can work for a monthly quota. The difference is scale. A node might lease 10,000 calls for a tenant with a million-call month, with a TTL of hours.</p>
+<p>The danger is the period boundary. Near midnight on the final day, a node holding 5,000 unused leased calls may strand a meaningful amount. The next period has a separate budget, so unused old-period tokens may expire worthless while the tenant was rejected. Customers will notice.</p>
+<p>A practical design shrinks lease sizes as the period end approaches and uses exact checks in the final minutes. Think of a printer ink cartridge: rough estimates are fine mid-month, but when the cartridge is almost empty you care about every page.</p>
+
+<h3>Make good clients help you</h3>
+<p>The cheapest rate limiting is the request that is never sent. Return clear headers:</p>
+<pre>
+X-RateLimit-Limit: 1000
+X-RateLimit-Remaining: 240
+X-RateLimit-Reset: 1736500800
+Retry-After: 2
+</pre>
+<p>A well-behaved client can slow down before hitting zero. It can schedule retries instead of hammering immediately. These headers do not protect you from malicious clients, because malicious clients ignore them. They reduce accidental abuse from honest clients. That is often most of your load.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Leasing is prepaid:</strong> tokens leave the central budget before local spending, so the system cannot exceed the global limit.</li>
+    <li><strong>Error direction is strictness:</strong> unused leased tokens can cause under-use, bounded by lease size times node count.</li>
+    <li><strong>TTL is cleanup:</strong> crashed nodes do not need perfect detection because their leased tokens expire naturally.</li>
+    <li><strong>Adaptive leases</strong> follow recent burn rate, with minimum one token and a maximum share of capacity.</li>
+    <li><strong>Refill at a low watermark</strong> and cache "empty until T" so neither successful nor rejected traffic waits unnecessarily.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I use prepaid leases with TTLs so nodes spend tokens locally without ever exceeding the central budget. I tune lease size adaptively from burn rate, refill asynchronously before empty, shrink leases for small quotas or period endings, and cache denials so rejected tenants do not overload the store."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. A node crashes holding 500 tokens. What exactly happens?</summary>
+  <div class="answer">
+    <p>Those 500 tokens were already deducted centrally. Until their lease expires, the tenant may have less usable budget than it otherwise would. That is under-use, not over-use.</p>
+    <p>When the TTL expires, the unused leased tokens become available again logically. The central system does not need the crashed node to send a goodbye message. Time cleans up.</p>
+    <p>The maximum impact is bounded by outstanding lease size, and the recovery time is bounded by lease TTL. This is why I cap lease size and keep protection-limit leases short. I would mention both numbers rather than simply saying "it is safe".</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How small can lease TTL be before the cure becomes pointless?</summary>
+  <div class="answer">
+    <p>If TTL approaches the cost and frequency of direct checks, leasing stops helping. Example: if nodes need new leases every 20 milliseconds, you have built an expensive distributed ceremony around almost-inline checks.</p>
+    <p>The useful range depends on latency, traffic, and risk. For per-second protection limits, hundreds of milliseconds to a few seconds is a common mental range. For monthly quotas, hours may be reasonable because the budget is huge and changes slowly.</p>
+    <p>I compare refill call rate with request rate. The point of leasing is to make central operations much rarer than requests. If that ratio is not improving sharply, the complexity is not earning its keep.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Can leases work for monthly quotas too?</summary>
+  <div class="answer">
+    <p>Yes, and they can be essential at scale. A tenant doing millions of calls per month should not hit the central monthly counter per request. Nodes can lease large chunks with longer TTLs.</p>
+    <p>The special risk is the end of the period. Unused leased budget can expire worthless, causing false rejections near the deadline. The safe design shrinks lease sizes as the period ends, switches to more exact checks in the final window, and reconciles with durable metering.</p>
+    <p>So monthly leasing is valid, but it is time-aware. The system should behave differently when plenty of budget remains versus when the tenant is near both zero and midnight.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. With correctly implemented prepaid leasing, which error is possible?</p>
+  <ol>
+    <li>Unbounded over-use of the global quota.</li>
+    <li>Over-use equal to the number of nodes.</li>
+    <li>Under-use because tokens are stranded in unused or crashed-node leases.</li>
+    <li>Automatic deletion of the tenant's billing record.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A tenant has a quota of 10 requests per minute and traffic is spread evenly across 50 nodes. What lease size is sensible?</p>
+  <ol>
+    <li>Usually one token, or direct checks, because larger leases would strand too much of the tiny quota.</li>
+    <li>100 tokens per node, because bigger leases are always faster.</li>
+    <li>10 tokens per node, because every node deserves a full minute of budget.</li>
+    <li>No tokens at all, because quotas below 100 cannot be enforced.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A spike begins while a node's lease is expiring and a refill is in flight. Which design best avoids unnecessary waiting?</p>
+  <ol>
+    <li>Delete the tenant key immediately.</li>
+    <li>Wait until the wallet reaches exactly zero before requesting more.</li>
+    <li>Use permanent leases so expiry can never happen.</li>
+    <li>Start refill at a low watermark in the background, before the wallet is empty.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Prepayment prevents over-use but can strand unused tokens. A and B describe postpaid or sloppy local counting, not prepaid leasing. D is unrelated.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> Fifty nodes holding even small batches can tie up more logical budget than the tenant owns. B and C are absurd relative to a total quota of 10. D is wrong because small quotas can be enforced exactly; they simply do not benefit from batching.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> The low-watermark asynchronous refill overlaps network time with remaining wallet capacity. A is destructive. B guarantees some request may wait. C removes the cleanup property that makes crashed nodes safe.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 6. Say "next" for Part 7: Quotas and Budgets.</p>
+</main>
+</body>
+</html>

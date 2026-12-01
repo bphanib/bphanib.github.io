@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflows - Part 6: Partition Scaling</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Job Scheduler &amp; Workflow Orchestrator &mdash; Part 6</h1>
+<p class="sub">How timer and job ownership spread across machines without losing work, double-firing, or starving tenants. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: jobs, workflows, and why one machine's alarm clock fails</li>
+  <li>Part 2 &mdash; Delayed Execution: how to fire millions of timers at the right second</li>
+  <li>Part 3 &mdash; Leases and Heartbeats: recovering work when a worker dies mid-job</li>
+  <li>Part 4 &mdash; Idempotency: making a job safe to run twice</li>
+  <li>Part 5 &mdash; Durable Workflows: multi-step processes that survive any crash</li>
+  <li class="now">Part 6 &mdash; Partition Scaling: spreading millions of jobs across machines</li>
+  <li>Part 7 &mdash; Timeouts, Retries, and Sagas: the reliability details</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: Temporal, Step Functions, and how teams run them</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>One post office becomes a city of post offices</h3>
+<p>Imagine a city small enough to have one post office. Every letter enters one building, every letter carrier starts there, and every resident knows where to ask questions. Then the city grows. Ten thousand letters a day become ten million. The answer is not a bigger and bigger single room forever. The city is divided into districts, and each district gets its own post office.</p>
+<p>But districts cannot be redrawn carelessly. If District A's letters are moved to District B halfway through delivery, not one letter may vanish, and not one letter may be delivered twice just because two offices briefly think they own the same street.</p>
+<p>That is partition scaling for a job scheduler. A partition is a district of work. Scaling means splitting the key space across machines, assigning ownership clearly, and moving ownership without losing or double-firing jobs.</p>
+
+<h3>Why partition at all?</h3>
+<p>One durable store and one dispatcher can take you surprisingly far, especially with batching and good indexes. But eventually some bottleneck appears:</p>
+<ul>
+  <li>timer dispatch throughput &mdash; too many timers become due per second,</li>
+  <li>lease-claim throughput &mdash; too many workers ask for work,</li>
+  <li>write throughput &mdash; every state change is a write,</li>
+  <li>operational blast radius &mdash; one bad queue or hot tenant hurts everyone.</li>
+</ul>
+<p>Partitioning spreads those loads. Instead of one global line, there are many smaller lines. Each partition owns a slice of jobs, timers, or workflow tasks. Machines scale horizontally, which means you add more ordinary machines rather than buying one impossible machine.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Partition</span>
+  <p>A <strong>partition</strong> is a named slice of the total work, like one postal district. A job belongs to exactly one logical partition at a time, so ownership and scaling decisions can be made locally instead of globally.</p>
+</div>
+
+<h3>Choosing the partition key</h3>
+<p>The partition key decides which district a job lives in. Common choices are a hash of the job ID, the workflow ID, the tenant ID, or a job-type-plus-random-bucket combination.</p>
+<p>Hashing by job or workflow ID spreads load evenly because random IDs scatter across partitions. Hashing by tenant keeps one customer's work together, which can simplify ordering or isolation, but it also creates a hot-partition risk when one tenant is enormous. There is no universally right key. You are choosing which things you want colocated and which things you want spread.</p>
+<p>For timers, remember Part 2: the due-time edge is naturally hot. A good design often combines a stable partition key with time-window scanning inside each partition. For ready work, the partition can behave like a queue shard.</p>
+
+<h3>Static partitions and consistent hashing</h3>
+<p>The simplest design is a fixed number of partitions, say 128. Every job hashes into one of those 128 slots. A small ownership table says which dispatcher or worker group currently owns each partition.</p>
+<p>This is spiritually related to consistent hashing. The important point in this course is not the mathematical ring diagram. It is that you can move ownership of some partitions without reshuffling every job. If a machine dies, only its partitions need new owners. If you add machines, a subset of partitions can move.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Consistent hashing</span>
+  <p><strong>Consistent hashing</strong> is a way of mapping keys to machines so that adding or removing a machine moves only a small fraction of keys, not everything. Imagine repainting a few postal district boundaries when a new office opens instead of reassigning every address in the city.</p>
+</div>
+
+<p>Static partitioning is operationally pleasant because partition boundaries are predictable. Its weakness is imbalance. Some partitions may be hotter because tenants or schedules are not perfectly uniform. You can mitigate this with more partitions than machines, so each machine owns several smaller slices and the mixture averages out.</p>
+
+<h3>Dynamic partitioning and splitting</h3>
+<p>A more advanced design starts with fewer ranges and splits them when they become hot, like a postal district being divided when a neighborhood grows. Dynamic partitioning can adapt better to skew, but it costs complexity: metadata changes, range ownership must be versioned, in-flight work must be handled, and merging empty partitions may be needed later.</p>
+<p>In interviews, it is usually enough to say: "I would begin with a fixed number of logical partitions larger than the machine count, because moving whole partitions is much easier than continuously rewriting range boundaries. I would consider dynamic splitting only if hot spots remain."</p>
+
+<h3>Rebalancing without losing or doubling work</h3>
+<p>Moving a partition is the dangerous moment. Suppose dispatcher A owns partition 7. Operations decides to move partition 7 to dispatcher B. For a short time, both may believe they own it. If both scan due timers and enqueue jobs, duplicate firing appears. If neither believes it owns the partition, work stalls.</p>
+<p>The solution is ownership versioning, usually an <strong>epoch</strong>. An epoch is a generation number for ownership. When partition 7 moves from A to B, the ownership record changes from "A owns it, epoch 10" to "B owns it, epoch 11". Dispatchers include the epoch when they write. The store accepts writes only from the current epoch, using the fencing-token idea from Part 3.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Epoch</span>
+  <p>An <strong>epoch</strong> is a generation number for ownership. Think of a changing of the guard at a palace. After guard shift 11 begins, instructions signed by shift 10 no longer count, even if an old guard is still standing outside.</p>
+</div>
+
+<p>A careful handoff can follow this order: stop assigning new work to the old owner, let it finish or checkpoint critical in-flight transitions, atomically move ownership to the new epoch, then let the new owner scan from durable state. Even if the handoff is messy, fencing prevents the old owner from continuing to write. Durable state prevents loss. Idempotency covers the rare duplicate effect.</p>
+
+<h3>Pull versus push workers</h3>
+<p>There are two ways to give jobs to workers. In a <strong>push</strong> model, a central dispatcher chooses a worker and sends it work. In a <strong>pull</strong> model, workers ask for work when they have capacity.</p>
+<p>Push sounds organized, like a manager handing tasks to employees. But the manager must know who is busy, who is slow, who is overloaded, and which jobs take how long. Job durations vary wildly. A central dispatcher can easily become both a bottleneck and a bad guesser.</p>
+<p>Pull is more like a kitchen counter: cooks take the next ticket when they are ready. Fast workers naturally pull more. Slow workers pull less. A worker that crashes simply stops pulling, and its leased work returns after expiry. No central brain needs a perfect real-time model of worker health. This is why pull usually wins for heterogeneous job execution.</p>
+
+<h3>The midnight cron storm, revisited</h3>
+<p>Everyone loves round times. "Run at midnight." "Run at the top of the hour." The result is a self-inflicted thundering herd. Partitioning helps spread the impact, but it does not remove the fact that downstream services receive synchronized traffic.</p>
+<p>Use several defenses together:</p>
+<ul>
+  <li><strong>Jittered dispatch:</strong> add a small random delay within an allowed window, so 00:00 becomes 00:00-00:05.</li>
+  <li><strong>Spread at creation time:</strong> when a tenant says "midnight", assign a stable random minute in a 30-minute window unless exact time is truly required.</li>
+  <li><strong>Per-partition rate limits:</strong> do not let due timers convert into executions faster than workers and dependencies can absorb them.</li>
+  <li><strong>Backpressure:</strong> if workers are full, jobs remain ready instead of being forced into overloaded machines.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>Partition count is not a rate limit. Saying "we have 128 partitions" does not explain how quickly those partitions are allowed to push work into downstream systems. Scaling out can make a burst bigger unless admission control exists.</p>
+</div>
+
+<h3>The noisy neighbor returns</h3>
+<p>Your scheduler is multi-tenant: payments, growth emails, analytics, machine-learning pipelines, and internal tools all share it. One team submits one million jobs. If execution is strictly first-come-first-served across a single shared pool, everyone else starves.</p>
+<p>The fix is fairness. Keep per-tenant or per-queue accounting, reserve execution slots, and cap how much of the fleet one tenant can consume. Important queues may have dedicated worker pools. Low-priority bulk jobs can be throttled or confined to their own partitions. This is the same noisy-neighbor story as in gateways and webhooks, but now the contended resource is execution capacity.</p>
+<p>Fairness does not always mean equal shares. It means explicit policy. Payments may deserve priority over a report generator. The crime is not inequality; the crime is accidental starvation.</p>
+
+<h3>The database is still a bottleneck</h3>
+<p>Every transition writes: create job, claim lease, heartbeat, checkpoint, complete, retry, dead-letter. At scale, the database can drown in tiny updates. You need to respect write amplification &mdash; one logical job may cause many physical writes.</p>
+<p>Useful techniques:</p>
+<ul>
+  <li><strong>Batch claims:</strong> one worker claims 10 or 50 suitable jobs in one transaction when appropriate.</li>
+  <li><strong>Batch heartbeats:</strong> one worker renews many leases in a single write or grouped request.</li>
+  <li><strong>Batch completions:</strong> flush completion records together when latency allows.</li>
+  <li><strong>Careful indexes:</strong> support the claim query and due-time query without indexing every column in sight.</li>
+  <li><strong>Dedicated partitions:</strong> isolate the heaviest tenants or job types so their write load does not destroy general-purpose shards.</li>
+</ul>
+<p>Do not turn this into database worship. The broader point is that scheduling is write-heavy metadata traffic. Every design choice has a write cost.</p>
+
+<h3>Multi-region questions</h3>
+<p>Regional deployment adds another dimension. Some jobs are naturally regional: process data that must stay in Europe, or call a service close to one region. Some workflows are global and must continue if a region fails.</p>
+<p>Regional jobs are easier: keep their queues, workers, and state in-region. Global jobs need replication and failover semantics. During failover, ownership must move regions without two regions executing the same partition. Once again: durable state, ownership epochs, and idempotency. The harder question is often business latency and consistency &mdash; is it acceptable for a workflow to pause during regional failover, or must it continue immediately?</p>
+
+<h3>The scaling story in one breath</h3>
+<pre>
+hash(job or workflow or tenant key) -&gt; logical partition
+logical partition -&gt; current owner at epoch N
+owner scans timers / serves ready work
+workers pull leases when they have capacity
+per-tenant and per-partition limits shape admission
+ownership changes are fenced by epochs
+</pre>
+<p>That is the skeleton. Simple enough to draw in one minute, rich enough to discuss for thirty.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Partitions</strong> divide timers and ready work into owned slices so dispatch and metadata writes scale horizontally.</li>
+    <li><strong>Fixed logical partitions</strong> are usually simpler than dynamic splits; more partitions than machines helps balance ownership.</li>
+    <li><strong>Ownership moves need epochs or fencing</strong>, otherwise handoff can double-fire or lose work.</li>
+    <li><strong>Pull dispatch</strong> self-balances workers better than push when job durations vary.</li>
+    <li><strong>Midnight storms and hot tenants</strong> need jitter, admission control, fairness caps, and sometimes dedicated capacity.</li>
+  </ul>
+  <div class="script">Say this out loud: "I would shard jobs and timers into logical partitions with versioned ownership, use fenced handoffs during rebalancing, and let workers pull work under leases so capacity balances itself. On top of scaling, I would shape traffic with jitter, rate limits, tenant fairness, batching, and dedicated partitions for extreme workloads."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why does pull dispatch usually beat push dispatch for workers?</summary>
+  <div class="answer">
+    <p>Because workers know their own real capacity better than a central dispatcher does. One job may take three milliseconds and the next may take three minutes. A push dispatcher has to guess or track constantly changing worker state. A pull worker simply asks when it is ready.</p>
+    <p>Pull also handles failure naturally. A dead worker stops pulling, and jobs it already held return when leases expire. There is no need for perfect health detection before removing it from rotation.</p>
+    <p>Push can still be useful for tightly controlled specialized workers or extremely low-latency assignment, but it adds central state, coupling, and bottleneck risk. For a general job fleet, pull is the simpler self-balancing design.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What exactly happens during partition handoff?</summary>
+  <div class="answer">
+    <p>Start with an ownership record in a strongly consistent store: partition 7 belongs to owner A at epoch 10. To move it, the control plane first marks the partition as draining or moving. Owner A stops starting new scans or assignments for it. Critical in-flight writes are completed or abandoned under the old epoch.</p>
+    <p>The control plane then atomically updates ownership to owner B at epoch 11. From that moment, writes carrying epoch 10 are rejected. Owner B loads the partition state durably &mdash; due timers, ready jobs, stuck leases &mdash; and begins operating.</p>
+    <p>If A crashes during the handoff, epoch fencing still protects the partition. If B crashes before starting, the control plane can assign a new owner at epoch 12. The important invariant is that ownership truth is in the store, not in the memories of the dispatchers.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you isolate a hot tenant?</summary>
+  <div class="answer">
+    <p>First, make tenant usage visible. Without per-tenant counts, queue depth, execution slots, and retry rates, you cannot even see the noisy neighbor. Second, apply admission control: cap the tenant's concurrent executions, dispatch rate, or share of worker pools.</p>
+    <p>Third, isolate physically when necessary. A huge tenant can receive dedicated partitions or dedicated worker pools, so its writes and execution bursts do not interfere with small tenants. This is more expensive, but predictable isolation is often worth paying for.</p>
+    <p>Finally, design the contract honestly. A bulk tenant may be allowed high total throughput but low priority. A payment tenant may receive lower volume but strict latency. Fairness is policy plus enforcement, not a hope that everyone behaves.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. What is the main benefit of consistent-hash-style fixed partitions here?</p>
+  <ol>
+    <li>They make every job execute exactly once.</li>
+    <li>They remove the need for a durable store.</li>
+    <li>They let ownership move between machines while reshuffling only a bounded subset of work rather than all work.</li>
+    <li>They guarantee every tenant gets equal throughput.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why does a pull model naturally balance variable-length jobs?</p>
+  <ol>
+    <li>Workers request work only when they have capacity, so fast or less-loaded workers take more work without central micromanagement.</li>
+    <li>The dispatcher can perfectly predict every job duration.</li>
+    <li>All workers are forced to finish jobs at the same time.</li>
+    <li>Pulling eliminates the need for leases.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. During rebalancing, old owner A at epoch 10 and new owner B at epoch 11 both try to write partition state. What should the store do?</p>
+  <ol>
+    <li>Accept both writes because more writes are safer.</li>
+    <li>Accept A forever because it was the original owner.</li>
+    <li>Randomly choose one writer.</li>
+    <li>Accept writes only from the current epoch, epoch 11, and reject stale epoch 10.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Partitioning is about ownership movement and bounded reshuffling, not execution semantics. A is handled by leases plus idempotency, B is backwards, and D requires fairness policy rather than hashing alone.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> Pull converts real capacity into demand naturally. B is nearly impossible, C is not how independent jobs behave, and D is false because crash recovery still needs leases.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Epoch fencing makes ownership changes safe even when old owners are slow or zombie-like. A corrupts state, B prevents legitimate handoff, and C replaces correctness with luck.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 6. Say "next" for Part 7: Timeouts, Retries, and Sagas.</p>
+</main>
+</body>
+</html>

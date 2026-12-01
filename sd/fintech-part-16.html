@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 16: DSA: Trees and Graphs</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 16</h1>
+<p class="sub">Topological sort, cycle detection, BFS vs DFS &mdash; dependency thinking for fintech workflows, plus the closing of the course. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li class="now">Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the cake recipe that cannot start</h3>
+<p>Imagine a cake recipe. You cannot frost before baking, bake before mixing, or mix before buying eggs. Written so every ingredient is ready before you need it, the steps become: buy eggs, mix batter, bake, frost. That dependency-respecting reordering is topological sort.</p>
+<p>Now imagine a cursed recipe: step A says "after step B", and step B says "after step A". Neither can be first &mdash; like two polite people each saying "after you" forever. That is a cycle. In fintech, workflow definitions &mdash; KYC before account creation before first transaction &mdash; are exactly such dependency graphs, and a circular workflow is a pipeline that silently never runs.</p>
+<div class="card callout"><span class="tag">New word: topological sort</span><p>An ordering of a directed graph's nodes where every dependency edge points backward &mdash; everything you need comes before you in the list. Possible only when the graph has no cycles. The two classic constructions are Kahn's algorithm (peel off zero-dependency nodes layer by layer) and DFS postorder reversal.</p></div>
+
+<h3>Graph basics, fast</h3>
+<p>A graph is nodes plus edges. In dependency problems, nodes are jobs and a directed edge means "depends on" or "must come before" &mdash; and here is the classic trap: <strong>edge direction is a convention, and mixing it up inverts your whole answer.</strong> Both conventions exist. Declare one explicitly &mdash; "I will draw edges from prerequisite to dependent" &mdash; and write it down. Half of failed graph interviews are really failed edge-direction conventions.</p>
+<p>Representation: adjacency lists &mdash; a map from each node to the list of nodes it points to. Java shape:</p>
+<pre>Map&lt;String, List&lt;String&gt;&gt; graph = new HashMap&lt;&gt;();
+// edge "kyc -&gt; createAccount" means kyc must finish first
+graph.computeIfAbsent("kyc", k -&gt; new ArrayList&lt;&gt;()).add("createAccount");</pre>
+
+<h3>Kahn's algorithm: peel the ready nodes layer by layer</h3>
+<p>Kahn's is the intuitive one. Count each node's <em>indegree</em> &mdash; how many unresolved prerequisites it has. Zero-indegree nodes are ready. Put them in a queue. Repeatedly emit a ready node and remove it: every dependent loses one indegree, and anything reaching zero becomes ready.</p>
+<pre>List&lt;String&gt; topoSort(Map&lt;String, List&lt;String&gt;&gt; graph, Map&lt;String, Integer&gt; indegree) {
+  Queue&lt;String&gt; ready = new ArrayDeque&lt;&gt;();
+  for (var e : indegree.entrySet())
+    if (e.getValue() == 0) ready.add(e.getKey());
+
+  List&lt;String&gt; order = new ArrayList&lt;&gt;();
+  while (!ready.isEmpty()) {
+    String node = ready.poll();
+    order.add(node);
+    for (String dependent : graph.getOrDefault(node, List.of())) {
+      int d = indegree.merge(dependent, -1, Integer::sum);
+      if (d == 0) ready.add(dependent);
+    }
+  }
+  // THE cycle check: did everything come out?
+  if (order.size() &lt; indegree.size()) {
+    throw new IllegalStateException("Cycle detected &mdash; this workflow can never complete");
+  }
+  return order;
+}</pre>
+<p>The cycle detection is beautifully simple: in a cycle, every node has at least one prerequisite inside the cycle &mdash; so no node in the cycle ever reaches indegree zero, none of them ever enter the queue, and they never come out. <strong>If the output ordering is shorter than the node count, a cycle exists.</strong> No separate detection pass needed.</p>
+<div class="card callout"><span class="tag">New word: indegree</span><p>The count of edges pointing into a node &mdash; in dependency terms, how many prerequisites it is still waiting for. Indegree zero means "nothing blocks me". Think of it as a countdown latch on each step of the recipe.</p></div>
+
+<h3>The DFS alternative, and when to choose which</h3>
+<p>The other construction: depth-first search &mdash; dive down dependencies as deep as they go, and emit each node <em>after</em> everything beneath it is emitted. The postorder, reversed, is a topological ordering. DFS needs explicit cycle detection with three node colors &mdash; white unvisited, gray on the current path, black finished &mdash; because seeing a gray node means you have walked in a circle back onto your own path.</p>
+<p>Choose Kahn's for layering, free cycle detection, and intuitive narration &mdash; "peel ready nodes" is a picture. Choose DFS for one pass without maintaining indegrees or when already in recursive territory. Lead with the picture.</p>
+
+<h3>BFS versus DFS: the general judgment</h3>
+<p>Stepping back from topological sort, the traversal choice is its own interview question:</p>
+<ul>
+  <li><strong>BFS &mdash; breadth-first, layer by layer &mdash; is shortest path in unweighted graphs.</strong> Because it explores in order of distance, the first time it reaches a node is via the fewest hops. "Minimum number of intermediate banks to route this payment" is BFS.</li>
+  <li><strong>DFS &mdash; depth-first, dive to the bottom &mdash; is for exhaustive exploration and dependency structure.</strong> Cycle detection, connected components, "is there any path at all". Cheaper memory on wide graphs, natural recursion.</li>
+  <li>The sentence that shows judgment: "BFS when distance matters, DFS when existence or structure matters &mdash; and topological sort when order itself is the question."</li>
+</ul>
+
+<h3>Fintech-flavored problems</h3>
+<p><strong>1. Workflow validation (course schedule in a suit).</strong> Operations configures workflows as dependencies: KYC before account creation, account creation before first transaction, sanctions screening before money movement. Before activation, validate cycle-freedom &mdash; topological sort either produces an ordering or rejects the definition. Run this at configuration time, not at 2am when payments stop flowing.</p>
+<p><strong>2. Parallel execution levels.</strong> Which jobs can run simultaneously? Every node ready in the same Kahn's round is independent of the others &mdash; rounds are layers, and layers are parallel batches. Bonus: the number of layers is the critical path, the minimum wall-clock time no matter how much parallelism you buy.</p>
+<pre>// Kahn's, one layer at a time
+while (!ready.isEmpty()) {
+  int layerSize = ready.size();
+  for (int i = 0; i &lt; layerSize; i++) {
+    String node = ready.poll();   // everything in this loop is one parallel batch
+    // decrement dependents, add newly-ready nodes to queue for the NEXT layer
+  }
+  layers++;
+}</pre>
+<p><strong>3. Circular payment routing.</strong> Routing rules can reference each other, and misconfiguration can loop a payment instruction forever. Model rules as a directed graph and cycle-check before publishing. Configuration that can express cycles must be cycle-checked before activation, always.</p>
+<div class="card warn"><span class="tag">Trap: validating at runtime instead of activation time</span><p>If the first moment a circular dependency is discovered is when a real payment enters the workflow, you have built a system whose failure mode is user-facing money freezes. Topological validation belongs in the deployment path of the configuration &mdash; reject the bad workflow before it can receive traffic. This is the same philosophy as storing raw payloads: catch the problem at the boundary, before interpretation.</p></div>
+
+<h3>Closing: how the whole course fits together</h3>
+<p>Look back at the journey from Part 1. A webhook arrives &mdash; duplicated, so Part 2's unique constraint gates it and Part 12's processor stores the raw evidence. The money moves &mdash; but only as Part 5's immutable ledger entries, guarded by Part 3's locking inside Part 4's isolation levels, with Part 6 deriving balances that never lie. The news travels &mdash; through Part 9's outbox into Part 7's keyed Kafka partitions, with Part 8's sequence checks catching what reshuffling breaks. Reads scale &mdash; through Part 10's indexes and partitions, but never through Part 11's forbidden caches where correctness gates live. And the coding rounds &mdash; Parts 12 through 16 &mdash; are the same correctness instincts wearing algorithmic clothes: dedupe, order, invariants, dependencies. It was always one course. It was always one payment.</p>
+
+<h3>Your final interview week checklist</h3>
+<ul>
+  <li><strong>Redo every MCQ out loud.</strong> Not reading &mdash; speaking. Interviews are speech; the explanations of wrong options are where the depth is.</li>
+  <li><strong>Implement Parts 12 and 13 by hand</strong> in a blank editor &mdash; the state machine, the idempotency gate, the ordered locking. Muscle memory beats recognition.</li>
+  <li><strong>Practice narrating trade-offs aloud:</strong> "I choose X because Y, accepting Z" &mdash; every design decision in one sentence of that shape.</li>
+  <li><strong>Rehearse the one payment's journey</strong> from Part 1 as a five-minute monologue. It is the single best answer to "tell me what you know about payment systems".</li>
+</ul>
+<p>And honest closing advice: depth in the why beats breadth in tools. Nobody is impressed by a candidate who names twelve technologies. Everyone is impressed by one who picks up any single design decision &mdash; a cache, an index, a lock &mdash; and explains exactly what breaks in the money story without it. You now have sixteen parts of exactly that. Go be dangerous.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Topological sort</strong> orders nodes so every dependency is satisfied; impossible exactly when cycles exist.</li>
+    <li><strong>Kahn's algorithm:</strong> count indegrees, peel zero-indegree nodes, and if output count is below node count, a cycle exists &mdash; detection is free.</li>
+    <li><strong>Layers in Kahn's are parallel batches,</strong> and layer count is the critical path &mdash; minimum wall-clock regardless of parallelism.</li>
+    <li><strong>BFS for shortest hops, DFS for structure and exhaustiveness,</strong> topo sort when order itself is the question.</li>
+    <li><strong>Edge direction is a convention &mdash; declare yours first.</strong> And validate workflow graphs at activation time, never first at runtime.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Dependency problems are topological sorts &mdash; I use Kahn's algorithm because cycle detection falls out naturally when fewer nodes come out than went in, and its layers tell me exactly what can run in parallel. The edge-direction convention is the classic trap, so I declare it explicitly before writing anything."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Kahn's versus DFS topological sort &mdash; how do you choose, in a real interview?</summary>
+  <div class="answer">
+    <p>Both are linear &mdash; O(nodes plus edges) &mdash; so the choice is not performance, it is what each gives you for free:</p>
+    <ul>
+      <li><strong>Kahn's gives you layering.</strong> Its rounds are the parallel-execution batches &mdash; exactly what the "which jobs run simultaneously" follow-up asks for.</li>
+      <li><strong>Kahn's gives cleaner cycle detection.</strong> Output shorter than input means cycle &mdash; no colors or recursion state to explain. DFS detection works but narrates worse under pressure.</li>
+      <li><strong>DFS wins when</strong> you want one pass without indegree bookkeeping, are already recursive, or need discovery order rather than dependency order.</li>
+    </ul>
+    <p>The meta-answer that scores: "I default to Kahn's because it narrates as a picture &mdash; peel what's ready &mdash; and interviews are communication. But here is when I'd switch." Choosing with stated reasons beats either algorithm alone.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why is cycle detection necessary before scheduling &mdash; can't you just run the workflow and see?</summary>
+  <div class="answer">
+    <p>Because of what "run and see" means when money is in flight. A cyclic workflow does not crash loudly &mdash; it waits silently. Each stage waits for a prerequisite that is itself waiting. Nothing errors. Nothing alerts. Payments simply stop completing, and the first signal is users reporting frozen money &mdash; the worst possible discovery channel.</p>
+    <ul>
+      <li><strong>Runtime discovery is worst-time discovery:</strong> real transactions are already inside the pipeline, half-completed, needing manual rescue.</li>
+      <li><strong>Detection is nearly free at activation time.</strong> A topological sort is milliseconds; you are paying milliseconds to prevent a class of production incident.</li>
+      <li><strong>The deeper principle:</strong> anything expressible in configuration will eventually be misconfigured. Validation belongs in the deployment path &mdash; reject the bad definition before it receives traffic.</li>
+    </ul>
+    <p>This is the same boundary philosophy from Part 12 &mdash; capture and validate at the edge, never discover downstream. By Part 16 you should be noticing: the course has very few ideas, wearing many costumes.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How exactly do topological layers map to parallel job execution?</summary>
+  <div class="answer">
+    <p>The key observation: two jobs in the same Kahn's round have no dependency path between them in either direction &mdash; if one depended on the other, the dependent could not have reached indegree zero in the same round. Independence is exactly the requirement for safe parallel execution.</p>
+    <ul>
+      <li><strong>Construction:</strong> when draining the queue, freeze the batch &mdash; process exactly the nodes present at the start of the round. Everything they unblock joins the next round, never the current one. If you let newly-unblocked nodes join the current round, you blur the layers and the parallelism guarantee.</li>
+      <li><strong>Resource reading:</strong> the widest layer is the maximum parallelism the workflow can ever use &mdash; buying more workers than the widest layer is waste. This is how topology becomes capacity planning.</li>
+      <li><strong>Time reading:</strong> the number of layers is the critical path &mdash; the minimum wall-clock time even with infinite parallelism, because every layer must wait for the previous one. A workflow with twelve stages in three layers can finish in three time units; twelve stages in twelve layers takes twelve, and no hardware purchase can help.</li>
+    </ul>
+    <p>The interview sentence: "Kahn's doesn't just order the work &mdash; its layer structure is the workflow's parallelism profile: widest layer is max useful concurrency, layer count is the critical path." Algorithms answers that become capacity-planning answers are what senior interviews reward.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Kahn's algorithm runs on a workflow of 20 stages. The output ordering contains 17 nodes. What does this prove?</p>
+  <ol>
+    <li>Three stages were unreachable due to a bug in the input parsing.</li>
+    <li>Nothing &mdash; output length is not meaningful in Kahn's algorithm.</li>
+    <li>A cycle exists &mdash; the three missing nodes are trapped in (or downstream of) a cycle whose members never reach indegree zero, so they can never enter the queue.</li>
+    <li>The graph was disconnected, which is an error.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. You need the minimum number of intermediate hops to route a payment between two institutions in an unweighted network. Which traversal?</p>
+  <ol>
+    <li>DFS &mdash; it explores exhaustively, so it finds all paths and you take the minimum.</li>
+    <li>BFS &mdash; it explores in order of distance, so the first time it reaches the target is guaranteed to be via the fewest hops.</li>
+    <li>Topological sort &mdash; routing is a dependency problem.</li>
+    <li>Either &mdash; both produce shortest paths in unweighted graphs.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. An interviewer says: "KYC must happen before account creation." You model this as an edge. Which edge, and what is the danger?</p>
+  <ol>
+    <li>Edge createAccount &rarr; KYC, because dependents point at prerequisites &mdash; no danger, direction is irrelevant.</li>
+    <li>Either direction works identically; the algorithm adapts.</li>
+    <li>No edge is needed &mdash; ordering is implicit in the node names.</li>
+    <li>Edge KYC &rarr; createAccount under the prerequisite-to-dependent convention, with indegree counting dependents' prerequisites &mdash; the danger is mixing conventions mid-problem, which inverts the ordering and produces a workflow that runs everything backwards.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Every node inside a cycle has at least one prerequisite also inside the cycle, so its indegree never reaches zero &mdash; the entire cycle is permanently unready, and anything downstream of it is trapped too. Missing output is proof, not a hint. Option D is the trap: disconnected graphs are fine &mdash; each component's zero-indegree nodes enter the queue normally, so disconnection never shortens the output. Option A blames input when the mathematics is doing exactly what it should. This length comparison is why Kahn's cycle detection is described as free.</p>
+    <p><strong>MCQ 2 &rarr; B.</strong> BFS visits nodes in nondecreasing order of hop count &mdash; when it first reaches the target, no shorter unfound path can exist, because it would have been explored earlier. Option A is technically capable of producing the answer but at exhaustive cost &mdash; DFS finds a path, with no guarantee of shortness, and finding all paths to pick the minimum is wasteful. Option D is simply false. The one-liner to remember: BFS when distance matters, DFS when existence matters.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> The direction encodes the meaning, and both conventions &mdash; prerequisite-to-dependent, or dependent-points-to-prerequisite &mdash; are legitimate, which is exactly why the trap exists: mixing them mid-problem means half your edges say "before" and half say "after", and the topological ordering inverts silently. Option A is wrong not because its direction is wrong &mdash; under the other convention it would be right &mdash; but because "direction is irrelevant" is never true. B is false, and C removes the dependency information entirely. The interview move is declaring the convention out loud before drawing anything.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 16. You have finished the Fintech Interview Prep course. Go back to Part 1 and try all the Q&amp;A out loud without clicking.</p>
+</main>
+</body>
+</html>

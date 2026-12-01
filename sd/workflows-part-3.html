@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflows - Part 3: Leases and Heartbeats</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Job Scheduler &amp; Workflow Orchestrator &mdash; Part 3</h1>
+<p class="sub">How workers borrow jobs, renew ownership, crash, pause, turn into zombies, and get fenced out. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: jobs, workflows, and why one machine's alarm clock fails</li>
+  <li>Part 2 &mdash; Delayed Execution: how to fire millions of timers at the right second</li>
+  <li class="now">Part 3 &mdash; Leases and Heartbeats: recovering work when a worker dies mid-job</li>
+  <li>Part 4 &mdash; Idempotency: making a job safe to run twice</li>
+  <li>Part 5 &mdash; Durable Workflows: multi-step processes that survive any crash</li>
+  <li>Part 6 &mdash; Partition Scaling: spreading millions of jobs across machines</li>
+  <li>Part 7 &mdash; Timeouts, Retries, and Sagas: the reliability details</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: Temporal, Step Functions, and how teams run them</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The library book rule</h3>
+<p>Imagine a small neighborhood library. You borrow a book for two weeks. During those two weeks, nobody else can take that copy. If you need more time, you call the library and renew it. But if you disappear, never renew, and never return it, the library does not wait forever. After the due date, it assumes the copy is gone and puts another copy back on the shelf.</p>
+<p>That is a lease. The book is the job. You are the worker. The renewal call is the heartbeat. And the painful question underneath the whole design is this: the library cannot tell the difference between "the borrower died" and "the borrower is still reading but their phone is broken."</p>
+<p>Distributed systems live inside that painful question. A worker can crash. But it can also be merely slow, paused, or cut off by a network problem. The lease is the practical compromise: we do not need to know why the worker is silent. If the lease expires, the job becomes available again.</p>
+
+<h3>Claiming a job without losing it</h3>
+<p>Start with the dangerous wrong design. A worker runs a query, sees job 42 ready, and starts executing it. Another worker runs the same query at the same moment, also sees job 42, and starts too. Two copies of the same job are now running. Maybe two cards get charged. Maybe two identical emails go out.</p>
+<p>The mistake is separating "look at the job" from "take ownership of the job". The claim must be one atomic operation. <strong>Atomic</strong> means indivisible: either the whole operation happens, or none of it happens, and no other operation can slip into the middle.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Compare-and-swap</span>
+  <p><strong>Compare-and-swap</strong> means: "change this value only if it still equals what I saw before." Imagine a coat-check ticket that says "blue coat, not claimed". You win only if you are the first person to write your name on the ticket. If someone else wrote their name first, your write is rejected. Databases provide the same trick through conditional updates.</p>
+</div>
+
+<p>A database-backed claim often looks like this in spirit:</p>
+<pre>
+UPDATE jobs
+SET owner = 'worker-7',
+    lease_expires_at = store_now + 5 minutes,
+    lease_epoch = lease_epoch + 1
+WHERE id = 42
+  AND state = 'ready'
+  AND (lease_expires_at IS NULL OR lease_expires_at &lt; store_now);
+</pre>
+<p>Only one worker can win this update for the same job in the same state. The loser gets "zero rows updated" and calmly moves on. The winner receives not just the job, but a deadline: <strong>you own this until this timestamp</strong>. While the lease is valid, other workers must treat the job as invisible.</p>
+<p>When the worker finishes, it completes the job with another conditional update: "mark done only if I am still the owner and my lease epoch is still the current one." That final detail matters enormously, as we will see with zombies.</p>
+
+<h3>The heartbeat: proof of life, not proof of correctness</h3>
+<p>A lease of five minutes does not mean the worker vanishes after five minutes. It means the worker must keep renewing the lease while it works. Every minute or two it sends a heartbeat: "still working on job 42; extend my lease."</p>
+<p>How often should it heartbeat? A common rule is at one-half or one-third of the lease length. If the lease is 30 seconds, heartbeat every 10 or 15 seconds. Why not every 29 seconds? Because one heartbeat can be lost, delayed, or stuck behind a retry. You want the system to tolerate at least one missed heartbeat without declaring the worker dead.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Heartbeat</span>
+  <p>A <strong>heartbeat</strong> is a small periodic message that says "I am still alive and working." It is like a nurse checking in during a long operation. The check-in does not perform the operation, but if check-ins stop, people start asking whether something is wrong.</p>
+</div>
+
+<p>Heartbeats can carry more than a pulse. A worker processing 10,000 records can report "I finished 4,000". Now the lease is not just crash detection; it is progress information. If the worker dies, the next worker can resume near record 4,000 instead of starting at zero. Part 4 will make this trick precise with checkpoints and transactions.</p>
+
+<h3>The hard case: alive, but silent</h3>
+<p>Here is the scenario that separates a real design from a whiteboard cartoon. Worker A leases job 42 for 30 seconds. In the middle of the job, Worker A pauses. Maybe the Java garbage collector stops the world. Maybe the machine is starved of CPU. Maybe the network cable to the store is unplugged. Worker A is not dead. It is just unable to heartbeat.</p>
+<p>The lease expires. The store correctly says, "job 42 is unowned." Worker B claims it and starts running it. Ten seconds later Worker A wakes up, still holding the job in memory, and continues as if nothing happened. Now two workers are executing the same job.</p>
+<p>Could the system have avoided this? No. Not perfectly. There is no perfect failure detector in an asynchronous network. A slow worker and a dead worker look identical from the outside. If you wait longer before reassigning, you reduce false positives but recover more slowly from real crashes. If you reassign quickly, real crashes heal fast but pauses create duplicates. You are choosing a tradeoff, not solving a puzzle with a hidden perfect answer.</p>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>Do not say "the system will know whether the worker actually crashed." It will not. Silence is all it sees. This is why at-least-once execution is normal and why idempotency, the subject of Part 4, is not optional decoration.</p>
+</div>
+
+<h3>Fencing tokens: stopping the zombie at the door</h3>
+<p>Leases reduce the window for duplicates, but they cannot eliminate it. If duplicate execution must be prevented more strongly, use a <strong>fencing token</strong>. Every time a lease is granted, the store increases a monotonic number: job 42 lease epoch 17, then 18, then 19. Monotonic means it only moves forward, never backward.</p>
+<p>Worker A receives token 17. It loses its lease. Worker B receives token 18. Now when Worker A wakes up and tries to write to a protected resource, it presents token 17. The resource or the store knows token 18 exists, so 17 is stale and rejected. Worker A is a zombie &mdash; still walking around, but no longer allowed to affect the world.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Fencing token</span>
+  <p>A <strong>fencing token</strong> is a strictly increasing ownership number checked at the place where writes happen. Think of a backstage pass with a printed serial number. When security issues pass number 18, pass number 17 stops working even if the old guest is still inside the building.</p>
+</div>
+
+<p>The important detail is where the token is checked. Checking only inside the worker is useless, because the zombie believes it is valid. The token must be enforced at the resource being written: the database update, the workflow state transition, the queue acknowledgment, or another system that can reject stale owners. In real life, not every external API supports this. That is one reason idempotency is often the practical answer, with fencing used at the scheduler's own state boundary.</p>
+
+<h3>Choosing the lease length</h3>
+<p>Short leases and long leases are both tempting, and both hurt in different ways.</p>
+<table>
+  <tr><th>Choice</th><th>What improves</th><th>What hurts</th></tr>
+  <tr><td><strong>Short lease</strong>, like 10-30 seconds</td><td>Crashed work is rediscovered quickly</td><td>Normal pauses cause false takeover; more heartbeat traffic</td></tr>
+  <tr><td><strong>Long lease</strong>, like 10-30 minutes</td><td>Fewer false positives; less renewal traffic</td><td>A truly crashed job sits idle for a long time before recovery</td></tr>
+</table>
+<p>The job type matters. A tiny email job may use a 30-second lease because if it crashes, it can simply rerun. A two-hour video transcode needs either a long lease or frequent heartbeats that extend a shorter lease. Long jobs should not require the worker to hold one uninterrupted claim for the whole duration without speaking; that makes crash detection useless.</p>
+
+<h3>Clocks and lease math</h3>
+<p>Lease expiry involves time, and machines disagree about time. If Worker A writes <code>lease_expires_at</code> using its own clock and Worker B compares it using a different clock, a lease can expire early or late depending on which machine is wrong. Prefer the store's clock in the same atomic statement that writes the lease, or store durations using monotonic time inside one trusted service.</p>
+<p>A <strong>monotonic clock</strong> is a clock that only moves forward and is meant for measuring elapsed time, like a stopwatch. Wall-clock time can jump backward when corrected; a stopwatch does not. Measuring "has 30 seconds passed?" should use stopwatch semantics whenever possible.</p>
+
+<h3>Graceful shutdown and orphans</h3>
+<p>A worker that is shutting down politely should do three things, in order. First, stop pulling new jobs. Second, finish or safely checkpoint the jobs it already holds. Third, release their leases so they become available immediately instead of waiting for expiry. This is like a nurse handing over patients at the end of a shift rather than walking out silently.</p>
+<p>But not every job can heartbeat. Some jobs are single external calls or tiny scripts. For those, orphan detection is simpler: the lease expires and the job reappears. The system then relies on retry limits, idempotency, and dead-letter handling. The lease is still the mechanism; the heartbeat is just a way to keep good leases alive.</p>
+
+<h3>The whole lease lifecycle</h3>
+<pre>
+READY
+  |  atomic conditional claim
+  v
+LEASED to worker A, expiry T, epoch N
+  |  heartbeats extend expiry while work continues
+  |  success -&gt; DONE, conditional on same epoch
+  |  worker crashes or goes silent -&gt; expiry passes
+  v
+READY again, next claim gets epoch N+1
+</pre>
+<p>That little diagram is the beating heart of reliable execution. Every box looks simple. Every arrow hides a race. Your job in the interview is to show that you know where the races are.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>A lease</strong> is temporary ownership with an expiry time; expiry makes abandoned work visible again.</li>
+    <li><strong>The claim must be atomic</strong>, usually a conditional update, or two workers can both observe and run the same job.</li>
+    <li><strong>Heartbeats renew leases</strong>, usually at half or one-third of the lease length, and can carry progress checkpoints.</li>
+    <li><strong>A paused worker is indistinguishable from a dead one</strong>, so duplicate execution can never be prevented by failure detection alone.</li>
+    <li><strong>Fencing tokens</strong> reject stale owners at the write boundary; short leases recover fast but false-trigger more easily.</li>
+  </ul>
+  <div class="script">Say this out loud: "A worker claims a job with an atomic conditional update and receives a lease with an expiry and preferably a fencing epoch. It renews that lease while working, and if it goes silent the job becomes claimable again; because slow and dead workers look alike, duplicates are possible, so correctness comes from idempotent effects plus fencing at critical write boundaries."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk through the zombie worker scenario. Why is fencing the only complete fix, and when is idempotency enough?</summary>
+  <div class="answer">
+    <p>Worker A claims job 42 and gets lease epoch 17. It pauses for 40 seconds. The lease expires at second 30. Worker B atomically claims the job and gets epoch 18. At second 41, Worker A wakes up. From its own point of view nothing is wrong; its memory still says "I own job 42".</p>
+    <p>If Worker A now writes directly to the world, the lease system cannot physically stop it. Fencing fixes this only when the write target checks the epoch: "17 is stale; current is 18; reject." Without that check at the boundary, there is no magic force field around the zombie.</p>
+    <p>In practice, many systems do not fence every external effect because Stripe, SMTP, and internal services do not all understand your scheduler's epoch. Instead, the effect itself is made idempotent: repeating it is harmless. Fencing is strongest inside your own store and state transitions; idempotency is the broad protection for the outside world. Senior designs usually use both where each fits.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How do you choose a lease duration?</summary>
+  <div class="answer">
+    <p>Start from detection time and pause tolerance. If a worker truly crashes, the job cannot be retried before the lease expires, so the lease length is a lower bound on recovery time. But if the lease is too short, ordinary pauses &mdash; garbage collection, CPU contention, network retries &mdash; cause false takeovers.</p>
+    <p>A practical approach is a modest lease, such as 30 seconds or a few minutes, with heartbeats at one-half or one-third of that interval. Short tasks can simply use the lease. Long tasks renew as they make progress. Also measure your environment: if your workers routinely pause for 20 seconds, a 10-second lease is obviously wrong.</p>
+    <p>The answer should sound like engineering, not numerology: choose based on desired recovery time, observed pause behavior, heartbeat cost, and the price of duplicate execution.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What happens during a network partition between workers and the store?</summary>
+  <div class="answer">
+    <p>Workers on the wrong side of the partition cannot heartbeat or complete leases. Their leases expire inside the store, because the store is still the authority. Workers on the store's side can claim those jobs and execute them.</p>
+    <p>If the partitioned workers keep running code locally, they may become zombies. They cannot know whether the network is down or whether the store intentionally gave the job away. This is exactly the ambiguous-silence problem. They should stop pulling new work, fail loudly when they cannot renew, and use fenced or idempotent writes so their delayed effects cannot corrupt the new owner's work.</p>
+    <p>When the partition heals, some workers may discover that jobs they thought they owned are already completed by others. The correct reaction is not embarrassment or special reconciliation magic. It is the normal consequence of lease expiry.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Two workers query the jobs table at the same time and both see job 77 as ready. What prevents both from owning it?</p>
+  <ol>
+    <li>Nothing needs to prevent it; duplicates are always harmless.</li>
+    <li>The workers should coordinate in memory with a lock.</li>
+    <li>An atomic conditional claim update, so only one worker can transition the job from ready to leased.</li>
+    <li>The workers should wait a random second and hope the other one disappears.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Worker A is alive but paused and cannot heartbeat. Its lease expires and Worker B starts the same job. What is the correct interpretation?</p>
+  <ol>
+    <li>This is unavoidable in general: slow and dead workers look identical, so the system must tolerate possible duplicate execution.</li>
+    <li>This proves the lease implementation is broken and should be removed.</li>
+    <li>Worker B is required to wait until Worker A confirms it is dead.</li>
+    <li>The network can always distinguish a pause from a crash if the timeout is chosen well.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Worker A holds fencing token 17, loses the lease, then wakes up and tries to write after Worker B received token 18. What should happen?</p>
+  <ol>
+    <li>Worker A's write should win because it started first.</li>
+    <li>Both writes should be accepted and merged.</li>
+    <li>Worker B should be stopped because Worker A is the original owner.</li>
+    <li>The write target should reject token 17 as stale because a newer token exists.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Ownership transfer must happen in one atomic store operation. B fails because in-memory locks do not coordinate separate machines. D is not coordination; it is a race with a costume on. A is false for payments, emails, and most meaningful side effects.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> This is the fundamental failure-detection impossibility. C requires communication with exactly the worker that cannot communicate. D is fantasy in asynchronous networks. B overcorrects: leases are still the best practical recovery mechanism.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Fencing works because the resource rejects stale epochs. Starting first does not imply current ownership, so A is wrong. B invites corruption. C reverses time and would let an old zombie block the rightful owner forever.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 3. Say "next" for Part 4: Idempotency.</p>
+</main>
+</body>
+</html>

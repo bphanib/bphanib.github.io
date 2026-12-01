@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 8: Putting It Together</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 8</h1>
+<p class="sub">Putting It Together: how to give the full design answer in an interview, with the picture, the request walk, the failure table, and the trade-offs. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li>Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li>Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li>Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li>Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li>Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li>Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li class="now">Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the airport</h3>
+<p>You have learned each desk on its own. Now see the whole airport.</p>
+<ul>
+  <li><strong>Passport control</strong> = token check (Parts 3 and 4). Who are you?</li>
+  <li><strong>Baggage allowance</strong> = rate limit (Parts 5 and 6). Are you taking too much?</li>
+  <li><strong>The departure board</strong> = routing (Part 2). Which gate?</li>
+  <li><strong>Separate boarding lanes</strong> = bulkheads (Part 7). One delayed flight must not block every gate.</li>
+  <li><strong>The control tower</strong> = control plane (Part 1). It sets the rules. It does not carry bags.</li>
+</ul>
+<p>In an interview, tell the story in a fixed order. Here is a 5-step order that works.</p>
+
+<h3>Step 1: ask before you draw</h3>
+<p>Spend the first two minutes on questions. It shows you design for real needs.</p>
+<ul>
+  <li>How many tenants? How many requests per second at peak?</li>
+  <li>How much delay may the gateway add? (A common target: under 5 to 10 ms for 99 out of 100 requests.)</li>
+  <li>Who are the clients? Browsers and mobile apps, or other servers?</li>
+  <li>How fast must a cancelled token stop working?</li>
+  <li>Must limits be exact, or is "never over, sometimes a bit strict" OK?</li>
+  <li>One region or many?</li>
+</ul>
+
+<h3>Step 2: draw the picture</h3>
+<pre>
+                              Clients
+                                 |
+                          Load balancer
+                                 |
+      +--------------------------+---------------------------+
+      |             GATEWAY NODES  (data plane)              |
+      |             stateless, many copies, many zones       |
+      |                                                      |
+      |  TLS -> IP limit -> token check -> tenant rate limit |
+      |      -> route lookup -> bulkhead -> forward          |
+      |                                                      |
+      |  in memory: route table, public keys, token cache,   |
+      |             token wallets (leases), in-progress caps |
+      +----+-------------+--------------+--------------+-----+
+           |             |              |              |
+           v             v              v              v
+       Auth server     Redis         Backends     Control plane
+       (JWKS,          (shared       (per tenant  (config store,
+        introspection)  buckets)      or shared)   pushes rules)
+</pre>
+<p>Say one sentence as you draw: "Everything on the hot path is read from the node's own memory. Network calls happen in the background or only on a cache miss."</p>
+
+<div class="card callout">
+  <span class="tag">New word: Hot path</span>
+  <p>The <strong>hot path</strong> is the code that runs for every single request. Like the main road everyone drives on. Keep it short and clear. Slow work goes on side roads.</p>
+</div>
+
+<h3>Step 3: walk one request through</h3>
+<table>
+  <tr><th>#</th><th>Step</th><th>What happens</th><th>Network call?</th><th>If it says no</th></tr>
+  <tr><td>1</td><td>Receive</td><td>Open TLS. Rough limit per IP address</td><td>No</td><td>429</td></tr>
+  <tr><td>2</td><td>Token check</td><td>L1: verify JWT with cached keys. L2: swap opaque token for JWT using the cache</td><td>Only on a cache miss</td><td>401</td></tr>
+  <tr><td>3</td><td>Tenant check</td><td>Tenant from the token must match the host name. Strip fake identity headers</td><td>No</td><td>403</td></tr>
+  <tr><td>4</td><td>Rate limit</td><td>Take a token from the local wallet. Refill from Redis in the background</td><td>Rarely</td><td>429</td></tr>
+  <tr><td>5</td><td>Route</td><td>Host map, then path trie. Pick the backend for this tenant</td><td>No</td><td>404</td></tr>
+  <tr><td>6</td><td>Bulkhead</td><td>Take an in-progress slot for this tenant</td><td>No</td><td>429 or 503</td></tr>
+  <tr><td>7</td><td>Forward</td><td>Send with a timeout. Circuit breaker watches the backend</td><td>Yes (the real work)</td><td>502, 503, 504</td></tr>
+  <tr><td>8</td><td>Finish</td><td>Give the slot back. Write metrics with the tenant ID</td><td>No</td><td>&mdash;</td></tr>
+</table>
+<p>The order follows two rules from Part 1: <strong>cheap checks first</strong>, and <strong>know the tenant before any per-tenant step</strong>.</p>
+
+<h3>Step 4: say what happens when each piece breaks</h3>
+<p>This table is what lifts an answer from good to senior. Learn it.</p>
+<table>
+  <tr><th>What breaks</th><th>What the gateway does</th><th>Open or closed?</th></tr>
+  <tr><td>Control plane down</td><td>Keep serving with the last good rules. No rule changes for now</td><td>Keeps working</td></tr>
+  <tr><td>Bad config pushed</td><td>Node checks it, refuses it, stays on the old version. Roll out as a canary</td><td>Keeps working</td></tr>
+  <tr><td>JWKS address down</td><td>Use cached keys, up to a top age. Unknown key IDs are rejected</td><td><strong>Closed</strong> for unknown</td></tr>
+  <tr><td>Auth server down</td><td>Cached tokens work for their cache time. New ones get 503, not 401</td><td><strong>Closed</strong></td></tr>
+  <tr><td>Redis down</td><td>Spend the wallet, then a rough local limit per node</td><td><strong>Open</strong>, with a net</td></tr>
+  <tr><td>One tenant's backend slow</td><td>That tenant hits its in-progress cap. Timeouts and breaker fire. Others fine</td><td>Contained</td></tr>
+  <tr><td>A gateway node dies</td><td>Load balancer stops sending to it. Its leased tokens are lost (safe side)</td><td>Keeps working</td></tr>
+  <tr><td>New node, no config</td><td>Reports "not ready". Takes no traffic</td><td><strong>Closed</strong></td></tr>
+</table>
+
+<div class="card warn">
+  <span class="tag">One rule to remember them all</span>
+  <p><strong>Security fails closed. Protection fails open, with a local fallback.</strong></p>
+  <p>If you cannot prove who someone is, the door stays shut. If you cannot count exactly, keep serving with a rough count. A bank will not open the vault without checking ID, but it will not close the whole branch because the queue-number machine broke.</p>
+</div>
+
+<h3>Step 5: name your trade-offs</h3>
+<p>Interviewers want to hear that you know what you gave up. Four to say out loud:</p>
+<table>
+  <tr><th>Choice</th><th>You gain</th><th>You give up</th><th>The knob</th></tr>
+  <tr><td>Cache the token swap</td><td>Speed</td><td>A cancelled token works a bit longer</td><td>Cache time (about 30 s) + push events</td></tr>
+  <tr><td>Batch leasing</td><td>Redis off the hot path</td><td>Limits can be a bit strict</td><td>Batch size, lease time</td></tr>
+  <tr><td>Per-tenant caps</td><td>Isolation</td><td>Some idle capacity</td><td>Guaranteed share + borrowing</td></tr>
+  <tr><td>Config pushed to node memory</td><td>Control plane out of the request path</td><td>Nodes differ for a second or two</td><td>Versions, make-before-break</td></tr>
+</table>
+
+<h3>Where each piece of state lives</h3>
+<table>
+  <tr><th>Place</th><th>What is there</th><th>If lost</th></tr>
+  <tr><td>Node memory</td><td>Route table, public keys, token cache, token wallets, in-progress counters</td><td>Rebuilt in seconds. Nothing important is only here</td></tr>
+  <tr><td>Redis</td><td>Shared rate-limit buckets. Shared token cache</td><td>Buckets start full again. A brief loose moment</td></tr>
+  <tr><td>Control plane store</td><td>Tenants, routes, limits, issuer list. With versions</td><td>Must be backed up. This is the source of truth</td></tr>
+</table>
+
+<h3>A story that ties it all together</h3>
+<p>Tell this in the interview. It proves the parts work as one system.</p>
+<p><strong>2 am. Acme's nightly script has a bug. It loops and sends 20,000 requests per second. Acme's limit is 1,000.</strong></p>
+<ol>
+  <li><strong>Token check:</strong> the same token again and again. All cache hits. No load on the auth server.</li>
+  <li><strong>Rate limit:</strong> wallets empty within a second. Redis says "nothing left until T". Each node rejects from memory with 429. Redis sees only a few calls.</li>
+  <li><strong>The 1,000 per second that do pass</strong> hit Acme's report service. It starts to choke. Each request now takes 15 seconds.</li>
+  <li><strong>Bulkhead:</strong> Acme's in-progress cap fills. Further Acme requests are rejected at once. Timeouts free the stuck slots. Acme's circuit breaker opens.</li>
+  <li><strong>Globex</strong>, on the same gateway nodes, sees normal speed the whole night.</li>
+  <li><strong>Metrics</strong> show a spike of 429s for one tenant. An alert goes to the on-call person, who uses the control plane to lower Acme's limit. The change reaches every node in seconds, with no restart.</li>
+</ol>
+<p>Each layer caught what the layer before it could not.</p>
+
+<h3>Watching it: metrics per tenant</h3>
+<p>You cannot fix what you cannot see. Every metric carries the tenant ID: requests, 401s, 429s, delay, requests in progress. Then "who is the noisy neighbor?" is one look at a chart.</p>
+<p>Each request also gets a <strong>trace ID</strong>, a tag that follows it through every service. Like a parcel tracking number.</p>
+
+<h3>Mistakes that cost points</h3>
+<ul>
+  <li>Calling Redis or the auth server on every request.</li>
+  <li>Reading the tenant from a client header.</li>
+  <li>Saying "rate limiting solves noisy neighbors".</li>
+  <li>Putting the control plane in the request path.</li>
+  <li>Answering 401 when the auth server is down.</li>
+  <li>Never saying what happens when a piece fails.</li>
+  <li>Putting business rules in the gateway.</li>
+</ul>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Answer order:</strong> ask &rarr; draw &rarr; walk a request &rarr; failure table &rarr; trade-offs.</li>
+    <li><strong>Request order:</strong> TLS &rarr; IP limit &rarr; token &rarr; tenant check &rarr; rate limit &rarr; route &rarr; bulkhead &rarr; forward.</li>
+    <li><strong>Hot path reads local memory.</strong> Network calls are in the background or on a cache miss only.</li>
+    <li><strong>Security fails closed. Protection fails open with a local fallback.</strong></li>
+    <li><strong>Four trade-offs:</strong> cancel delay vs speed, strictness vs Redis load, isolation vs idle capacity, config lag vs uptime.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "My gateway is a stateless data plane that serves every request from in-memory state, routes, keys, token cache, leased rate-limit tokens, and per-tenant concurrency caps, while a control plane pushes versioned config out of band. Identity checks fail closed, protective features like rate limiting fail open to local fallbacks, so no single dependency outage takes down all tenants."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. You now run in three regions. Is a tenant's rate limit global or per region?</summary>
+  <div class="answer">
+    <p>One shared Redis for the whole world is a bad idea. A call across the ocean takes 100 ms or more, and one region's outage would hurt all.</p>
+    <p>So I split the limit. Each region has its own Redis and gets a <strong>slice</strong> of the tenant's limit. Acme has 1,000 per second: maybe 600 in the US, 300 in Europe, 100 in Asia.</p>
+    <p>The slices are not fixed. The control plane looks at real use every little while and moves the split to where the traffic is. It is batch leasing again, one level up: regions lease from a global budget, nodes lease from the region.</p>
+    <p>What I give up: if Acme's traffic jumps from one region to another, it is a bit strict for a short time until the slices move. The total never goes over.</p>
+    <p>Tokens and routes are easier: public keys are cached in every region, and config is copied to every region by the control plane.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What adds the most delay in your gateway, and how do you keep the slowest requests fast?</summary>
+  <div class="answer">
+    <p>In-memory work is tiny. Network calls and waiting are what hurt. So I hunt those:</p>
+    <ul>
+      <li><strong>Token swap miss:</strong> a few milliseconds. Kept rare by two cache levels and single flight.</li>
+      <li><strong>Rate limit:</strong> the wallet answers from memory. Refills happen in the background before it is empty.</li>
+      <li><strong>Key fetch:</strong> never on the request path. Refreshed in the background.</li>
+      <li><strong>Config updates:</strong> an atomic swap, so readers never wait for a lock.</li>
+      <li><strong>New connections:</strong> I keep warm connection pools to backends, Redis, and the auth server.</li>
+      <li><strong>Every outside call</strong> has a short timeout and a circuit breaker, so a slow helper cannot slow all requests.</li>
+    </ul>
+    <p>I watch the slow end, the 99th percentile, per tenant, not the average. An average hides the one tenant who is having a bad day.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How would you prove that the noisy-neighbor protection really works?</summary>
+  <div class="answer">
+    <p>By trying to break it on purpose, and measuring a quiet tenant the whole time.</p>
+    <ol>
+      <li><strong>Flood test.</strong> Tenant A sends 20 times its limit. Check: tenant B's slow-end delay and error rate do not move. Redis call rate stays low.</li>
+      <li><strong>Slow backend test.</strong> Make A's backend take 30 seconds, with A under its rate limit. Check: A hits its in-progress cap, B is unaffected, memory stays flat.</li>
+      <li><strong>Break the helpers.</strong> Turn off Redis, then the auth server, then the control plane, one at a time. Check that each behaves as in the failure table.</li>
+      <li><strong>Leak test.</strong> Run many timeouts and client hang-ups for hours. Check that in-progress counters return to zero when traffic stops.</li>
+      <li><strong>Bad config test.</strong> Push a broken rule. Check that nodes refuse it.</li>
+    </ol>
+    <p>Breaking things on purpose to see if the system holds is called <strong>chaos testing</strong>. Like a fire drill. I would run these on a schedule, not once.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Redis and the auth server are both down. A request arrives with an opaque token that <strong>is</strong> in the gateway's token cache and has not expired. The node's rate-limit wallet for that tenant is empty. What happens?</p>
+  <ol>
+    <li>503, because the auth server is down.</li>
+    <li>429, because the wallet is empty and Redis cannot refill it.</li>
+    <li>The token check passes from the cache, and the rate limit falls back to the rough local limit. The request is most likely served.</li>
+    <li>The request passes with no token check and no limit.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. The control plane lowers Acme's limit from 1,000 to 100 per second. Gateway nodes hold token leases with a 1 second life. What does Acme see?</p>
+  <ol>
+    <li>For about a second, it can still spend tokens leased under the old limit. Then the new limit holds.</li>
+    <li>The new limit applies in the same instant on every node.</li>
+    <li>The old limit stays until every node is restarted.</li>
+    <li>Acme is fully blocked until its old leases are returned.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which of these should fail <strong>closed</strong>?</p>
+  <ol>
+    <li>The rate limiter, when Redis cannot be reached.</li>
+    <li>Token validation, when the key for a token cannot be found or fetched.</li>
+    <li>The metrics pipeline, when the metrics store is down.</li>
+    <li>Config updates, when the control plane is down.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Take each step alone. Token: a valid cache entry is a full, real answer, so no auth server is needed (A is wrong). Rate limit: with Redis down, the node uses its local fallback bucket (B is wrong, an empty wallet is not a "no" when Redis is the thing that failed). D is never right: checks are not skipped, they are answered from local state.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> Leased tokens are already in the nodes' wallets. They stay good until the lease ends. So there is a short overlap, about one lease time. This is the same "nodes differ for a moment" idea as config rollout in Part 2. It is why lease times are kept short.</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> If the gateway cannot prove who is calling, it must not let them in. The rate limiter fails open with a local fallback (A). Metrics should never block traffic (C). And when the control plane is down, nodes keep serving with the last good config (D). The rule: security fails closed, protection fails open.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Next is Part 9: Production Tools and how they are managed.</p>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 1: The Big Picture</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 1</h1>
+<p class="sub">The Big Picture: what a multi-tenant gateway is, and how one request travels through it. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li class="now">Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li>Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li>Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li>Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li>Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li>Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li>Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the office building</h3>
+<p>Think of a big office building. Fifty companies rent floors in it. All of them share <strong>one front lobby</strong>.</p>
+<p>The lobby has a security desk. Every visitor must pass it. The guard does four things:</p>
+<ol>
+  <li>Checks your ID badge. (Who are you?)</li>
+  <li>Looks up which floor you need. (Where do you go?)</li>
+  <li>Stops one company from sending 500 visitors at once. (Are you taking too much?)</li>
+  <li>Keeps one company's crowd from blocking the lifts for everyone. (Are you hurting others?)</li>
+</ol>
+<p>That lobby is the <strong>API Gateway</strong>. The companies are <strong>tenants</strong>. The rest of this course is just these four jobs, one at a time.</p>
+
+<h3>What is an API Gateway?</h3>
+<p>An <strong>API Gateway</strong> is one server that sits in front of all your backend services. Every request from outside hits it first.</p>
+<p>Without it, each service must check tokens, count requests, and write logs on its own. That is like every company in the building hiring its own guard. It costs more, and each guard follows different rules.</p>
+<p>With a gateway, you do these common jobs <strong>once, in one place</strong>.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Edge</span>
+  <p>The <strong>edge</strong> is the outer border of your system. It is the first thing the internet touches. Like the front door of a house. The gateway lives at the edge.</p>
+</div>
+
+<h3>What does "multi-tenant" mean?</h3>
+<p>A <strong>tenant</strong> is one customer of your platform. Usually a whole company, not one person.</p>
+<p><strong>Multi-tenant</strong> means many customers share the same servers. Example: Slack. Nike and Uber both use Slack. They use the same Slack servers. But Nike must never see Uber's messages.</p>
+<p>Sharing is cheap. But it brings two big risks:</p>
+<ul>
+  <li><strong>Leaks.</strong> Tenant A sees tenant B's data. Like mail put in the wrong mailbox.</li>
+  <li><strong>Noisy neighbors.</strong> Tenant A uses so much that tenant B becomes slow. Like a neighbor who plays loud music all night. You did nothing wrong, but you cannot sleep.</li>
+</ul>
+<p>A multi-tenant gateway must stop both.</p>
+
+<h3>The two halves: data plane and control plane</h3>
+<p>This is the most important idea in Part 1. Interviewers love it.</p>
+<p>A gateway has two halves. Think of a restaurant.</p>
+<ul>
+  <li><strong>Data plane</strong> = the waiters. They touch every single order. They must be fast. They work all day.</li>
+  <li><strong>Control plane</strong> = the manager. The manager writes the menu and the rules. The manager does not carry plates.</li>
+</ul>
+
+<table>
+  <tr><th></th><th>Data plane</th><th>Control plane</th></tr>
+  <tr><td><strong>Job</strong></td><td>Handles live requests</td><td>Stores and sends out the rules (config)</td></tr>
+  <tr><td><strong>Restaurant</strong></td><td>Waiters</td><td>Manager</td></tr>
+  <tr><td><strong>Traffic</strong></td><td>Huge. Maybe 100,000 requests per second</td><td>Tiny. A few rule changes per minute</td></tr>
+  <tr><td><strong>Must be</strong></td><td>Very fast and always up</td><td>Correct. Can be slower</td></tr>
+  <tr><td><strong>Examples of work</strong></td><td>Check token, pick a route, count requests, forward</td><td>"Add a new tenant", "Change tenant A's limit to 500/sec"</td></tr>
+</table>
+
+<p><strong>How they talk:</strong> the control plane pushes rules to every gateway server. Each gateway server keeps a <strong>copy of the rules in its own memory</strong>. When a request comes, the gateway reads its own copy. It does not call the control plane.</p>
+
+<div class="card warn">
+  <span class="tag">Key point for interviews</span>
+  <p>The control plane is <strong>never in the request path</strong>. If the manager goes home sick, the waiters still serve food using the last menu. In the same way, if the control plane crashes, the data plane keeps working with the last rules it got. You just cannot change rules until it comes back.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: Config</span>
+  <p><strong>Config</strong> (configuration) means the rules the gateway follows. Like the guard's rule book: "Company A is on floor 3. Company A may send 100 visitors per minute."</p>
+</div>
+
+<h3>The life of one request</h3>
+<p>Let us follow one request. A user at tenant "Acme" calls <code>GET /orders/42</code>.</p>
+
+<pre>
+ Client
+   |
+   v
++---------------------------- GATEWAY (data plane) ----------------------------+
+|                                                                              |
+|  1. Receive   2. Who are    3. Too many?   4. Where to?   5. Safe to send?   |
+|     + TLS  -->   you?    -->  rate limit -->  routing  -->   bulkhead        |
+|                 (token)      (per tenant)                                    |
++------------------------------------------------------------------------------+
+   |                                                              ^
+   v                                                              | rules pushed
+ Orders service                                             Control plane
+</pre>
+
+<p><strong>Step 1 &mdash; Receive.</strong> The gateway accepts the connection and opens the lock on the message. This is called <strong>TLS termination</strong>. TLS is the lock on HTTPS. It is like opening a sealed envelope at the front desk so the guard can read the letter.</p>
+
+<p><strong>Step 2 &mdash; Who are you?</strong> The gateway checks the <strong>token</strong>. A token is a digital ID badge sent with the request. The gateway checks that the badge is real and not expired. From the badge it learns the <strong>tenant ID</strong>: "this is Acme". (Parts 3 and 4.)</p>
+
+<p><strong>Step 3 &mdash; Too many?</strong> Now it knows the tenant. It checks Acme's limit. If Acme is over its limit, the gateway says no with error <code>429 Too Many Requests</code>. (Parts 5 and 6.)</p>
+
+<p><strong>Step 4 &mdash; Where to?</strong> The gateway looks in its <strong>route table</strong>. A route table is like the building's floor guide: "<code>/orders</code> goes to the Orders service". (Part 2.)</p>
+
+<p><strong>Step 5 &mdash; Safe to send?</strong> Each tenant gets a fixed share of the gateway's power. If Acme already uses its full share, new Acme requests wait or fail. Other tenants are not touched. This is a <strong>bulkhead</strong>. The name comes from ships: walls inside the ship keep a leak in one room from sinking the whole ship. (Part 7.)</p>
+
+<p>Then the gateway forwards the request, gets the answer, and sends it back to the client.</p>
+
+<h3>Why this order?</h3>
+<p>The order is not random. Two simple rules explain it.</p>
+<ul>
+  <li><strong>Cheap checks first.</strong> Say no as early as you can. A bad request should cost you almost nothing. A guard checks your badge at the door, not after walking you to floor 30.</li>
+  <li><strong>You need the tenant before you can count per tenant.</strong> The tenant ID comes from the token. So the token check must come before the per-tenant rate limit.</li>
+</ul>
+
+<div class="card warn">
+  <span class="tag">Trap: never trust a header for tenant ID</span>
+  <p>Do not read the tenant from a plain header like <code>X-Tenant-Id</code> sent by the client. Anyone can type any value there. That is like letting visitors write their own name tag. Always take the tenant ID from the <strong>checked token</strong>.</p>
+</div>
+
+<p class="muted">One extra detail: many gateways also put a small, cheap limit per IP address <em>before</em> the token check. This stops a flood of fake requests from wasting the gateway's power on token checks. So there can be two limits: a rough one per IP first, and the real one per tenant after.</p>
+
+<h3>Keep the gateway "stateless"</h3>
+<p><strong>Stateless</strong> means a server keeps no private memory that only it knows. Think of bank tellers. Any teller can serve you, because your balance is in the bank's central system, not in one teller's head.</p>
+<p>Gateway servers work the same way. Shared numbers (like rate-limit counts) live in a shared store such as <strong>Redis</strong>. Redis is a very fast database that keeps data in memory. So you can run 10 or 100 gateway servers. If one dies, the others carry on. If traffic grows, you add more.</p>
+
+<h3>What should NOT go in a gateway</h3>
+<p>The gateway does <strong>common</strong> jobs only: identity, limits, routing, safety, logs.</p>
+<p>It must not hold <strong>business logic</strong>. Business logic means rules about your product, like "a gold customer gets 10% off". The guard checks badges. The guard does not do the company's accounting.</p>
+<p>If you put business rules in the gateway, every team must change the gateway to ship a feature. It becomes a traffic jam for the whole company.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Gateway</strong> = one front door for all services. It does the common jobs once.</li>
+    <li><strong>Multi-tenant</strong> = many customers share the same servers. Two risks: leaks and noisy neighbors.</li>
+    <li><strong>Data plane</strong> handles every request and must be fast. <strong>Control plane</strong> holds the rules and pushes them out. It is never in the request path.</li>
+    <li><strong>Request order:</strong> receive &rarr; check token (get tenant) &rarr; rate limit &rarr; route &rarr; bulkhead &rarr; forward.</li>
+    <li><strong>Stateless</strong> gateway servers + shared store (Redis) = easy to add servers and survive a crash. No business logic in the gateway.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I split the gateway into a data plane that handles every request from rules held in local memory, and a control plane that pushes rule changes but is never in the request path. Each request is authenticated first to get a trusted tenant ID, and then rate limiting, routing, and bulkhead isolation are all applied per tenant."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Every request goes through the gateway. Is it not a single point of failure?</summary>
+  <div class="answer">
+    <p>It would be, if there were only one. So we run many copies.</p>
+    <ul>
+      <li>The gateway is <strong>stateless</strong>, so all copies are the same. A load balancer spreads requests across them. (A load balancer is like a host at a restaurant who sends each guest to a free table.)</li>
+      <li>We put copies in more than one data center zone. If one zone loses power, the others still serve.</li>
+      <li>If one copy dies, the load balancer stops sending traffic to it.</li>
+      <li>The control plane can be down and requests still flow, because each copy has the rules in memory.</li>
+    </ul>
+    <p>So the gateway is a single <em>logical</em> door, but many <em>physical</em> doors.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why split control plane and data plane? Why not one program that does both?</summary>
+  <div class="answer">
+    <p>Because they have opposite needs.</p>
+    <ul>
+      <li><strong>Different load.</strong> The data plane sees maybe 100,000 requests a second. The control plane sees a few changes a minute. You scale them separately.</li>
+      <li><strong>Failure does not spread.</strong> A bug or crash in the rules system does not stop live traffic.</li>
+      <li><strong>Speed.</strong> The data plane reads rules from its own memory. No network call, no database call per request.</li>
+      <li><strong>Safety.</strong> Only the control plane can change rules. You can check a new rule there before it reaches any gateway.</li>
+    </ul>
+    <p>The cost: rules take a short time to reach every gateway. For a second or two, some gateways have the old rule and some have the new one. This is called <strong>eventual consistency</strong>. It is like a new price list that reaches each shop branch a few minutes apart. For routing rules, this small delay is fine.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. The control plane pushes a broken rule to all gateways. What happens, and how do you protect against it?</summary>
+  <div class="answer">
+    <p>This is the scary case. A bad rule can break every gateway at once. A control plane crash is safe. A control plane that sends <em>wrong</em> rules is not.</p>
+    <p>Protections:</p>
+    <ul>
+      <li><strong>Check before sending.</strong> The control plane validates each rule. Bad shape, missing target: reject it.</li>
+      <li><strong>Check again on arrival.</strong> Each gateway checks the new rules. If they are bad, it keeps the <strong>last good copy</strong> and raises an alarm.</li>
+      <li><strong>Roll out slowly.</strong> Send the new rule to 1% of gateways first. Watch errors. Then 10%, then all. This is called a <strong>canary</strong>, like miners who took a canary bird into the mine to warn of bad air early.</li>
+      <li><strong>Version every rule set.</strong> So you can go back to the old version in one step.</li>
+    </ul>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The control plane goes fully down for 10 minutes. What happens to live user requests?</p>
+  <ol>
+    <li>All requests fail, because the gateway cannot read its rules.</li>
+    <li>Requests keep working with the last known rules. Only rule changes are blocked.</li>
+    <li>Requests work, but with no token checks and no rate limits.</li>
+    <li>The gateway holds all requests in a queue until the control plane is back.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A request arrives with a valid token for tenant "acme" and a header <code>X-Tenant-Id: globex</code>. Which tenant's rate limit should be used?</p>
+  <ol>
+    <li>globex, because headers are more specific than tokens.</li>
+    <li>Both. Count the request against each tenant.</li>
+    <li>acme, because only the checked token can be trusted. The header should be ignored or the request rejected.</li>
+    <li>Neither. Use the client IP address instead.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A team wants the per-tenant rate limit to run <em>before</em> the token check, "to save CPU". What is the main problem?</p>
+  <ol>
+    <li>Rate limiting is always slower than a token check.</li>
+    <li>Redis cannot be called before the token check.</li>
+    <li>There is no problem. This order is better.</li>
+    <li>Before the token check, the gateway does not know the real tenant. An attacker could fake a tenant name and use up that tenant's limit.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Each gateway keeps the rules in its own memory. The control plane is not in the request path. So traffic flows as normal. You just cannot add a tenant or change a limit until it is back. Option C is a trap: the checks still run, because the rules for them are already in memory.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> The client can type anything in a header. The token is signed, so it cannot be faked. The tenant always comes from the checked token. A good gateway also removes or overwrites that header before it forwards the request, so backend services are not fooled either.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Before the token check, the tenant is only a claim, not a fact. An attacker could send millions of requests that say "I am acme" and burn Acme's whole limit. Then real Acme users get blocked. What you <em>can</em> do before the token check is a rough limit per IP address, because the IP does not depend on what the client claims.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 1. Say "next" for Part 2: Dynamic Routing.</p>
+
+</main>
+</body>
+</html>

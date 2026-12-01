@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Flags - Part 2: Flag Evaluation</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Feature Flag Service &mdash; Part 2</h1>
+<p class="sub">How one SDK decides on or off for one user, using rules, segments, and percentage rollouts. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li class="now">Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li>Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li>Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li>Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li>Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li>Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the club bouncer</h3>
+<p>A club has a bouncer at the door. He has a short checklist from the manager.</p>
+<ol>
+  <li>Is your name on the guest list? Come in.</li>
+  <li>Are you with the band? Come in through the side door.</li>
+  <li>Is tonight a ticket night and do you have a ticket? Come in.</li>
+  <li>Otherwise, the answer is no.</li>
+</ol>
+<p>The bouncer reads the list <strong>from top to bottom</strong>. The first line that matches decides. He does not vote. He does not guess. He does not phone the manager for each guest.</p>
+<p>Flag evaluation is the same job. The SDK is the bouncer. The flag is tonight's checklist. The user is the guest.</p>
+
+<h3>The parts of a flag</h3>
+<p>A flag is not just true or false. A real flag is a small rule sheet.</p>
+<table>
+  <tr><th>Piece</th><th>Plain meaning</th><th>Club example</th></tr>
+  <tr><td><strong>Key</strong></td><td>The flag's name, like <code>new-checkout</code></td><td>The name of the event</td></tr>
+  <tr><td><strong>Variations</strong></td><td>The possible answers: on/off, or small/medium/large</td><td>Main room, side room, or no entry</td></tr>
+  <tr><td><strong>Kill switch</strong></td><td>When the flag is off, everyone gets the off variation</td><td>Club closed tonight</td></tr>
+  <tr><td><strong>Individual targets</strong></td><td>Named users who always get one answer</td><td>The guest list</td></tr>
+  <tr><td><strong>Rules</strong></td><td>Tests on facts about the user</td><td>Ticket holders only</td></tr>
+  <tr><td><strong>Segments</strong></td><td>Saved groups of users, reused by many flags</td><td>Band members, staff, students</td></tr>
+  <tr><td><strong>Percentage rollout</strong></td><td>Give it to 10% of users, not a chosen list</td><td>Every tenth person in line</td></tr>
+  <tr><td><strong>Fallthrough</strong></td><td>The answer when no rule matches</td><td>Sorry, not tonight</td></tr>
+</table>
+
+<div class="card callout">
+  <span class="tag">New word: variation</span>
+  <p>A <strong>variation</strong> is one possible answer of a flag. Think of a fan speed control: off, low, medium, high. A simple flag has two variations, off and on. A bigger flag may return a color, a price, or a whole settings object.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: context</span>
+  <p>The <strong>context</strong> is the bundle of facts used for one decision: user id, country, plan, tenant, device, and so on. It is like the bouncer looking at your ticket, your wristband, and your age card before deciding. It is not the user's whole account. It is only the facts the rules need.</p>
+</div>
+
+<h3>The order is fixed, and first match wins</h3>
+<p>Confusing systems often come from unclear order. So a flag system uses one fixed order. A common one is:</p>
+<pre>
+1. If the flag is off, return the off variation.
+2. If this user is individually targeted, return that variation.
+3. Check rule 1, then rule 2, then rule 3.
+   The first matching rule wins.
+4. If no rule matches, use the fallthrough variation.
+</pre>
+<p><strong>First match wins.</strong> If rule 1 says "users in India get on" and rule 3 says "free users get off", an Indian free user gets the rule 1 answer. Rule order is part of the flag design. It is like the checklist order at the door.</p>
+<p>This order must be the same everywhere: in the UI, in the docs, and in every SDK. If the website shows one order and the SDK uses another, the same user can get different answers in different services.</p>
+
+<div class="card callout">
+  <span class="tag">New word: segment</span>
+  <p>A <strong>segment</strong> is a reusable group of users or accounts. Example: "large enterprise tenants" or "beta testers in Germany". It is like a reusable invite list for many events, instead of copying the same 200 names onto every list.</p>
+</div>
+
+<h3>Percentage rollout without storing every user</h3>
+<p>Now the interesting part. You want new checkout for 10% of users. There are 50 million users. Do you store the lucky 5 million ids in a list? No.</p>
+<p>Use a <strong>deterministic hash</strong>. A hash is a math function that turns text into a number. The same input always gives the same output. It is like a machine that always stamps the same number on the same luggage tag.</p>
+<pre>
+bucket = hash(flagKey + salt + bucketingKey) mod 10000
+
+if bucket &lt; percentage * 100:
+    serve the rollout variation
+else:
+    serve the other variation
+</pre>
+<p>There are 10,000 buckets, numbered 0 to 9999. At 10%, buckets 0 to 999 win. The user has one fixed bucket, so the answer is stable.</p>
+<ul>
+  <li><strong>Same user, same answer.</strong> The hash always gives the same number. No database lookup is needed.</li>
+  <li><strong>Same answer in every server.</strong> Java, Go, Python, and JavaScript can all compute the same bucket if they follow the same exact spec.</li>
+  <li><strong>Ramping up is sticky.</strong> Moving from 10% to 20% opens buckets 1000 to 1999. The first 10% stay in. It is like widening a door: the people already inside do not get pushed out.</li>
+  <li><strong>Different flags do not choose the same users.</strong> Include the flag key, or a salt, in the hash input. Otherwise the same 10% would get every new experiment. They become the unlucky test group forever.</li>
+</ul>
+
+<div class="card callout">
+  <span class="tag">New word: salt</span>
+  <p>A <strong>salt</strong> is extra text mixed into the hash so two flags do not line up by accident. Think of two teachers using different shuffled seating charts. Same students, different groups. Never reuse one public, fixed salt if you need independent rollouts.</p>
+</div>
+
+<h3>Choose the bucketing key carefully</h3>
+<p>The <strong>bucketing key</strong> is the value you hash. Usually it is the user id. But not always.</p>
+<table>
+  <tr><th>Bucketing key</th><th>Good when</th><th>Risk</th></tr>
+  <tr><td>User id</td><td>One person should get a stable experience</td><td>One tenant with many users may be split</td></tr>
+  <tr><td>Tenant id</td><td>A whole company should move together</td><td>A huge tenant is all in or all out</td></tr>
+  <tr><td>Session id</td><td>You only need consistency during one visit</td><td>The same user changes answer on the next visit</td></tr>
+  <tr><td>Device id</td><td>A phone or browser should be stable</td><td>One user sees different behavior on phone and laptop</td></tr>
+</table>
+<p>A tenant is one customer company in a multi-customer product. Like one apartment inside a large building. Sometimes you want the whole apartment to get the new lift button together, not one resident at a time.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: missing bucketing attribute</span>
+  <p>Suppose the rollout needs <code>user.id</code>, but this request has no user id. Do <strong>not</strong> generate a random bucket for this one call. The next call will generate another one, and the user will flap between on and off. Use the fallthrough or the code default, and record the reason.</p>
+</div>
+
+<h3>Rules over context attributes</h3>
+<p>A rule is a small test like this:</p>
+<pre>
+country is one of [IN, US]
+AND plan equals "enterprise"
+AND appVersion is at least "7.2"
+</pre>
+<p>If the test passes, the rule returns a variation or starts a percentage rollout inside that rule. This is useful: "10% of enterprise users in the US" is more precise than "10% of everyone".</p>
+<p>Keep the rule language small and boring. Equals, not-equals, in-list, starts-with, version comparison, date comparison. Do not let each team invent new operators. Every new operator must work exactly the same in every SDK language.</p>
+
+<h3>Prerequisite flags</h3>
+<p>Sometimes one flag only makes sense after another one. Example: <code>checkout-v2-fast-pay</code> should only be on if <code>checkout-v2</code> is on. The first flag is a <strong>prerequisite</strong>: a requirement that must happen first, like needing a ticket before you can enter the stadium food court.</p>
+<p>Evaluate prerequisites first. If a prerequisite is off, the dependent flag immediately returns its off variation. Guard against cycles: A needs B, B needs C, C needs A. That is a loop with no end. The control plane should reject such a chain before it is published.</p>
+
+<h3>Evaluation must be boring</h3>
+<p>Evaluation is on the hottest path in the company. It must be:</p>
+<ul>
+  <li><strong>Pure.</strong> Same inputs, same output. No random numbers, no current time unless time is part of the rule, no hidden network calls.</li>
+  <li><strong>Deterministic.</strong> Every SDK in every language agrees.</li>
+  <li><strong>Fast.</strong> Simple comparisons and a hash. Microseconds, not milliseconds.</li>
+  <li><strong>Safe.</strong> It never throws into the application. On missing data, bad rules, or an unknown flag, it returns the default.</li>
+  <li><strong>Explainable.</strong> It returns a <strong>reason</strong>, such as "matched rule 2", "user individually targeted", "fallthrough", or "flag missing".</li>
+</ul>
+<p>The reason is gold when debugging. "User 482 got off" is not enough. "User 482 got off because rule 1 did not match and the fallthrough is off" is an answer.</p>
+
+<h3>Server SDKs and client SDKs</h3>
+<p>A server SDK receives the rules and evaluates locally. That is fine because your server is trusted.</p>
+<p>A browser or phone is not trusted. The user can open it and read everything inside. So client SDKs usually receive only the final answers for that user, not the full targeting rules. This is the same privacy rule from Part 1. The decision may still use rules and hashes, but it happens on a trusted server.</p>
+
+<h3>One worked example</h3>
+<pre>
+flag: new-checkout
+off variation: off
+targets: user alice -&gt; on
+rule 1: segment "beta-testers" -&gt; on
+rule 2: country IN [US, IN] -&gt; 20% on
+fallthrough: off
+</pre>
+<p>Alice gets on because individual targets come first. Bob, a beta tester, gets on by rule 1. Cara is in India and hashes to bucket 1200, so she is inside 20% and gets on. Dan is in India but bucket 6500, so rule 2 fails for him and he gets the fallthrough, off. Every SDK can explain each answer.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>A flag is a rule sheet:</strong> key, variations, kill switch, targets, rules, segments, rollout, fallthrough.</li>
+    <li><strong>Order is fixed and first match wins.</strong> Usually: off, individual targets, rules in order, fallthrough.</li>
+    <li><strong>Percentage rollout uses a stable hash bucket.</strong> Same input means same answer, with no storage and no random call.</li>
+    <li><strong>Ramp-up is sticky.</strong> Growing 10% to 20% keeps the first 10%. Include the flag key or salt so flags do not pick the same users.</li>
+    <li><strong>Evaluation is local, pure, fast, never throws, and returns a reason.</strong> Client devices get answers, not secret rules.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Flag evaluation is deterministic: the SDK applies rules in a fixed order, with first match winning, and percentage rollouts use a stable hash bucket so the same user gets the same answer everywhere. Evaluation happens locally, never throws, and returns both a variation and a reason for debugging."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why use a hash for percentage rollout instead of a random number each time?</summary>
+  <div class="answer">
+    <p>Random per call gives the user a new answer on every request. One page shows new checkout, the next click shows old checkout. That is broken.</p>
+    <p>You could store the random answer in a database, but now every evaluation needs storage lookup or writes. That adds load, delay, and a failure point. A deterministic hash gives stability without storing anything. Same user key, same bucket, same answer.</p>
+    <p>Randomness still exists in a sense: the hash spreads users across buckets. But it is repeatable randomness, like assigning people by the last digits of a fixed membership number.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. A user was in the rollout at 30%. We ramp down to 10%, then later back to 30%. Will the user return?</summary>
+  <div class="answer">
+    <p>Yes, if the flag key, salt, bucketing key, and hash algorithm did not change. The user's bucket never moved. At 30% they were in because bucket was below 3000. At 10% they may fall out. At 30% again, the same bucket is below 3000 again, so they return.</p>
+    <p>This is usually good because it is predictable. But it also means users removed during a temporary ramp-down can come back later. If you must permanently exclude them, add an explicit exclusion rule or target instead of relying on rollout history.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. How do you guarantee that a Java SDK and a JavaScript SDK give the same answer?</summary>
+  <div class="answer">
+    <p>Write one precise evaluation spec: exact rule order, string encoding, hash algorithm, modulo behavior, number handling, date handling, and what happens when data is missing. Then implement that spec in each language.</p>
+    <p>Use shared test vectors: the same large set of flags, contexts, and expected answers is run against every SDK in CI. Think of all chefs cooking from the same recipe and tasting the same reference dish. Without this, tiny differences appear: JavaScript numbers, Java string encoding, or a different modulo for negative numbers can split users.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A rollout goes from 30% to 10% for a week, then back to 30%. Nothing else changes. What happens to users in buckets 1000 to 2999?</p>
+  <ol>
+    <li>They are randomly reassigned each time the percentage changes.</li>
+    <li>They leave the rollout at 10% and return when it goes back to 30%.</li>
+    <li>They stay in forever because they were in the first 30%.</li>
+    <li>They are stored in a rollout database after the first evaluation.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Two unrelated flags use the same hash input and same salt, and both roll out to 10%. What is the danger?</p>
+  <ol>
+    <li>The rollout becomes slower.</li>
+    <li>The flags cannot be turned off.</li>
+    <li>The same users are selected by both flags, so experiments and risky changes affect one unlucky group together.</li>
+    <li>The SDK must call the control plane for each evaluation.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A percentage rule needs <code>user.id</code>, but this request has no user id. What should evaluation do?</p>
+  <ol>
+    <li>Use a random bucket for this request only.</li>
+    <li>Use the IP address as the user id without telling anyone.</li>
+    <li>Return on, because missing data should not block new features.</li>
+    <li>Do not match the rollout; use the fallthrough or default and report the reason.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The bucket is stable, so lowering the percentage can exclude users and raising it again can bring the same users back. A is wrong because random reassignment would flap users. C describes permanent membership, which a percentage rollout does not promise. D is not needed because the hash itself is the memory.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> Correlated rollouts concentrate pain on the same users and poison experiment results. Mixing the flag key or a per-flag salt into the hash decorrelates the groups. A and B are unrelated; hashing cost does not change, and kill switches still work. D is wrong because evaluation is still local.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> A causes flapping because each request gets a different random answer. B silently changes the meaning of the bucketing key and can group many users behind one IP. C can expose unfinished features to unknown users. The safe behavior is a deterministic non-match, usually fallthrough or the code default, with a clear reason.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 2. Say "next" for Part 3: Delivery.</p>
+</main>
+</body>
+</html>

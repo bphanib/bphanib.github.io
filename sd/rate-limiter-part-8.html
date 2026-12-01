@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 8: Putting It Together</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 8</h1>
+<p class="sub">The full interview answer: architecture, request flow, plan changes, failures, metrics, and one Black Friday story. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li>Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li>Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li>Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li>Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li>Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li>Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li class="now">Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: running the whole nightclub</h3>
+<p>So far we talked about individual pieces. Now imagine you are the nightclub manager on the busiest night of the year.</p>
+<p>You do not just need a count at the door. You need radios, emergency rules, cash handling, crowd warnings, staff training, and a plan for what happens when the power flickers. A good manager can walk through the whole evening calmly, not just explain one clicker in one bouncer's hand.</p>
+<p>That is what Part 8 is. In an interview, your job is to run the whole system out loud.</p>
+
+<h3>Step 1: clarify before drawing</h3>
+<p>Do not start with Redis. Start with questions. A senior engineer sounds curious before sounding clever.</p>
+<ul>
+  <li><strong>What are we limiting?</strong> Requests per second, monthly API calls, bandwidth, compute time, SMS messages, or all of these?</li>
+  <li><strong>Why?</strong> Protection from overload, fairness, abuse prevention, billing, or several reasons at once?</li>
+  <li><strong>How exact must it be?</strong> Is 1% slop acceptable, or does money depend on the count?</li>
+  <li><strong>What scale?</strong> Requests per second, tenants, regions, and largest tenant as a share of total traffic.</li>
+  <li><strong>Who calls the limiter?</strong> Gateways, internal services, batch workers, or client SDKs?</li>
+  <li><strong>What failure posture?</strong> Which operations may fail open, which must fail closed, and which need degraded mode?</li>
+  <li><strong>What customer promises?</strong> Public documented limits, warning headers, upgrade behavior, grace periods, and dispute handling.</li>
+</ul>
+<p>These questions are not ceremony. They decide the architecture. A protection-only internal limiter and a usage-based billing quota service are cousins, not twins.</p>
+
+<h3>Step 2: draw the boxes</h3>
+<p>A good first drawing can fit on one whiteboard:</p>
+<pre>
+callers / gateways / workers
+          |
+          v
+   limiter data plane        rules and allocations
+   stateless check nodes  &lt;-- control plane
+          |
+          v
+   Redis-like counter store
+          |
+          +--> metering events --> durable log --> aggregation --> billing/audit
+
+regions:
+ global control plane allocates slices
+ regional data planes enforce locally
+</pre>
+<p>Explain the roles:</p>
+<ul>
+  <li><strong>Callers enforce.</strong> The limiter advises yes, no, or how much remains.</li>
+  <li><strong>Limiter nodes are mostly stateless.</strong> They can scale horizontally and use local lease wallets.</li>
+  <li><strong>The counter store owns hot atomic truth.</strong> Redis-like storage with small atomic scripts.</li>
+  <li><strong>The control plane owns rules.</strong> Plans, tenant overrides, regional allocations, and tenant classifications.</li>
+  <li><strong>The metering pipeline owns durable evidence.</strong> It is separate from the fast enforcement path.</li>
+</ul>
+
+<h3>Step 3: walk one request end to end</h3>
+<p>Walk slowly. Interviewers love a candidate who can make time visible.</p>
+<ol>
+  <li>A request for tenant Acme reaches a service node.</li>
+  <li>The node checks its local lease wallet first. If tokens remain, it decrements memory in microseconds and proceeds.</li>
+  <li>If the wallet is low but not empty, the node continues serving and starts a background refill.</li>
+  <li>If the wallet is empty, the node asks the limiter or directly uses an atomic counter operation for a lease.</li>
+  <li>The atomic operation deducts a prepaid chunk, perhaps with a partial grant, and returns tokens or an empty-until time.</li>
+  <li>If tokens are granted, the node spends them locally. If denied, the node rejects with <code>429</code> and caches the denial until the stated refill time.</li>
+  <li>A metering event is emitted for durable usage accounting, either by the caller or by the enforcement path according to the system boundary.</li>
+  <li>Response headers tell honest clients the limit, remaining amount, and reset or retry guidance.</li>
+</ol>
+<p>Timing story: the common case is memory-only, so it adds microseconds. Lease refresh costs a network operation but happens once per batch, not once per request. The central store sees a small fraction of total request traffic.</p>
+
+<h3>Step 4: walk a quota increase</h3>
+<p>Many candidates draw enforcement but forget administration. Walk a customer upgrade:</p>
+<ol>
+  <li>Acme upgrades from 1,000 to 5,000 requests per second in the billing or customer portal.</li>
+  <li>The control plane validates and stores the new entitlement durably.</li>
+  <li>The change is versioned and propagated to regional control-plane caches.</li>
+  <li>Limiter nodes receive or pull the new rule. Rule versions are visible in metrics.</li>
+  <li>New leases use the new capacity. Existing old leases drain naturally or are bounded by short TTLs.</li>
+  <li>Support can answer when the change became effective, because rule versions and propagation timestamps are observable.</li>
+</ol>
+<p>For a downgrade, the same propagation applies, but safety policy matters. Do not cut a customer tenfold overnight without warning if the product promise says otherwise. Enforcement and business policy meet here.</p>
+
+<h3>Step 5: use a failure table</h3>
+<p>A failure table makes you sound operational. Do not wait for the interviewer to drag every incident out of you.</p>
+<table>
+  <tr><th>Failure</th><th>Expected behavior</th><th>Main risk</th></tr>
+  <tr><td>One Redis node down</td><td>Replica failover; affected keys briefly unavailable; callers use cached leases or degraded mode</td><td>Brief strictness or latency increase</td></tr>
+  <tr><td>Redis cluster partitioned</td><td>Regions or callers use existing leases and bounded local fallback; no unlimited borrowing</td><td>Temporary inaccuracy</td></tr>
+  <tr><td>Limiter slow</td><td>Aggressive deadlines and circuit breakers; degraded local limits</td><td>Thread pile-up if timeouts are loose</td></tr>
+  <tr><td>Hot tenant event</td><td>Adaptive leasing, large-tenant classification, counter sharding or isolation</td><td>One shard saturates and hurts neighbors</td></tr>
+  <tr><td>Region isolated</td><td>Use existing regional slice; no new global budget until healing</td><td>Under-use during traffic spike</td></tr>
+  <tr><td>Control plane down</td><td>Existing rules and allocations continue; no new plan changes</td><td>Stale policies and delayed customer changes</td></tr>
+  <tr><td>Midnight quota reset spike</td><td>Rate limits still active; jittered resets; pre-scaling</td><td>Thundering herd</td></tr>
+</table>
+<p>Notice the pattern. Every answer has a bounded behavior. Nothing says "somehow it handles it".</p>
+
+<h3>Step 6: name the tradeoffs</h3>
+<table>
+  <tr><th>Choice</th><th>More exact side</th><th>More available/fast side</th></tr>
+  <tr><td>Exact versus fast</td><td>Atomic central check per operation</td><td>Leases and local wallets</td></tr>
+  <tr><td>Global versus regional</td><td>One global authority</td><td>Prepaid regional slices</td></tr>
+  <tr><td>Inline versus batch</td><td>Inline atomic decision</td><td>Batch lease with TTL</td></tr>
+  <tr><td>Open versus closed</td><td>Closed for abuse or money</td><td>Open or degraded for cheap reads</td></tr>
+  <tr><td>Enforcement versus billing</td><td>Durable exact metering</td><td>Fast optimistic enforcement</td></tr>
+</table>
+<p>Then say the unifying rule: <strong>exactness is a per-limit dial</strong>. Protection fails soft. Money fails hard. Everything degrades gracefully and observably.</p>
+
+<h3>Step 7: metrics that prove it works</h3>
+<ul>
+  <li><strong>Check latency:</strong> median and p99, split by local wallet hit versus central refill.</li>
+  <li><strong>Redis operations:</strong> total ops, ops per tenant, and per-key or per-slot heatmaps.</li>
+  <li><strong>Lease utilization:</strong> how many leased tokens are actually spent before expiry.</li>
+  <li><strong>False rejection rate:</strong> cases where a tenant was denied locally although global budget remained.</li>
+  <li><strong>Fallback activation:</strong> how often degraded mode starts, where, and for how long.</li>
+  <li><strong>Rule propagation lag:</strong> time from control-plane write to data-plane version adoption.</li>
+  <li><strong>Metering lag and duplication:</strong> delay and correctness of the billing pipeline.</li>
+</ul>
+<p>Metrics tell the truth when architecture diagrams become too confident.</p>
+
+<h3>War story: Black Friday, minute by minute</h3>
+<p>It is Black Friday. Your largest tenant normally does 5,000 requests per second. Marketing launches a campaign. At 09:00 traffic is 20 times normal.</p>
+<p><strong>09:00.</strong> Local wallets drain faster. Low-watermark refill triggers. Lease sizes adapt upward, but caps prevent one node from hoarding the tenant bucket. Redis operations rise much more slowly than request traffic because leasing absorbs the spike.</p>
+<p><strong>09:02.</strong> Per-key metrics show the tenant is now dominant. The control plane already classifies it as large, so its counter uses sharded or dedicated infrastructure. Small tenants remain isolated.</p>
+<p><strong>09:04.</strong> Europe becomes hot while the United States still has headroom. The regional rebalancer shifts allocation gradually. Europe is under-served for a short period, but the global ceiling remains intact.</p>
+<p><strong>09:07.</strong> One Redis shard fails over. Some lease requests time out. Circuit breakers open briefly. Nodes with valid wallets continue serving. Nodes without wallets use conservative local fallback for low-risk traffic. Fallback activation metrics jump, and the on-call team is paged.</p>
+<p><strong>09:10.</strong> Redis recovers. Clients reconnect with backoff and jitter, not all at once. Regional allocations converge. False rejections decline.</p>
+<p><strong>09:20.</strong> Marketing traffic stabilizes. The metering pipeline is behind by two minutes but durable. Billing will reconcile exact usage. The team reviews whether lease caps and rebalance speed were tuned correctly.</p>
+<p>That story touches hot tenants, regions, failures, leasing, and billing without sounding like a list. Practice telling it.</p>
+
+<h3>Mistakes that cost interview points</h3>
+<ul>
+  <li>Starting with "I would use Redis" before asking what the limits protect.</li>
+  <li>Saying the design is exact while also saying nodes lease tokens. Explain the direction of error instead.</li>
+  <li>Ignoring regional latency or pretending a cross-ocean check is free.</li>
+  <li>Assuming more Redis nodes solve a hot key.</li>
+  <li>Choosing fail open or fail closed for every operation without discussing risk.</li>
+  <li>Using the same counter as both enforcement state and the billing ledger.</li>
+  <li>Forgetting quota reset stampedes and customer upgrade propagation.</li>
+  <li>Giving no metrics. If you cannot observe it, you do not really operate it.</li>
+</ul>
+
+<h3>A compact answer skeleton</h3>
+<p>If the interviewer gives you forty minutes, structure the first five like this:</p>
+<pre>
+1. Clarify limit types, scale, strictness, regions, and failure posture.
+2. Draw callers, limiter data plane, counter store, control plane, and metering pipeline.
+3. Walk a normal request using local lease then atomic refill.
+4. Walk plan changes, regional allocation, and failure behavior.
+5. Close with per-limit exactness, metrics, and the main tradeoff table.
+</pre>
+<p>That is not a memorized script. It is a map. Use it, then adapt to what the interviewer cares about.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Clarify first:</strong> protection versus billing, scale, strictness, regions, tenant distribution, and failure posture.</li>
+    <li><strong>Draw separation:</strong> callers enforce, data plane decides fast, control plane owns rules, counter store owns hot atomic state, metering pipeline owns durable truth.</li>
+    <li><strong>Walk time:</strong> local wallet hit, background refill, partial grant, negative denial cache, response headers, metering event.</li>
+    <li><strong>Use failure and tradeoff tables</strong> so the design survives beyond the happy path.</li>
+    <li><strong>The rule:</strong> exactness is a per-limit dial; protection fails soft, money fails hard, everything degrades observably.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "My design separates fast enforcement from durable metering, with leased local decisions backed by atomic prepaid deductions and control-plane-managed regional allocations. I would validate it by walking normal requests, plan changes, regional failures, hot tenants, and quota-reset spikes, then choosing exactness per limit."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How do you decide which parts must be exact and which can be approximate?</summary>
+  <div class="answer">
+    <p>I start from consequences. If being wrong by a small amount costs money, enables abuse, or breaches a contractual hard cap, I choose stronger coordination. If it merely means a protection threshold is 1,010 instead of 1,000 for a few seconds, approximation is acceptable.</p>
+    <p>Then I encode that as metadata on the limit. The system should not rely on engineers remembering which endpoint matters. A limit should carry its strictness class, failure posture, and whether billing reconciliation is required.</p>
+    <p>This answer shows that exactness is not a personality trait. It is a cost-benefit decision made per resource and per operation.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. What happens when the control plane is down but Redis and traffic are fine?</summary>
+  <div class="answer">
+    <p>The data plane continues using the last known rules and allocations. That is static stability: a network or control-plane failure should not stop ordinary enforcement.</p>
+    <p>What stops working is change. Customer upgrades do not propagate, new tenants may not activate, and regional rebalancing becomes stale or frozen depending on whether the local allocator can still operate.</p>
+    <p>I would expose control-plane lag as a metric and alert on it. Running on old rules for two minutes may be fine. Running for two days is an invisible configuration outage.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Which single metric would you inspect first during an incident?</summary>
+  <div class="answer">
+    <p>If I must pick one, I choose limiter-check p99 latency split by local hit versus central dependency. It immediately tells me whether the fast path is intact or whether callers are falling back to a slow shared dependency.</p>
+    <p>In practice one metric is never enough. I would correlate it with Redis node heatmaps, fallback activation, and rejection rate. High latency plus fallback activation suggests dependency trouble. Normal latency plus rising rejections suggests a real traffic or entitlement issue.</p>
+    <p>The important habit is to measure the decision path, not just the business API. Otherwise the protection layer can become the hidden cause of the outage.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. What is the best first step in the interview?</p>
+  <ol>
+    <li>Draw Redis Cluster immediately because it is the industry standard.</li>
+    <li>Clarify what is limited, why, scale, strictness, regional needs, and failure posture.</li>
+    <li>Choose fail open for every endpoint to maximize availability.</li>
+    <li>Design the billing invoice layout before the enforcement path.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Which failure behavior is most coherent for an isolated region?</p>
+  <ol>
+    <li>It borrows unlimited global quota because availability matters.</li>
+    <li>It shuts down all regional traffic immediately.</li>
+    <li>It copies the entire global database locally.</li>
+    <li>It serves within its existing prepaid allocation and cannot obtain additional global budget until communication returns.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which statement best summarizes the course?</p>
+  <ol>
+    <li>Exactness is a per-limit dial; protection usually fails soft, money-like limits fail hard, and degraded behavior must be bounded and observable.</li>
+    <li>All rate limits must be exact regardless of cost.</li>
+    <li>All quotas should fail open because customers dislike 429 responses.</li>
+    <li>Redis alone is enough for enforcement, billing, audit, and regional coordination.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Requirements choose the architecture. A is tool-first thinking. C ignores abuse and cost. D reverses priorities; billing matters, but enforcement requirements come first in a quota-service design discussion.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> This preserves bounded availability. A risks unbounded global overrun. B turns a partition into an outage. C is operationally absurd and does not solve authority.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> It captures the central tradeoff and operational maturity. B ignores cost and availability. C ignores correlated failure and abuse. D confuses a fast counter store with an entire accounting and control system.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 8. Say "next" for Part 9: Production Tools.</p>
+</main>
+</body>
+</html>

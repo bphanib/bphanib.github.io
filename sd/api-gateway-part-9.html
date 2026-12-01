@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 9: Production Tools</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 9</h1>
+<p class="sub">Production Tools: the real products behind each idea from Parts 1 to 8, and how a team runs them day to day. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li>Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li>Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li>Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li>Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li>Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li>Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li class="now">Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the restaurant kitchen</h3>
+<p>So far you learned the recipes. Now look at the kitchen.</p>
+<p>A real kitchen does not build its own oven. It buys a good oven. The skill is in choosing the right machines, keeping them clean, and knowing what to do when one breaks at dinner time.</p>
+<p>Same here. Almost nobody writes a gateway from zero. Teams pick proven tools and spend their effort on <strong>running them well</strong>.</p>
+<p>In an interview, naming a real tool for each box in your drawing shows you have done this for real. But one rule: <strong>say the idea first, then the tool</strong>. "I need an atomic shared counter, for example Redis with a Lua script."</p>
+
+<div class="card warn">
+  <span class="tag">A fair warning</span>
+  <p>Tools change with each version. Features move between free and paid editions. Use this page to know <em>what kind of thing</em> each tool is. Check the tool's own docs before you quote a detail as fact.</p>
+</div>
+
+<h3>The gateway itself</h3>
+<table>
+  <tr><th>Tool</th><th>What it is</th><th>How it is managed</th></tr>
+  <tr><td><strong>Envoy</strong></td><td>A fast open-source proxy. It is a data plane only. Many other products are built on it</td><td>A control plane sends it config over a stream (xDS). You rarely edit Envoy by hand</td></tr>
+  <tr><td><strong>Kong</strong></td><td>A gateway built on NGINX. Features are added as plugins</td><td>Config is kept in a database or in a file. A "hybrid" setup has separate control and data plane nodes</td></tr>
+  <tr><td><strong>NGINX</strong></td><td>A very common web server and proxy</td><td>Config files. A reload applies changes</td></tr>
+  <tr><td><strong>Apache APISIX</strong></td><td>An open-source gateway with live config</td><td>Config is stored in etcd and watched by the nodes</td></tr>
+  <tr><td><strong>Spring Cloud Gateway</strong></td><td>A gateway written in Java, for Spring teams</td><td>Routes in code or config. Runs like any Spring Boot app</td></tr>
+  <tr><td><strong>AWS API Gateway, Google Apigee, Azure API Management</strong></td><td>Gateways run for you by the cloud company</td><td>You set rules in a console or with code. The cloud runs the servers</td></tr>
+</table>
+
+<div class="card callout">
+  <span class="tag">New word: Proxy</span>
+  <p>A <strong>proxy</strong> is a middleman that passes requests along. Like a receptionist who takes your call and connects you to the right person. A gateway is a proxy with extra jobs.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: Managed service</span>
+  <p>A <strong>managed service</strong> means someone else runs the servers for you. Like renting a flat where the owner fixes the plumbing. You pay more per month, but you do not get the 3 am call about a broken pipe.</p>
+</div>
+
+<h3>Each idea and its real tool</h3>
+<table>
+  <tr><th>Idea (Part)</th><th>Real tools</th></tr>
+  <tr><td>Control plane and config store (1, 2)</td><td>Istio, Envoy Gateway, or your own service. Config kept in <strong>etcd</strong>, Consul, or a database</td></tr>
+  <tr><td>Dynamic routing (2)</td><td>Envoy <strong>xDS</strong>. The Kubernetes <strong>Gateway API</strong>. Kong's declarative config</td></tr>
+  <tr><td>Service discovery (2)</td><td>Kubernetes, Consul</td></tr>
+  <tr><td>Login and tokens (3, 4)</td><td><strong>Keycloak</strong> (open source), Okta, Auth0, Microsoft Entra ID, Curity</td></tr>
+  <tr><td>JWT check at the gateway (3)</td><td>Envoy's JWT filter, Kong's JWT plugin. Both fetch and cache JWKS</td></tr>
+  <tr><td>Token swap at the gateway (4)</td><td>An external auth hook (Envoy <code>ext_authz</code>), or a gateway plugin that calls introspection</td></tr>
+  <tr><td>Shared rate-limit store (5, 6)</td><td><strong>Redis</strong>, often as Redis Cluster or a cloud-managed Redis</td></tr>
+  <tr><td>Rate limiting (5, 6)</td><td>Envoy local rate limit + Envoy's rate limit service. Kong rate-limiting plugins. Spring Cloud Gateway's Redis rate limiter</td></tr>
+  <tr><td>Bulkheads and breakers (7)</td><td>Envoy circuit breaker settings and outlier detection. <strong>Resilience4j</strong> in Java</td></tr>
+  <tr><td>Private keys and secrets (3)</td><td>HashiCorp Vault, cloud key services (KMS), HSMs</td></tr>
+  <tr><td>TLS certificates (1)</td><td>cert-manager, cloud certificate services</td></tr>
+  <tr><td>Metrics, traces, logs (8)</td><td>Prometheus and Grafana. OpenTelemetry and Jaeger. Loki or Elasticsearch</td></tr>
+</table>
+
+<h3>Four tool facts interviewers like</h3>
+
+<p><strong>1. Envoy has two kinds of rate limit.</strong></p>
+<ul>
+  <li><strong>Local:</strong> a token bucket inside each Envoy. Very fast. But each Envoy counts alone.</li>
+  <li><strong>Global:</strong> Envoy calls a separate rate limit service, which keeps counts in Redis. Shared and correct, but it is a network call.</li>
+</ul>
+<p>Teams often use both: local as a cheap first wall, global for the real per-tenant limit. This is the same idea as Parts 5 and 6.</p>
+
+<p><strong>2. Not every tool uses a token bucket.</strong> Some built-in limiters count in fixed or sliding time windows. NGINX's request limit works like a leaky bucket. So do not say "Kong uses a token bucket" unless you checked. Say: "I want token bucket behavior. I would check if the built-in plugin gives it, or write a small plugin with the Lua script."</p>
+
+<p><strong>3. Envoy's "circuit breakers" are really caps.</strong> They are limits like "at most N connections" and "at most N requests in progress" to one backend group. That is the bulkhead from Part 7. And they are set <strong>per backend group</strong>, not per tenant. To get a wall per tenant, you give big tenants their own backend group, or add a per-tenant cap in a filter.</p>
+
+<p><strong>4. Spring Cloud Gateway is close to Part 5.</strong> Its Redis rate limiter is a token bucket run by a Lua script in Redis. It has a refill rate and a burst capacity. If you work in Java, this is a great real example to quote.</p>
+
+<h3>How it is all run</h3>
+<p>Tools are half the story. Here are the daily habits of a team that runs a gateway well.</p>
+
+<p><strong>1. Config lives in Git.</strong> Routes, limits, and tenant settings are text files in a Git repository. Nobody types changes straight into production.</p>
+<pre>
+engineer edits a file
+   -> a teammate reviews it
+   -> automatic checks run (is it valid? does it break a rule?)
+   -> merge
+   -> a tool (Argo CD or Flux) applies it
+   -> the control plane pushes it to a few nodes first, then all
+</pre>
+<p>This way of working is called <strong>GitOps</strong>. Git is like a notebook that remembers every change and who made it. To undo a bad change, you go back one page.</p>
+
+<p><strong>2. New tenants are added by a program, not a person.</strong> With 10,000 tenants, nobody edits files by hand. A sign-up calls an API. The API creates the tenant's record: its issuer, its limits, its routes. The control plane sends it out.</p>
+
+<p><strong>3. Changes go out slowly.</strong> A new gateway version or a risky rule goes to a small share of nodes first (a canary, from Part 2). Tools like Argo Rollouts or Flagger watch the error rate and go back by themselves if it rises. Old nodes drain their connections before they stop.</p>
+
+<p><strong>4. The gateway runs on Kubernetes, in many zones.</strong> Kubernetes is a system that starts, restarts, and scales your servers for you. Like a shift manager who calls in more staff when the shop gets busy. Gateway nodes are spread over zones, and more are added when traffic grows. Keep spare room: aim to run at about half of full power, so a zone can fail and the rest can carry the load.</p>
+
+<p><strong>5. Keys and certificates renew themselves.</strong> A person forgetting to renew a certificate is one of the most common causes of big outages. So renewal is automatic (cert-manager), and an alert fires if any certificate is within, say, 14 days of its end date. Signing keys sit in a vault or HSM and rotate on a schedule, as in Part 3.</p>
+
+<p><strong>6. Everything is measured per tenant.</strong> Watch four things, often called the <strong>four golden signals</strong>:</p>
+<ul>
+  <li><strong>Traffic:</strong> requests per second.</li>
+  <li><strong>Errors:</strong> how many 4xx and 5xx.</li>
+  <li><strong>Latency:</strong> how long requests take, mainly the slow end.</li>
+  <li><strong>Saturation:</strong> how full things are. Connections, memory, in-progress slots.</li>
+</ul>
+<p>Each has a tenant label. One caution: label by tenant, <strong>not by user</strong>. Millions of label values make the metrics system itself slow and costly.</p>
+
+<p><strong>7. Alerts and runbooks.</strong> A <strong>runbook</strong> is a short written guide: "if this alert fires, do these steps". Like the fire instructions on a hotel door. Useful gateway alerts:</p>
+<ul>
+  <li>5xx rate or slow-end latency above target.</li>
+  <li>429s for one tenant jump suddenly.</li>
+  <li>JWKS fetch or introspection calls failing.</li>
+  <li>Redis slow or unreachable.</li>
+  <li>Some nodes are on an old config version, or refusing the new one.</li>
+  <li>A certificate is close to its end date.</li>
+</ul>
+
+<p><strong>8. Emergency switches.</strong> The on-call person can, in seconds and with no deploy: block one tenant, lower one tenant's limit, turn off one route, or go back to the last config version. These go through the control plane, so they are logged.</p>
+
+<p><strong>9. Practice breaking it.</strong> Load test before big events with tools like k6 or Gatling. Run chaos tests (Part 8) on a schedule: turn off Redis, the auth server, a zone. Check that the failure table still holds.</p>
+
+<h3>Build, buy, or rent?</h3>
+<table>
+  <tr><th></th><th>Cloud-managed gateway</th><th>Open-source gateway you run</th><th>Write your own</th></tr>
+  <tr><td><strong>Like</strong></td><td>Eating at a restaurant</td><td>Cooking with a good kitchen</td><td>Building the oven first</td></tr>
+  <tr><td><strong>Effort to run</strong></td><td>Low</td><td>Medium to high</td><td>Very high</td></tr>
+  <tr><td><strong>Control</strong></td><td>Limited to what they offer</td><td>High. Plugins and filters</td><td>Total</td></tr>
+  <tr><td><strong>Cost at huge scale</strong></td><td>Can get high (pay per request)</td><td>Servers plus a team</td><td>A big team for years</td></tr>
+  <tr><td><strong>Good for</strong></td><td>Small teams, normal needs</td><td>Platform teams with special multi-tenant needs</td><td>Almost never</td></tr>
+</table>
+<p>The common senior answer: <strong>use a proven data plane like Envoy, and build only the part that is special to you</strong>. That is usually the control plane: tenant records, limits, plans, and the logic to turn them into gateway config.</p>
+
+<h3>One example stack to say out loud</h3>
+<pre>
+Data plane      Envoy, on Kubernetes, in three zones
+Control plane   our own service, config in Git + a database, pushed over xDS
+Identity        Keycloak (opaque tokens outside, JWTs inside)
+Rate limits     Redis Cluster + Lua, with local leasing in a filter
+Isolation       per-tenant caps in a filter, Envoy caps per backend group
+Secrets         Vault, cert-manager
+Watching        Prometheus, Grafana, OpenTelemetry
+Delivery        Argo CD, canary rollouts
+</pre>
+<p>You do not need this exact list. You need <strong>one</strong> list you can explain, and a reason for each choice.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Do not build the gateway.</strong> Use a proven data plane (Envoy, Kong, cloud gateway). Build only your tenant logic in the control plane.</li>
+    <li><strong>Tool map:</strong> Envoy/xDS for routing, Keycloak or Okta for tokens, Redis for shared limits, Resilience4j or Envoy caps for bulkheads, Prometheus + Grafana to watch.</li>
+    <li><strong>Local vs global limits in tools:</strong> local is fast but counts per node. Global is shared but needs a call.</li>
+    <li><strong>Run it with GitOps:</strong> config in Git, review, automatic checks, canary rollout, easy undo.</li>
+    <li><strong>Automate the boring risks:</strong> certificate renewal, key rotation, tenant setup. Alert per tenant on the four golden signals.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I would not build the proxy myself; I would run Envoy as the data plane on Kubernetes and build a thin control plane for tenant config, with Keycloak for identity, Redis for shared rate-limit state, and Prometheus and Grafana for per-tenant metrics. All config changes go through Git with review, validation, and canary rollout, and certificate and key rotation are automated."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Would you build your own gateway, use open source, or use a cloud-managed one?</summary>
+  <div class="answer">
+    <p>It depends on the team and the needs, so I ask first. Then:</p>
+    <ul>
+      <li><strong>Small team, normal needs:</strong> a cloud-managed gateway. Less to run. I accept its limits and its per-request price.</li>
+      <li><strong>Platform team with special multi-tenant needs</strong> (custom leasing, per-tenant caps, the token swap): an open-source data plane like Envoy, plus our own control plane and a few filters.</li>
+      <li><strong>Writing the proxy from zero:</strong> almost never. HTTP handling, TLS, connection pools, and safe reloads took those projects years to get right. My own version would have the bugs they already fixed.</li>
+    </ul>
+    <p>The rule I follow: buy or reuse the common part, build only what makes our product different.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. An engineer wants to change a tenant's route. Walk me through how that change reaches production safely.</summary>
+  <div class="answer">
+    <ol>
+      <li>The engineer changes a config file and opens a pull request in Git.</li>
+      <li><strong>Automatic checks</strong> run: is the format valid? Does the target service exist? Does it clash with another route? Does it break a policy, like sending a European tenant outside Europe?</li>
+      <li>A teammate <strong>reviews</strong> and approves.</li>
+      <li>After merge, the delivery tool applies it to the control plane.</li>
+      <li>The control plane pushes it to a <strong>few nodes first</strong>. It watches errors and delay for that tenant.</li>
+      <li>If all is well, it goes to every node. Each node swaps its route table atomically and reports the new version.</li>
+      <li>If errors rise, the rollout stops and goes back by itself. A person can also revert the Git change.</li>
+    </ol>
+    <p>What this gives: a record of who changed what and why, a second pair of eyes, and a small blast area if it is wrong.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. It is 3 am. The alert says "error rate high on the gateway". What do you look at, in order?</summary>
+  <div class="answer">
+    <ol>
+      <li><strong>One tenant or all?</strong> The per-tenant chart answers this in seconds. One tenant points to that tenant's backend or its own traffic. All tenants points to something shared.</li>
+      <li><strong>Which error code?</strong> 401s: tokens or keys. 429s: limits. 502/503/504: backends or overload. Each code points to one part of the gateway.</li>
+      <li><strong>What changed?</strong> Look at recent config pushes and deploys. Most outages follow a change. If one lines up, roll it back first and ask questions later.</li>
+      <li><strong>Are the helpers healthy?</strong> Auth server, JWKS fetches, Redis, and any certificate end dates.</li>
+      <li><strong>How full are we?</strong> Memory, connections, in-progress slots on the nodes.</li>
+    </ol>
+    <p>If one tenant is the cause, I use the emergency switch to lower its limit or block it, then tell the tenant. Afterwards the team writes down what happened and adds an alert or a test so it is caught earlier next time.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. In Envoy, the circuit breaker limits (max connections, max requests in progress) are set per backend group. All tenants share one backend group. One tenant's requests get very slow. What happens?</p>
+  <ol>
+    <li>Envoy sees which tenant is slow and limits only that tenant.</li>
+    <li>Nothing. Envoy's limits only count failed requests.</li>
+    <li>The slow tenant's requests fill the shared limit, and other tenants are rejected too.</li>
+    <li>Envoy makes a new backend group for the slow tenant by itself.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A team uses only a <strong>local</strong> (per node) rate limit of 100 requests per second for a tenant. There are 10 gateway nodes. What is the tenant's real limit?</p>
+  <ol>
+    <li>100 per second, as configured.</li>
+    <li>10 per second, because the limit is split over the nodes.</li>
+    <li>It changes with Redis load.</li>
+    <li>Up to 1,000 per second, because each node counts alone.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Last year the gateway had a full outage because a TLS certificate ran out. What is the best fix?</p>
+  <ol>
+    <li>Renew certificates automatically, and alert when any certificate is close to its end date.</li>
+    <li>Buy certificates that last 10 years.</li>
+    <li>Add a calendar reminder for the team lead.</li>
+    <li>Turn off TLS inside the network so there are fewer certificates.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> The limit is a shared pool for that backend group. It does not know about tenants. So the noisy tenant uses it up, and this built-in "bulkhead" becomes the very thing that spreads the pain. For true per-tenant walls you need a backend group per tenant or tier, or a per-tenant cap in a filter. Good tools still need the right design on top.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Local means each node has its own bucket. Ten nodes, ten buckets. And the number changes when nodes are added or removed. This is the problem from Part 5, seen in a real tool. Local limits are fine as a rough first wall or as a fallback, but a tenant's plan limit needs a shared count.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Remove the human step, and add an alarm in case the automation fails. Very long-lived certificates (B) are unsafe, and public ones are not allowed to last that long anyway. A reminder (C) depends on one person not being on holiday. Turning off TLS (D) trades an outage risk for a security hole.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 9. You have finished the API Gateway topic. Go back to Part 1 and try all the Q&amp;A out loud without clicking.</p>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webhooks - Part 7: The Receiving End</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 7</h1>
+<p class="sub">The Receiving End. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li>Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li>Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li>Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li>Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li>Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li class="now">Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: training the person who receives packages</h3>
+<p>So far we have mostly been the courier company. Now imagine we are training the person at the receiving desk.</p>
+<p>We tell them four things. First, check the seal before opening anything. Second, check whether you already signed for this exact package. Third, answer the courier quickly — do not make him stand at the door while you unpack the box, inspect every item, and update the warehouse. Fourth, remember that packages do not always arrive in the order they were shipped.</p>
+<p>That is the receiving end of webhooks. Interviewers love this side because many candidates design the sender beautifully and forget that delivery is a contract between two systems.</p>
+
+<h3>Idempotency: do not sign for the same package twice</h3>
+<p>Because the sender promises at-least-once delivery, duplicates are normal. The receiver must make processing safe to repeat. That property is called <strong>idempotency</strong>.</p>
+<p>The practical recipe is simple to say and subtle to implement:</p>
+<ol>
+  <li>The sender includes a unique event ID in every delivery.</li>
+  <li>The receiver stores IDs it has already processed.</li>
+  <li>Before processing an event, the receiver checks whether that ID is already recorded.</li>
+  <li>If yes, return success without doing the business action again.</li>
+  <li>If no, record the ID and perform the business update atomically.</li>
+</ol>
+<p>The last word — atomically — matters. Imagine two copies of the same webhook arrive at nearly the same time and two receiver workers process them concurrently. Both check the dedupe table. Neither sees the ID. Both proceed. Now the customer is charged twice even though you "had idempotency".</p>
+<p>The real guard is usually a database unique constraint on the event ID. Both workers try to insert it. Only one can succeed. The loser knows someone else already owns the event and can stop or re-read the final state. The check-then-insert pattern without a unique constraint is a race waiting for production traffic.</p>
+<div class="card callout">
+  <span class="tag">New word: Idempotency</span>
+  <p><strong>Idempotency</strong> means performing the same operation multiple times has the same final effect as performing it once. Like pressing the elevator button again: the elevator does not become two elevators.</p>
+</div>
+<p>You will sometimes hear the formula: <strong>at-least-once delivery + idempotent processing = effectively-once behavior</strong>. It is not magic exactly-once delivery. It means duplicates may arrive, but their business effect is absorbed.</p>
+<p>Dedupe records also need a lifetime. You cannot keep every event ID forever at infinite cost. Retain them at least as long as redelivery is possible — longer than the retry window and redrive window. Otherwise a very old duplicate could arrive after you have forgotten the ID and process again.</p>
+
+<h3>Respond fast, process later</h3>
+<p>What should the endpoint do when a webhook arrives? Many naive receivers process everything synchronously: update database, call three internal services, generate invoice PDF, send email, and only then return 200.</p>
+<p>That is bad manners and bad engineering. The sender is waiting with a timeout. If processing takes 20 seconds, the sender assumes failure even if the work eventually succeeds. It retries, causing more duplicates. Enough slow receivers also consume sender worker-time and can trigger circuit breaking.</p>
+<p>The better contract is:</p>
+<pre>
+  1. verify signature
+  2. validate basic shape
+  3. durably enqueue or record the event internally
+  4. return 200 quickly
+  5. process asynchronously
+</pre>
+<p>The 200 means "I received it and accept responsibility", not "all downstream work is finished." That distinction is crucial.</p>
+<div class="card warn">
+  <span class="tag">Trap</span>
+  <p>Do not return 200 before you have durably accepted the event if you want reliability. If you crash after replying but before storing it, the sender believes you succeeded and will not retry. Fast response is important, but durable acceptance comes first.</p>
+</div>
+
+<h3>Ordering tolerance</h3>
+<p>Events can arrive out of order. Event one may fail and retry while event two succeeds. Parallel delivery can reverse order even when nothing is down.</p>
+<p>Imagine a subscription lifecycle. <code>subscription.cancelled</code> is sent, delivery fails, and meanwhile the customer reactivates, producing <code>subscription.reactivated</code>. The reactivated event arrives first. Minutes later the old cancelled retry arrives. If the receiver blindly applies it, the account becomes cancelled even though the newest truth is active.</p>
+<p>Receivers need order-tolerant handlers. Sometimes that means comparing event timestamps or sequence numbers and ignoring stale state transitions. Sometimes it means treating events as instructions to re-read the current resource state rather than as complete truth. Sometimes strict ordering really is required, and then sender and receiver must agree on much more expensive single-file delivery.</p>
+<div class="card callout">
+  <span class="tag">New word: Order-tolerant</span>
+  <p>An <strong>order-tolerant</strong> handler produces the correct final state even if events arrive slightly out of order. Like assembling a jigsaw puzzle: pieces can arrive in many orders, as long as each piece says where it belongs.</p>
+</div>
+
+<h3>Endpoint health: how the sender protects itself</h3>
+<p>Flip back to the sender side for a moment. If an endpoint fails repeatedly, the sender should not keep hitting it at full speed forever. That wastes workers and delays recovery.</p>
+<p>A common pattern is consecutive-failure counting. After some threshold, the endpoint is treated as sick. The sender reduces delivery concurrency, lengthens retry intervals, or opens a <strong>circuit breaker</strong>.</p>
+<p>A circuit breaker is like a safety switch. While open, the sender stops making normal attempts or allows only occasional probes. After a cooling period, it sends a small test request. If the probe succeeds, traffic gradually resumes. If it fails, the breaker stays open.</p>
+<div class="card callout">
+  <span class="tag">New word: Circuit breaker</span>
+  <p>A <strong>circuit breaker</strong> stops repeated calls to a failing dependency for a while, then cautiously tests whether it recovered. Like flipping off the power to a sparking appliance instead of turning it on again every five seconds.</p>
+</div>
+<p>If the endpoint stays down for days or weeks, many systems auto-disable it and notify the tenant: "Your endpoint has failed continuously; we paused delivery. Re-enable it after fixing the problem." This is not giving up on reliability. It is preventing a permanently broken integration from consuming resources forever, while making the failure visible.</p>
+<p>Notice the difference between per-message backoff and per-endpoint health. Per-message backoff decides when this particular event retries. Per-endpoint health decides how aggressive the engine should be toward that destination overall.</p>
+
+<h3>Respecting receiver capacity</h3>
+<p>Good senders behave like polite couriers. If a receiver says 429 with <code>Retry-After</code>, obey it. If per-endpoint concurrency caps are configured, enforce them. If latency rises sharply, consider reducing pressure before the receiver falls over completely.</p>
+<p>This is partly kindness and partly self-interest. A receiver pushed into collapse becomes a dead endpoint, and dead endpoints are expensive for the sender too.</p>
+<p>In a mature design, receiver capacity is not an afterthought. It is telemetry-driven: per-endpoint latency, failure rates, response codes, and throttling signals all shape delivery behavior.</p>
+
+<h3>The receiver's checklist</h3>
+<ul>
+  <li>Verify the signature before trusting the body.</li>
+  <li>Check freshness timestamps to reject replays.</li>
+  <li>Use the event ID and a unique constraint to dedupe safely.</li>
+  <li>Accept durably, return 200 quickly, process asynchronously.</li>
+  <li>Design handlers for out-of-order arrival.</li>
+  <li>Monitor failures and expose health back to the sender or tenant dashboard.</li>
+</ul>
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>At-least-once plus idempotency gives effectively-once behavior.</strong> Duplicates may arrive, but the business effect happens once.</li>
+    <li><strong>The unique constraint is the real dedupe guard.</strong> Concurrent copies can both pass a check-then-insert race unless the database enforces uniqueness.</li>
+    <li><strong>200 means accepted, not fully processed.</strong> Verify, durably record, answer fast, and process asynchronously.</li>
+    <li><strong>Ordering is not guaranteed.</strong> Use sequence numbers, timestamps, or state reconciliation so stale events do not overwrite newer truth.</li>
+    <li><strong>Sender-side health controls protect both systems.</strong> Failure counts, circuit breakers, probes, concurrency caps, and auto-disable policies keep dead endpoints from burning resources forever.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Receivers make at-least-once delivery safe by deduplicating with the unique event ID inside an atomic transaction, accepting quickly and processing asynchronously. They must tolerate out-of-order events, while senders protect both sides with per-endpoint health tracking, concurrency caps, and circuit breakers."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How exactly would you implement idempotency? Include the race.</summary>
+  <div class="answer">
+<p>Give every event a unique ID. On the receiver, create a dedupe table or column with a unique constraint on that ID. When a webhook arrives, verify it, then attempt to insert the ID and apply the business effect in one transaction.</p><p>If two copies arrive concurrently, both may initially look new. But only one transaction can insert the unique ID. The other violates the constraint, rolls back or branches into duplicate handling, and returns success without repeating the effect.</p><p>The mistake is doing a separate SELECT first and assuming the answer stays true. It does not. Concurrent requests can both observe absence before either inserts. In interviews, mentioning the unique constraint is what turns a hand-wavy answer into an implementable one.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why should receivers return 200 quickly and process later?</summary>
+  <div class="answer">
+<p>Because the sender is waiting under a timeout. If full processing is slow, the sender assumes failure even when processing might finish. It retries, creating duplicates and extra load exactly when the receiver is already slow.</p><p>The correct meaning of 200 is durable acceptance. The receiver verifies the request, stores or queues the event reliably, then acknowledges. Heavy business work happens asynchronously.</p><p>There is an important boundary: do not acknowledge before durable acceptance. If the receiver crashes after sending 200 but before recording the event, the sender will not retry and the event is truly lost. Fast is good; fast plus durable is the requirement.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What should the sender do about an endpoint that has been down for thirty days?</summary>
+  <div class="answer">
+<p>At that point this is no longer a transient outage. It is an abandoned or broken integration until proven otherwise. Continuing full retry behavior forever is wasteful and unfair.</p><p>A sensible policy is progressive: tighten concurrency and retry frequency as failure persists, open a circuit breaker, notify the tenant repeatedly, and eventually auto-disable the endpoint after a documented period. Messages move to visible end states such as the DLQ rather than pretending infinite patience is free.</p><p>When the tenant fixes the endpoint, require re-enablement or verification, then controlled redrive. Reliability is about visible, recoverable behavior — not unlimited silent effort.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Two identical webhooks arrive concurrently. Both workers query the dedupe table, see no event ID, and both begin processing. What is the strongest protection?</p>
+  <ol>
+    <li>A faster SELECT query.</li>
+    <li>Ignoring all duplicate-looking events.</li>
+    <li>A unique constraint on the event ID combined with transactional processing.</li>
+    <li>Waiting ten seconds before processing.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why is returning 200 only after all downstream processing is complete risky?</p>
+  <ol>
+    <li>Slow processing can exceed sender timeouts, causing retries, duplicates, and extra load.</li>
+    <li>Senders reject slow success responses by protocol.</li>
+    <li>HTTP 200 cannot mean success after processing.</li>
+    <li>It prevents use of JSON.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A cancelled event is delayed in retry while a newer reactivated event arrives first. If the receiver blindly applies the delayed cancellation afterward, what went wrong?</p>
+  <ol>
+    <li>The sender used too much encryption.</li>
+    <li>The receiver lacked ordering tolerance and let stale state overwrite newer state.</li>
+    <li>The event IDs were too unique.</li>
+    <li>The retry delay was exponential.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> The race is real: both workers can pass the preliminary check. Only a database-enforced unique constraint makes ownership atomic. Faster reads, ignoring duplicate-looking traffic, and arbitrary delays do not close the race.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> The sender cannot tell slow success from failure while waiting. Its timeout fires, retries begin, and the overloaded receiver gets even more work. The protocol does not reject slow success, HTTP 200 is allowed after processing, and JSON has nothing to do with the problem.</p>
+    <p><strong>MCQ 3 &rarr; B.</strong> Out-of-order delivery is normal in retrying systems. Handlers need timestamps, sequence numbers, or reconciliation. Encryption, unique IDs, and exponential backoff do not by themselves prevent stale state from overwriting newer truth.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 7. Say "next" for Part 8: Putting It Together.</p>
+</main>
+</body>
+</html>

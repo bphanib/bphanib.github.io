@@ -1,0 +1,2636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DSA Prep 1 — Core Interview Patterns</title>
+<style>
+  :root {
+    --bg: #121214;
+    --card: #1e1e24;
+    --card-2: #26262e;
+    --ink: #e8e8ec;
+    --ink-dim: #a0a0ad;
+    --ink-faint: #6b6b78;
+    --accent: #ff6b35;
+    --accent-soft: rgba(255, 107, 53, 0.12);
+    --green: #06d6a0;
+    --blue: #48cae4;
+    --line: #2e2e38;
+    --radius: 14px;
+    --mono: "JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace;
+    --sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection { background: var(--accent); color: #fff; }
+
+  /* ---------- Layout ---------- */
+  .shell {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  /* ---------- Sidebar ---------- */
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 28px 22px;
+    border-right: 1px solid var(--line);
+    background: #0e0e10;
+  }
+  .sidebar::-webkit-scrollbar { width: 8px; }
+  .sidebar::-webkit-scrollbar-thumb { background: #2c2c36; border-radius: 8px; }
+
+  .brand { margin-bottom: 26px; }
+  .brand h1 {
+    font-size: 1.15rem;
+    letter-spacing: -0.02em;
+    font-weight: 800;
+  }
+  .brand h1 span { color: var(--accent); }
+  .brand p {
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    margin-top: 4px;
+  }
+
+  .nav-group { margin-bottom: 20px; }
+  .nav-group > a.group-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink);
+    text-decoration: none;
+    padding: 7px 10px;
+    border-radius: 9px;
+    transition: background 0.15s;
+  }
+  .nav-group > a.group-title:hover { background: var(--accent-soft); }
+  .nav-group .badge {
+    font-size: 0.62rem;
+    font-weight: 800;
+    color: #121214;
+    background: var(--accent);
+    border-radius: 6px;
+    padding: 2px 7px;
+    letter-spacing: 0.03em;
+  }
+  .nav-sub { list-style: none; margin: 6px 0 0 12px; padding-left: 10px; border-left: 1px solid var(--line); }
+  .nav-sub li a {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--ink-dim);
+    text-decoration: none;
+    padding: 4px 10px;
+    border-radius: 7px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .nav-sub li a:hover { color: var(--green); background: #17171c; }
+
+  .nav-group.locked .group-title { color: var(--ink-faint); cursor: not-allowed; }
+  .nav-group.locked .badge { background: #33333d; color: var(--ink-faint); }
+
+  /* ---------- Main ---------- */
+  .main { padding: 42px 54px 120px; min-width: 0; }
+
+  .masthead {
+    border: 1px solid var(--line);
+    background: linear-gradient(135deg, #1a1a20, #141418);
+    border-radius: var(--radius);
+    padding: 34px 36px;
+    margin-bottom: 44px;
+  }
+  .masthead h2 { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; }
+  .masthead h2 b { color: var(--accent); }
+  .masthead p { color: var(--ink-dim); margin-top: 10px; max-width: 70ch; }
+  .legend { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 20px; font-size: 0.78rem; color: var(--ink-dim); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  /* ---------- Pattern section ---------- */
+  .pattern { margin-bottom: 70px; scroll-margin-top: 20px; }
+  .pattern-head {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    border-bottom: 2px solid var(--line);
+    padding-bottom: 14px;
+    margin-bottom: 22px;
+  }
+  .pattern-num {
+    font-family: var(--mono);
+    font-size: 1.6rem;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .pattern-head h3 { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+
+  .intuition {
+    background: linear-gradient(135deg, rgba(255,107,53,0.08), rgba(6,214,160,0.05));
+    border: 1px solid #353030;
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 22px 26px;
+    margin-bottom: 36px;
+  }
+  .intuition h4 {
+    font-size: 0.74rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .intuition p { color: var(--ink); font-size: 0.98rem; }
+  .intuition p + p { margin-top: 10px; color: var(--ink-dim); }
+  .intuition b { color: var(--green); }
+
+  /* ---------- Problem card ---------- */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    margin-bottom: 30px;
+    overflow: hidden;
+    scroll-margin-top: 20px;
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 26px;
+    background: var(--card-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .card-head h5 { font-size: 1.12rem; font-weight: 800; letter-spacing: -0.01em; }
+  .tags { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tag {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+  .tag.easy { background: rgba(6,214,160,0.15); color: var(--green); }
+  .tag.med { background: rgba(255,183,3,0.15); color: #ffb703; }
+  .tag.hard { background: rgba(239,71,111,0.15); color: #ef476f; }
+  .tag.tech { background: rgba(72,202,228,0.13); color: var(--blue); }
+
+  .card-body { padding: 24px 26px; }
+
+  .block { margin-bottom: 22px; }
+  .block:last-child { margin-bottom: 0; }
+  .block-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .block-label .ico {
+    font-family: var(--mono);
+    color: var(--green);
+    font-size: 0.9rem;
+  }
+  .block p, .block li { color: var(--ink-dim); font-size: 0.93rem; }
+  .block p b, .block li b { color: var(--ink); }
+  .block .hl { color: var(--green); font-weight: 600; }
+  .block ol, .block ul { margin-left: 20px; }
+  .block ol li, .block ul li { margin-bottom: 6px; }
+
+  /* ASCII schematic */
+  pre.schematic {
+    background: #0c0c0e;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px 20px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--blue);
+    white-space: pre;
+  }
+  pre.schematic::-webkit-scrollbar { height: 8px; }
+  pre.schematic::-webkit-scrollbar-thumb { background: #2c2c36; border-radius: 8px; }
+
+  /* Complexity pills */
+  .complexity { display: flex; flex-wrap: wrap; gap: 14px; }
+  .cx {
+    flex: 1 1 200px;
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 16px;
+  }
+  .cx .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-faint); }
+  .cx .v { font-family: var(--mono); font-size: 1.15rem; font-weight: 800; color: var(--green); margin: 2px 0 4px; }
+  .cx .d { font-size: 0.78rem; color: var(--ink-dim); }
+
+  /* Code block */
+  .code-card {
+    background: #0c0c0e;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .code-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    background: #141418;
+    border-bottom: 1px solid var(--line);
+  }
+  .code-top .fdot { width: 11px; height: 11px; border-radius: 50%; }
+  .code-top .fname { margin-left: 10px; font-family: var(--mono); font-size: 0.74rem; color: var(--ink-faint); }
+  pre.code {
+    margin: 0;
+    padding: 18px 20px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    line-height: 1.65;
+    color: var(--ink);
+  }
+  pre.code::-webkit-scrollbar { height: 8px; }
+  pre.code::-webkit-scrollbar-thumb { background: #2c2c36; border-radius: 8px; }
+  .code .kw { color: #ff79c6; }
+  .code .fn { color: var(--blue); }
+  .code .st { color: var(--green); }
+  .code .nm { color: #ffb86c; }
+  .code .cm { color: #5f6270; font-style: italic; }
+  .code .bi { color: #bd93f9; }
+
+  /* Traps */
+  .traps {
+    background: rgba(239,71,111,0.06);
+    border: 1px solid rgba(239,71,111,0.25);
+    border-left: 4px solid #ef476f;
+    border-radius: 10px;
+    padding: 16px 20px;
+  }
+  .traps .block-label { color: #ef476f; }
+  .traps .block-label .ico { color: #ef476f; }
+  .traps ul { margin-left: 18px; }
+  .traps li { margin-bottom: 7px; }
+
+  /* ---------- Deep Dive section ---------- */
+  .deepdive {
+    background: rgba(72,202,228,0.05);
+    border: 1px solid rgba(72,202,228,0.22);
+    border-left: 4px solid var(--blue);
+    border-radius: 10px;
+    padding: 16px 20px;
+  }
+  .deepdive .block-label { color: var(--blue); }
+  .deepdive .block-label .ico { color: var(--blue); }
+  .deepdive p { margin-bottom: 9px; }
+  .deepdive p:last-child { margin-bottom: 0; }
+  .deepdive .key {
+    color: var(--blue);
+    font-weight: 700;
+    font-family: var(--mono);
+    font-size: 0.86em;
+  }
+
+  /* ================= Animated Visualizers ================= */
+  .viz {
+    background: radial-gradient(circle at 50% 0%, #15151b, #0b0b0d);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 30px 22px 22px;
+    overflow-x: auto;
+  }
+  .viz::-webkit-scrollbar { height: 8px; }
+  .viz::-webkit-scrollbar-thumb { background: #2c2c36; border-radius: 8px; }
+  .viz-caption {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    text-align: center;
+    margin-top: 20px;
+  }
+  .viz-caption b { color: var(--green); }
+
+  /* ---- horizontal array of cells ---- */
+  .arr {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    position: relative;
+    padding: 34px 0 24px;
+    min-width: max-content;
+    margin: 0 auto;
+  }
+  .cell {
+    width: 46px; height: 46px;
+    flex: 0 0 46px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 9px;
+    background: #17171c;
+    border: 1px solid var(--line);
+    font-family: var(--mono);
+    font-weight: 700; font-size: 0.95rem;
+    color: var(--ink);
+    position: relative;
+    transition: all 0.3s;
+  }
+  .cell .idx {
+    position: absolute; bottom: -20px;
+    font-size: 0.6rem; color: var(--ink-faint); font-weight: 500;
+  }
+  .cell.dim { opacity: 0.4; }
+
+  /* ---- sliding pointer chips (animated) ---- */
+  .ptr {
+    position: absolute; top: 0;
+    width: 46px; text-align: center;
+    font-family: var(--mono);
+    font-size: 0.72rem; font-weight: 800;
+    border-radius: 6px; padding: 3px 0;
+    left: 0;
+  }
+  .ptr::after {
+    content: "\25BC";
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: -13px; font-size: 0.6rem;
+  }
+  .ptr.L { background: var(--green); color: #07120e; }
+  .ptr.R { background: var(--accent); color: #150a04; }
+  .ptr.i { background: var(--blue); color: #04141a; }
+  .ptr.L::after { color: var(--green); }
+  .ptr.R::after { color: var(--accent); }
+  .ptr.i::after { color: var(--blue); }
+
+  /* ---- vertical bar chart ---- */
+  .bars {
+    display: flex; gap: 8px; align-items: flex-end;
+    justify-content: center;
+    height: 150px;
+    position: relative;
+    min-width: max-content;
+    margin: 0 auto;
+    padding-bottom: 22px;
+  }
+  .bar {
+    width: 38px; flex: 0 0 38px;
+    background: linear-gradient(180deg, #2b2b36, #1c1c24);
+    border: 1px solid var(--line);
+    border-radius: 7px 7px 0 0;
+    position: relative;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding-top: 5px;
+    font-family: var(--mono); font-size: 0.74rem; font-weight: 700;
+    color: var(--ink-dim);
+  }
+  .bar .idx { position: absolute; bottom: -20px; font-size: 0.6rem; color: var(--ink-faint); }
+
+  /* ---- grid (matrix) ---- */
+  .grid3 {
+    display: grid; gap: 7px;
+    justify-content: center;
+    margin: 0 auto;
+    width: max-content;
+  }
+  .gcell {
+    width: 48px; height: 48px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 8px;
+    background: #17171c;
+    border: 1px solid var(--line);
+    font-family: var(--mono); font-weight: 700; font-size: 1rem;
+    color: var(--ink);
+    transition: all 0.3s;
+  }
+
+  /* ---- letter tokens ---- */
+  .letters { display: flex; gap: 6px; justify-content: center; position: relative; padding: 30px 0 14px; min-width: max-content; margin: 0 auto; }
+  .tok {
+    width: 36px; height: 40px; flex: 0 0 36px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 7px; background: #17171c; border: 1px solid var(--line);
+    font-family: var(--mono); font-weight: 700; color: var(--ink);
+    transition: all 0.3s;
+  }
+
+  /* ---- buckets (group anagrams) ---- */
+  .buckets { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+  .bucket {
+    border: 1px dashed #3a3a46; border-radius: 10px;
+    padding: 12px; min-width: 90px;
+    display: flex; flex-direction: column; gap: 6px; align-items: center;
+  }
+  .bucket .blabel { font-family: var(--mono); font-size: 0.64rem; color: var(--accent); margin-bottom: 2px; }
+  .chip {
+    font-family: var(--mono); font-size: 0.78rem; font-weight: 700;
+    background: #17171c; border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 10px; color: var(--green);
+  }
+
+  /* ================= Keyframes ================= */
+  @keyframes pulseGreen {
+    0%,100% { box-shadow: 0 0 0 0 rgba(6,214,160,0); border-color: var(--line); }
+    50% { box-shadow: 0 0 16px 2px rgba(6,214,160,0.55); border-color: var(--green); background: rgba(6,214,160,0.16); color: var(--green); }
+  }
+  @keyframes pulseOrange {
+    0%,100% { box-shadow: 0 0 0 0 rgba(255,107,53,0); border-color: var(--line); }
+    50% { box-shadow: 0 0 16px 2px rgba(255,107,53,0.55); border-color: var(--accent); background: rgba(255,107,53,0.16); color: var(--accent); }
+  }
+  @keyframes pulseRed {
+    0%,100% { box-shadow: 0 0 0 0 rgba(239,71,111,0); border-color: var(--line); }
+    50% { box-shadow: 0 0 16px 2px rgba(239,71,111,0.6); border-color: #ef476f; background: rgba(239,71,111,0.16); color: #ef476f; }
+  }
+  @keyframes pulseBlue {
+    0%,100% { box-shadow: 0 0 0 0 rgba(72,202,228,0); border-color: var(--line); }
+    50% { box-shadow: 0 0 16px 2px rgba(72,202,228,0.55); border-color: var(--blue); background: rgba(72,202,228,0.16); color: var(--blue); }
+  }
+  @keyframes seenSweep {
+    0%, 15% { background:#17171c; color:var(--ink); border-color:var(--line); }
+    30%, 100% { background: rgba(6,214,160,0.12); color: var(--green); border-color: rgba(6,214,160,0.4); }
+  }
+  /* cell-step glow used by sequential reveals */
+  .glow-g { animation: pulseGreen 2s ease-in-out infinite; }
+  .glow-o { animation: pulseOrange 2s ease-in-out infinite; }
+  .glow-r { animation: pulseRed 2s ease-in-out infinite; }
+  .glow-b { animation: pulseBlue 2s ease-in-out infinite; }
+
+  /* pointer sliding helpers: step unit = cell(46)+gap(8)=54px ; letters = 36+6=42px */
+  @keyframes slideI4 { 0%{left:0} 20%{left:0} 25%{left:54px} 45%{left:54px} 50%{left:108px} 70%{left:108px} 75%{left:162px} 100%{left:162px} }
+
+  @keyframes twoSumMatch { 0%,40%{background:#17171c;color:var(--ink);border-color:var(--line)} 55%,100%{background:rgba(6,214,160,0.18);color:var(--green);border-color:var(--green);box-shadow:0 0 14px rgba(6,214,160,0.5)} }
+
+  /* container with most water pointers */
+  @keyframes cwmwL { 0%{left:0} 30%{left:0} 45%,100%{left:54px} }
+  @keyframes cwmwR { 0%{left:432px} 100%{left:432px} }
+  @keyframes waterFill {
+    0%,30% { left:23px; width:432px; opacity:0.25; }
+    45%,100% { left:77px; width:378px; opacity:0.55; }
+  }
+  .water {
+    position:absolute; bottom:22px; height:0;
+    background: linear-gradient(180deg, rgba(72,202,228,0.35), rgba(72,202,228,0.12));
+    border-top: 2px solid var(--blue);
+    border-radius: 3px;
+    animation: cwmwWater 5s ease-in-out infinite;
+  }
+
+  /* sliding window band */
+  .window-band {
+    position: absolute; top: 24px; bottom: 8px;
+    border-radius: 9px;
+    background: rgba(255,107,53,0.1);
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 18px rgba(255,107,53,0.25);
+    left: 0; width: 46px;
+  }
+  @keyframes winGrow3 {
+    0% { left:0; width:36px; }
+    20% { left:0; width:78px; }
+    35% { left:0; width:120px; }
+    50% { left:42px; width:120px; }
+    70% { left:84px; width:120px; }
+    85%,100% { left:126px; width:120px; }
+  }
+  @keyframes winExpandContract {
+    0% { left:0; width:36px; }
+    25% { left:0; width:330px; }
+    45% { left:42px; width:288px; }
+    65% { left:252px; width:120px; }
+    80% { left:420px; width:120px; }
+    100% { left:420px; width:120px; }
+  }
+
+  /* 3sum converging pointers */
+  @keyframes tsumL { 0%,40%{left:108px} 55%,100%{left:162px} }
+  @keyframes tsumR { 0%,40%{left:270px} 55%,100%{left:216px} }
+
+  @keyframes twoSumI { 0%,40%{left:0} 55%,100%{left:54px} }
+  @keyframes cwmwL2 { 0%,30%{left:0} 45%,100%{left:46px} }
+  @keyframes cwmwWater { 0%,30%{left:0;width:406px;height:20px} 45%,100%{left:46px;width:360px;height:120px} }
+  @keyframes dupMatch { 0%,70%{background:#17171c;color:var(--ink);border-color:var(--line)} 82%,100%{background:rgba(239,71,111,0.18);color:#ef476f;border-color:#ef476f;box-shadow:0 0 14px rgba(239,71,111,0.5)} }
+  @keyframes winLSub { 0%{left:0;width:36px} 15%{left:0;width:78px} 30%{left:0;width:120px} 45%{left:42px;width:120px} 60%{left:84px;width:120px} 75%,100%{left:126px;width:120px} }
+  @keyframes winChar { 0%{left:0;width:36px} 20%{left:0;width:120px} 40%{left:0;width:204px} 60%{left:0;width:246px} 78%,100%{left:42px;width:204px} }
+  @keyframes winMin { 0%{left:0;width:36px} 25%{left:0;width:246px} 45%{left:42px;width:204px} 70%,100%{left:378px;width:162px} }
+  @keyframes chipIn { 0%{opacity:0;transform:translateY(-10px) scale(0.8)} 100%{opacity:1;transform:none} }
+  @keyframes zeroSpread { 0%,25%{background:#17171c;color:var(--ink);border-color:var(--line)} 40%,100%{background:rgba(239,71,111,0.12);color:#ef476f;border-color:rgba(239,71,111,0.45)} }
+
+  /* spiral sequential reveal: 9 cells */
+  @keyframes spiralReveal { 0%,5%{background:#17171c;color:var(--ink)} 15%,100%{background:rgba(255,107,53,0.16);color:var(--accent);border-color:var(--accent)} }
+
+  /* rotate image */
+  @keyframes rotate90 {
+    0%,20% { transform: rotate(0deg); }
+    70%,100% { transform: rotate(90deg); }
+  }
+
+  /* consecutive chain reveal */
+  @keyframes chainReveal { 0%,10%{background:#17171c;color:var(--ink);border-color:var(--line)} 25%,100%{background:rgba(6,214,160,0.16);color:var(--green);border-color:var(--green)} }
+
+  /* ---- linked list ---- */
+  .llist { display:flex; align-items:center; justify-content:center; position:relative; padding:28px 0 14px; min-width:max-content; margin:0 auto; }
+  .node {
+    width:44px; height:44px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    background:#17171c; border:1px solid var(--line);
+    font-family:var(--mono); font-weight:700; color:var(--ink);
+    flex:0 0 44px; position:relative; transition:all .3s;
+  }
+  .node.nullnode { border-style:dashed; color:var(--ink-faint); font-size:0.7rem; }
+  .arrow {
+    width:34px; flex:0 0 34px; text-align:center;
+    color:var(--ink-faint); font-family:var(--mono); font-size:1.2rem;
+    transition:all .3s;
+  }
+  @keyframes flipArrow { 0%,25%{transform:rotate(0deg);color:var(--ink-faint)} 45%,100%{transform:rotate(180deg);color:var(--green)} }
+  .node-lbl {
+    position:absolute; top:-26px; left:50%; transform:translateX(-50%);
+    font-family:var(--mono); font-size:0.64rem; font-weight:800;
+    padding:2px 7px; border-radius:5px; white-space:nowrap;
+  }
+  .lbl-g{background:var(--green);color:#07120e;} .lbl-o{background:var(--accent);color:#150a04;} .lbl-b{background:var(--blue);color:#04141a;}
+  @keyframes slowWalk3 { 0%{left:0} 100%{left:0} }
+
+  /* ---- SVG tree / graph / heap ---- */
+  .svgviz { display:block; margin:0 auto; max-width:100%; height:auto; }
+  .tedge { stroke:#3a3a46; stroke-width:2; fill:none; }
+  .tnode { fill:#17171c; stroke:var(--line); stroke-width:1.5; }
+  .tnode-txt { fill:var(--ink); font-family:var(--mono); font-weight:700; font-size:13px; text-anchor:middle; dominant-baseline:central; }
+  @keyframes nodeG { 0%,100%{fill:#17171c;stroke:var(--line)} 50%{fill:rgba(6,214,160,0.32);stroke:var(--green)} }
+  @keyframes nodeO { 0%,100%{fill:#17171c;stroke:var(--line)} 50%{fill:rgba(255,107,53,0.32);stroke:var(--accent)} }
+  @keyframes nodeB { 0%,100%{fill:#17171c;stroke:var(--line)} 50%{fill:rgba(72,202,228,0.32);stroke:var(--blue)} }
+  @keyframes nodeR { 0%,100%{fill:#17171c;stroke:var(--line)} 50%{fill:rgba(239,71,111,0.32);stroke:#ef476f} }
+  .nG{animation:nodeG 3s ease-in-out infinite;} .nO{animation:nodeO 3s ease-in-out infinite;}
+  .nB{animation:nodeB 3s ease-in-out infinite;} .nR{animation:nodeR 3s ease-in-out infinite;}
+
+  /* crossfade stack (e.g. invert tree before/after) */
+  .stack { position:relative; display:flex; justify-content:center; }
+  .stack > svg { grid-area:1/1; }
+  .stack .layer { position:absolute; top:0; left:50%; transform:translateX(-50%); }
+  @keyframes fadeA { 0%,35%{opacity:1} 50%,85%{opacity:0} 100%{opacity:1} }
+  @keyframes fadeB { 0%,35%{opacity:0} 50%,85%{opacity:1} 100%{opacity:0} }
+
+  /* ---- generic grid (variable size) ---- */
+  .gridN { display:grid; gap:6px; justify-content:center; margin:0 auto; width:max-content; }
+  .gridN .gcell { width:40px; height:40px; font-size:0.9rem; }
+  @keyframes islandPulse { 0%,100%{background:#17171c;color:var(--ink);border-color:var(--line)} 50%{background:rgba(6,214,160,0.22);color:var(--green);border-color:var(--green)} }
+  .water-cell { background:#101014 !important; color:var(--ink-faint) !important; }
+
+  /* ---- dp array fill ---- */
+  @keyframes dpFill { 0%,8%{background:#17171c;color:var(--ink-faint);border-color:var(--line)} 22%,100%{background:rgba(72,202,228,0.16);color:var(--blue);border-color:var(--blue)} }
+
+  /* ---- LRU cache deque ---- */
+  .deque { display:flex; gap:8px; justify-content:center; align-items:center; flex-wrap:wrap; }
+  .dq { width:52px; height:52px; border-radius:9px; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#17171c; border:1px solid var(--line); font-family:var(--mono); font-weight:700; color:var(--ink); transition:all .3s; }
+  .dq small { font-size:0.56rem; color:var(--ink-faint); font-weight:500; }
+  @keyframes mruGlow { 0%,100%{background:#17171c;border-color:var(--line)} 50%{background:rgba(6,214,160,0.18);border-color:var(--green);box-shadow:0 0 14px rgba(6,214,160,0.4)} }
+  @keyframes lruEvict { 0%,60%{opacity:1;transform:scale(1)} 80%,100%{opacity:0.25;transform:scale(0.85);} }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
+  }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar {
+      position: static;
+      height: auto;
+      border-right: none;
+      border-bottom: 1px solid var(--line);
+    }
+    .main { padding: 28px 20px 80px; }
+    .masthead { padding: 24px; }
+    .masthead h2 { font-size: 1.5rem; }
+    .card-head { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+<style>
+  /* ---------- Quiz ---------- */
+  .quiz-block {
+    background: rgba(255,183,3,0.04);
+    border: 1px solid rgba(255,183,3,0.22);
+    border-left: 4px solid #ffb703;
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .quiz-block .block-label { color: #ffb703; }
+  .quiz-block .block-label .ico { color: #ffb703; }
+  .quiz-q {
+    border-top: 1px solid var(--line);
+    padding: 14px 0 10px;
+  }
+  .quiz-q:first-of-type { border-top: none; padding-top: 4px; }
+  .q-text {
+    color: var(--ink) !important;
+    font-size: 0.92rem !important;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+  .q-num {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #ffb703;
+    background: rgba(255,183,3,0.12);
+    border-radius: 5px;
+    padding: 2px 7px;
+    margin-right: 8px;
+  }
+  .opt {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 0.86rem;
+    color: var(--ink-dim);
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-bottom: 7px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    user-select: none;
+  }
+  .opt:hover { border-color: #ffb703; }
+  .opt-letter {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    flex: 0 0 auto;
+  }
+  .quiz-q.answered .opt { cursor: default; opacity: 0.55; }
+  .quiz-q.answered .opt:hover { border-color: var(--line); }
+  .quiz-q .opt.correct {
+    opacity: 1;
+    background: rgba(6,214,160,0.12);
+    border-color: var(--green);
+    color: var(--green);
+  }
+  .quiz-q .opt.correct .opt-letter { color: var(--green); }
+  .quiz-q .opt.wrong {
+    opacity: 1;
+    background: rgba(239,71,111,0.12);
+    border-color: #ef476f;
+    color: #ef476f;
+  }
+  .quiz-q .opt.wrong .opt-letter { color: #ef476f; }
+  .explain {
+    display: none;
+    font-size: 0.82rem;
+    color: var(--ink-dim);
+    background: rgba(72,202,228,0.06);
+    border-left: 3px solid var(--blue);
+    border-radius: 0 8px 8px 0;
+    padding: 10px 14px;
+    margin-top: 4px;
+  }
+  .quiz-q.answered .explain { display: block; }
+  .quiz-score {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--ink-dim);
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+  }
+  .quiz-score .got { color: var(--green); font-size: 1rem; }
+  .quiz-reset {
+    margin-left: 12px;
+    color: var(--accent);
+    cursor: pointer;
+    text-decoration: underline;
+    font-size: 0.72rem;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>DSA<span>Prep1</span> · Visual Deck</h1>
+      <p>11 Core Interview Problems</p>
+    </div>
+
+    <nav>
+      <div class="nav-group">
+        <a class="group-title" href="#p1"><span class="badge">01</span> Sliding Window &amp; Prefix Sum</a>
+        <ul class="nav-sub">
+          <li><a href="#lswrc">Longest Substring No Repeat</a></li>
+          <li><a href="#subk">Subarray Sum Equals K</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <a class="group-title" href="#p2"><span class="badge">02</span> Stacks &amp; Parsing</a>
+        <ul class="nav-sub">
+          <li><a href="#parens">Valid Parentheses</a></li>
+          <li><a href="#calc2">Basic Calculator II</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <a class="group-title" href="#p3"><span class="badge">03</span> Trees &amp; Graphs</a>
+        <ul class="nav-sub">
+          <li><a href="#levelorder">Level Order Traversal</a></li>
+          <li><a href="#islands">Number of Islands</a></li>
+          <li><a href="#course">Course Schedule</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <a class="group-title" href="#p4"><span class="badge">04</span> Heaps &amp; Design</a>
+        <ul class="nav-sub">
+          <li><a href="#median">Median of Stream</a></li>
+          <li><a href="#topk">Top K Frequent</a></li>
+          <li><a href="#lru">LRU Cache</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <a class="group-title" href="#p5"><span class="badge">05</span> Greedy</a>
+        <ul class="nav-sub">
+          <li><a href="#jump2">Jump Game II</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <a class="group-title" href="#extras"><span class="badge">EX</span> Extras</a>
+        <ul class="nav-sub">
+          <li><a href="#calc3">Basic Calculator III</a></li>
+        </ul>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- ===================== MAIN ===================== -->
+  <main class="main">
+
+    <div class="masthead">
+      <h2>DSA Prep <b>Volume 1</b></h2>
+      <p>Eleven high-frequency interview problems organized by the five ideas that power them: sliding windows &amp; prefix sums, stacks, graph traversal, heaps &amp; design, and greedy. Each card walks the path from naive brute force to the optimal insight, with complexity, traps, and blueprint code.</p>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--green)"></i> Easy</span>
+        <span><i class="dot" style="background:#ffb703"></i> Medium</span>
+        <span><i class="dot" style="background:#ef476f"></i> Hard</span>
+        <span><i class="dot" style="background:var(--blue)"></i> Technique tag</span>
+      </div>
+    </div>
+
+    <section class="pattern" id="p1">
+      <div class="pattern-head">
+        <span class="pattern-num">01</span>
+        <h3>Sliding Window &amp; Prefix Sum</h3>
+      </div>
+
+      <div class="intuition">
+        <h4>Core Intuition — Remember or Skip, Never Re-scan</h4>
+        <p>Every linear-scan problem in this family is brute force — trying all <b>(i, j)</b> pairs — minus the work you can prove unnecessary. Two escapes cover almost everything: if validity is <b>monotonic</b>, slide a window whose edges only move forward; if the problem asks about <b>sums over ranges</b>, remember prefix sums and let a hashmap answer "have I seen the complement" in O(1).</p>
+        <p>The shared discipline: each element is touched a constant number of times, turning O(n²) into O(n).</p>
+      </div>
+
+      <article class="card" id="lswrc">
+        <div class="card-head">
+          <h5>Longest Substring Without Repeating Characters (LC 3)</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">SLIDING WINDOW</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Given a string, find the length of the <b>longest substring</b> in which no character appears twice.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> consider every substring with two nested loops, one for i from 0 to len, one for j from i to len, keep a set of characters for each substring and update max length if all unique — O(n²) substrings with O(n) checking each, O(n³) overall.</li>
+    <li><b>A better approach</b> is a variable sliding window. Start with two pointers <code>start</code> and <code>end</code> at 0 and a dict <code>last_seen</code> recording the most recent index of each character. As <code>end</code> sweeps right, if the incoming character is already <span class="hl">inside the window</span>, jump <code>start</code> just past its previous occurrence. The window always holds unique characters, so its length <code>end - start + 1</code> is a candidate — keep the maximum.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">s = a b c a b c b b
+      0 1 2 3 4 5 6 7
+
+  end=3 'a': a seen at 0, inside window -> start jumps 0 -> 1
+  end=4 'b': b seen at 1 -> start 1 -> 2
+  end=5 'c': c seen at 2 -> start 2 -> 3
+  end=6 'b': b seen at 4 -> start 3 -> 5
+  end=7 'b': b seen at 6 -> start 5 -> 7
+
+  window [start, end] always unique -> answer = 3 ("abc")</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">The left edge <b>jumps</b> (never crawls) past the previous copy of any repeated character.</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>The jump is justified by monotonicity: once the window contains a duplicate, <b>every window starting at or before the earlier copy is invalid</b>, so there is nothing to check there — skipping is free. Because both pointers only move right, each character is processed at most twice.</p>
+  <p>The subtle guard is <code>last_seen[c] &gt;= start</code>. A character may have been seen long ago but already <span class="key">evicted</span> from the window — reacting to that stale index would move <code>start</code> backwards and corrupt lengths. Only duplicates <i>inside</i> the current window force a jump. Note the update is <code>max(start, last_seen[c] + 1)</code>, never a blind assignment.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(n)</div><div class="d">Each pointer moves right at most n times — one pass total.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(k)</div><div class="d">k = character alphabet size (bounded, e.g. 128 ASCII).</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">longest_substring.py</span>
+              </div>
+<pre class="code">def <span class="fn">length_of_longest_substring</span>(s):
+    last_seen = {}  <span class="cm"># most recent index of each character</span>
+    start = 0       <span class="cm"># left edge of window</span>
+    best = 0
+    <span class="kw">for</span> end, ch <span class="kw">in</span> <span class="bi">enumerate</span>(s):
+        <span class="kw">if</span> ch <span class="kw">in</span> last_seen <span class="kw">and</span> last_seen[ch] &gt;= start:
+            start = last_seen[ch] + 1  <span class="cm"># jump past previous copy</span>
+        last_seen[ch] = end  <span class="cm"># record this position</span>
+        best = <span class="bi">max</span>(best, end - start + 1)  <span class="cm"># window always valid</span>
+    <span class="kw">return</span> best</pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Stale indices:</b> must check <code>last_seen[ch] &gt;= start</code> — e.g. <code>"abba"</code>: the second <code>a</code> would otherwise pull start backwards.</li>
+          <li><b>Off-by-one:</b> window length is <code>end - start + 1</code>; forgetting the <code>+1</code> undercounts every window.</li>
+          <li><b>Empty string:</b> answer 0 falls out naturally — don't special-case it wrong.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> Why must the shrink condition check last_seen[ch] &gt;= start?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>To avoid integer overflow</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>A character seen before the window began is stale — reacting to it would move start backwards</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Because dict lookups can return negative indices</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>It's an optimization, not a correctness requirement</div>
+          <div class="explain">In 'abba': when the second 'a' arrives, start has already advanced past the first 'a'. Without the guard, start would jump backwards to position 1 and the window would wrongly include characters already evicted.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> Why is the total time O(n) even though there is a nested-looking structure?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Hashmap lookups are O(1)</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Both pointers only ever move right — each character enters and leaves the window at most once</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Because the alphabet is small</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Python optimizes the loop automatically</div>
+          <div class="explain">Amortized analysis: start advances at most n times total across the whole run, and end advances exactly n times. Total work is bounded by 2n pointer moves regardless of how the jumps interleave.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q3</span> What invariant does the window [start, end] maintain throughout the algorithm?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>It is always sorted alphabetically</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>It always contains the most frequent character</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>It never contains a repeated character</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Its length is always even</div>
+          <div class="explain">The moment a repeat would enter, start jumps past the previous copy — restoring uniqueness before length is measured. Because the window is always valid, every measured length end - start + 1 is a legitimate candidate answer.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q4</span> When a repeat of ch is found inside the window, start jumps to:</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>start + 1</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The position of the repeat</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>last_seen[ch] + 1 — one past the previous occurrence</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>end - 1</div>
+          <div class="explain">The previous copy at last_seen[ch] must be evicted, and everything before it is irrelevant. Jumping to last_seen[ch] + 1 does both in one move — crawling one step at a time would work but wastes the information we already have.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q5</span> What is the maximum extra space the algorithm uses?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>O(n) always</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>O(1) — exactly two variables</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>O(k) where k is the character alphabet size, bounded by a constant</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>O(n²) for the window copies</div>
+          <div class="explain">last_seen holds at most one entry per distinct character. For ASCII that's capped at 128 entries no matter how long the string grows — often written as O(1) since the alphabet is a fixed constant.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+      <article class="card" id="subk">
+        <div class="card-head">
+          <h5>Subarray Sum Equals K (LC 560)</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">PREFIX SUM + HASHMAP</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Count how many <b>contiguous subarrays</b> of an integer array sum exactly to <b>k</b>. Numbers can be negative, so windows don't behave monotonically.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> run two nested loops, i from 0 to n and j from i to n, summing each subarray and counting matches — O(n²) or worse, and with negatives you cannot early-exit.</li>
+    <li><b>A better approach</b> uses prefix sums plus a hashmap. Walk left to right maintaining <code>running_sum</code>, the sum of everything up to the current index. A subarray ending here sums to k exactly when <code>running_sum - k</code> was the prefix sum at some <span class="hl">earlier position</span> — because <code>prefix[j] - prefix[i] = k</code> rearranges to <code>prefix[i] = prefix[j] - k</code>.</li>
+    <li>So keep a hashmap counting how many times each prefix sum has occurred, and at each step add <code>count[running_sum - k]</code> to the answer. One pass, no nested loops.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">nums = [1, 1, 1], k = 2
+
+prefix:   0   1   2   3
+          |   |   |   |
+idx:    - |0 - 1 - 2 - 3|
+
+at each step ask: have I seen (running_sum - k) before?
+
+i=0: run=1, need 1-2=-1 -> no.   map: {0:1, 1:1}
+i=1: run=2, need 2-2=0  -> yes (x1)   count=1
+i=2: run=3, need 3-2=1  -> yes (x1)   count=2
+
+answer = 2  ([1,1] at positions 0-1 and 1-2)</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">The question "does a subarray end here with sum k" becomes a hashmap lookup: <b>have I seen running_sum − k?</b></p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>This is the same idea as Two Sum generalized from pairs to contiguous ranges: <b>transform a "find the complement" search into an O(1) lookup by spending memory</b>. The hashmap remembers history so no re-scanning is needed.</p>
+  <p>Two details carry the whole solution. First, seed the map with <code>{0: 1}</code> — a prefix sum of zero occurs once <span class="key">before the array starts</span>, which correctly counts subarrays beginning at index 0. Second, you must add to the answer <i>before</i> inserting the current running sum when k = 0, otherwise a subarray of length zero would count itself. (With the order "query then insert," this is automatic.)</p>
+  <p>Why can't sliding window work here? Because negative numbers destroy monotonicity — expanding the window doesn't move the sum predictably, so the shrink/grow logic has no fixed direction. Prefix sum + hashing is the standard answer whenever "contiguous subarray with exact sum" meets negative numbers.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(n)</div><div class="d">One pass; each hashmap operation is O(1) average.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(n)</div><div class="d">Hashmap can hold up to n distinct prefix sums.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">subarray_sum_k.py</span>
+              </div>
+<pre class="code">def <span class="fn">subarray_sum</span>(nums, k):
+    count = 0
+    running_sum = 0
+    prefix_counts = {0: 1}  <span class="cm"># empty prefix occurs once</span>
+    <span class="kw">for</span> num <span class="kw">in</span> nums:
+        running_sum += num
+        <span class="cm"># subarrays ending here with sum k:</span>
+        count += prefix_counts.<span class="bi">get</span>(running_sum - k, 0)
+        <span class="cm"># record this prefix for future positions</span>
+        prefix_counts[running_sum] = prefix_counts.<span class="bi">get</span>(running_sum, 0) + 1
+    <span class="kw">return</span> count</pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Forgetting the seed <code>{0: 1}</code>:</b> subarrays starting at index 0 never get counted.</li>
+          <li><b>Inserting before querying:</b> with k = 0 a position would match its own prefix and count empty subarrays — always query first, then record.</li>
+          <li><b>Trying sliding window:</b> negatives break it; if the problem says "positive integers only" (e.g. LC 209), window works, but not here.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> Why is the hashmap seeded with {0: 1} before the loop?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>To avoid a KeyError on the first lookup</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>A prefix sum of zero 'occurs once' before the array starts, so subarrays beginning at index 0 get counted</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Python requires non-empty dicts</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>It represents the last element</div>
+          <div class="explain">A subarray starting at index 0 with sum k satisfies running_sum == k, i.e. running_sum - k == 0. Without the seed, that complement would never be found and every subarray anchored at index 0 would be missed.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q2</span> Why must we query the map BEFORE inserting the current running sum?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Insertion is slower than querying</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Order doesn't matter</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>For k = 0, inserting first would let a position match its own prefix — counting zero-length subarrays</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The hashmap is read-only during iteration</div>
+          <div class="explain">With k = 0, the complement is running_sum itself. If the current sum were already in the map, each position would trivially 'match itself' — an empty subarray. Query-then-insert guarantees only strictly earlier prefixes are counted.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q3</span> Why can't the sliding window technique solve this problem?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Windows can't store sums</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Negative numbers break monotonicity — expanding the window doesn't move the sum in a predictable direction</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>The array is too long</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Sliding windows only work on strings</div>
+          <div class="explain">Window shrink/grow logic depends on the sum moving predictably as edges move. With negatives, extending the window can decrease the sum, so there's no rule for when to shrink. Prefix sums + hashing is the standard answer for 'exact sum' with negatives.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q4</span> If running_sum at index j is S, what exactly do we look up in the map?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>S + k</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>S</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>S - k</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>k - S</div>
+          <div class="explain">A subarray (i+1..j) sums to k when prefix[j] - prefix[i] = k, rearranged to prefix[i] = prefix[j] - k = S - k. Every earlier occurrence of S - k corresponds to one valid subarray ending at j — hence adding its count.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> Why does the map store counts of prefix sums rather than just presence?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Duplicate prefix sums are impossible</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Multiple positions can share the same prefix sum, and each defines a distinct valid subarray</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Counts use less memory</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Presence-only would be faster but wrong only for k=0</div>
+          <div class="explain">E.g. nums = [1,-1,0], k = 0: prefix sum 0 occurs at multiple indices, and each occurrence is a separate subarray boundary. Losing multiplicity would undercount — the map is a frequency counter, not a set.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+    </section>
+    <section class="pattern" id="p2">
+      <div class="pattern-head">
+        <span class="pattern-num">02</span>
+        <h3>Stacks &amp; Expression Parsing</h3>
+      </div>
+
+      <div class="intuition">
+        <h4>Core Intuition — LIFO Is Nesting</h4>
+        <p>Any problem where things <b>open and close in reverse order</b> — brackets, operators with precedence, tags, undo — is secretly a stack problem. Nesting depth is unbounded memory, and a stack is exactly unbounded LIFO memory.</p>
+        <p>The tell: if the correctness rule mentions "the most recent unmatched X", reach for a stack.</p>
+      </div>
+
+      <article class="card" id="parens">
+        <div class="card-head">
+          <h5>Valid Parentheses (LC 20)</h5>
+          <div class="tags">
+            <span class="tag easy">EASY</span>
+            <span class="tag tech">STACK</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Given a string of just bracket characters <code>( ) [ ] { }</code>, decide whether every opening bracket is closed <b>in the correct order</b> by its matching type.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> repeatedly scan the string and remove adjacent matching pairs <code>()</code>, <code>[]</code>, <code>{}</code> until nothing changes; valid if the string becomes empty — each pass is O(n) and you may need O(n) passes, O(n²).</li>
+    <li><b>A better approach</b> is a single pass with a stack. The key observation: brackets must close in <span class="hl">reverse order of opening</span> — last opened, first closed. That is exactly LIFO, so a stack is the natural structure. Push every opening bracket; for every closing bracket, the top of the stack must be its partner — pop it. Anything else is invalid. At the end the stack must be empty.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">trace for "([{}])":    (stack grows rightward)
+
+ char   action             stack
+  (     push               (
+  [     push               ( [
+  {     push               ( [ {
+  }     matches { -> pop   ( [
+  ]     matches [ -> pop   (
+  )     matches ( -> pop   empty  -> VALID
+
+trace for "([)]":
+  ) arrives while [ is on top -> mismatch -> INVALID</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">Closing brackets must match the <b>most recent</b> unmatched opener — a perfect fit for LIFO.</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>The deeper reason a stack is forced on us: bracket nesting is a <b>context-free structure</b>, and matching nested pairs requires memory of unbounded depth. A finite set of variables cannot track arbitrary nesting — but a stack can, because nesting depth itself is the memory. This is why every parsing problem (expressions, HTML tags, JSON) reduces to stack machines.</p>
+  <p>Order-of-checks matters: when you see a closing bracket, first check the stack is <span class="key">non-empty</span> — a lone closer like <code>"]"</code> must not crash the pop. Using a lookup map <code>{')':'(', ']':'[', '}':'{'}</code> keeps the match test to one line instead of three ifs.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(n)</div><div class="d">One pass; each character pushed/popped at most once.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(n)</div><div class="d">Worst case all opening brackets, e.g. "((((((", fill the stack.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">valid_parentheses.py</span>
+              </div>
+<pre class="code">def <span class="fn">is_valid</span>(s):
+    stack = []
+    match = {&#x27;)&#x27;: &#x27;(&#x27;, &#x27;]&#x27;: &#x27;[&#x27;, &#x27;}&#x27;: &#x27;{&#x27;}  <span class="cm"># closer -&gt; opener</span>
+    <span class="kw">for</span> ch <span class="kw">in</span> s:
+        <span class="kw">if</span> ch <span class="kw">in</span> &#x27;([{&#x27;:
+            stack.<span class="bi">append</span>(ch)  <span class="cm"># remember the opener</span>
+        <span class="kw">else</span>:
+            <span class="kw">if</span> <span class="kw">not</span> stack <span class="kw">or</span> stack[-1] != match[ch]:
+                <span class="kw">return</span> <span class="kw">False</span>  <span class="cm"># closer with no matching opener</span>
+            stack.<span class="bi">pop</span>()
+    <span class="kw">return</span> <span class="bi">len</span>(stack) == 0  <span class="cm"># everything opened must close</span></pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Popping an empty stack:</b> a string starting with a closer crashes unless you check <code>not stack</code> first.</li>
+          <li><b>Forgetting the final check:</b> <code>"((("</code> never errors mid-scan — validity requires an <em>empty</em> stack at the end.</li>
+          <li><b>Cross-type mismatch:</b> <code>"(]"</code> — must compare against the exact partner, not just "some opener exists".</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> Why is a stack — rather than a queue or counters — the forced structure here?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Stacks are faster in practice</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Closing brackets must match the most recently opened unmatched bracket — exactly LIFO order</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Because recursion uses a stack internally</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Counters can't store characters</div>
+          <div class="explain">Nesting means the innermost open pair must close first. 'Most recent opener' is precisely last-in-first-out. A queue would match in the wrong order, and per-type counters can't detect crossing patterns like ([)].</div>
+        </div>
+        <div class="quiz-q" data-answer="0">
+          <p class="q-text"><span class="q-num">Q2</span> After the scan finishes, the string is valid only if:</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The stack is empty</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Every bracket type appeared an even number of times</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>The last character is a closing bracket</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The stack contains only one type of bracket</div>
+          <div class="explain">Unclosed openers like '(((' never trigger a mismatch during the scan — they sit in the stack. Only an empty stack at the end proves every opener found its closer. Even counts per type are necessary but not sufficient.</div>
+        </div>
+        <div class="quiz-q" data-answer="0">
+          <p class="q-text"><span class="q-num">Q3</span> When a closing bracket is encountered, what must be checked FIRST?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>That the stack is non-empty</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>That the bracket matches the top</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>That the bracket is in the map</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>That we are not at the last index</div>
+          <div class="explain">A lone closer like ']' arrives with an empty stack — popping or peeking would crash. The emptiness guard must come first; only then can the top be compared for a match. Order of the conditions matters.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q4</span> Why is '([)]' invalid even though every bracket type appears once as opener and once as closer?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Parentheses can't nest inside brackets</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>It violates nesting order: the ')' tries to close '(' while '[' is still the most recent unmatched opener</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Valid strings can't be length 4</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Square brackets have higher precedence</div>
+          <div class="explain">When ')' arrives, the stack top is '[' — the most recent opener. Matching across the still-open '[' means the pairs interleave rather than nest, which is exactly what the stack comparison catches.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> What is the space complexity worst case, and what input causes it?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>O(1) — the stack is bounded</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>O(n) — a string of all opening brackets like '((((('</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>O(log n) — nested balanced input</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>O(n²) — alternating brackets</div>
+          <div class="explain">All-openers input pushes every character with no pops. Balanced input actually uses the stack shallowly most of the time; the pathological case is deep unmatched nesting or pure openers.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+      <article class="card" id="calc2">
+        <div class="card-head">
+          <h5>Basic Calculator II (LC 227)</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">STACK / SINGLE PASS</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Evaluate a string expression containing non-negative integers, <code>+ - * /</code> and spaces — no parentheses. Division truncates toward zero.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> two passes. First scan and collapse all <code>*</code> and <code>/</code> (higher precedence) into partial results, then scan again for <code>+</code> and <code>-</code>. Correct in spirit but clumsy with string manipulation.</li>
+    <li><b>A better approach</b> is a single pass with a stack. Walk the string building the current number digit by digit, and remember the <span class="hl">previous operator</span>. Each time you hit a new operator (or end of string), the previous operator is applied to the number just finished: <code>+</code> pushes the number, <code>-</code> pushes its negative, <code>*</code> and <code>/</code> pop the stack top and combine immediately — because they bind tighter. The answer is the sum of the stack.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">s = "3+2*2"     (prev_op starts as imaginary '+')
+
+ read num=3, hit '+' at i=1: apply prev_op '+' -> push +3
+                             stack=[3]        prev_op='+', num=0
+ read num=2, hit '*' at i=3: apply prev_op '+' -> push +2
+                             stack=[3, 2]     prev_op='*', num=0
+ read num=2, end of string:  apply prev_op '*' -> pop 2, push 2*2=4
+                             stack=[3, 4]
+
+ answer = sum(stack) = 7</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">Defer <code>+/-</code> by pushing onto the stack; resolve <code>*//</code> immediately against the stack top.</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>The stack exists to implement <b>operator precedence</b> without a parser. Since <code>+</code> and <code>-</code> are the lowest precedence, every term they separate can be evaluated independently and summed at the end — pushing signed values defers them. Since <code>*</code> and <code>/</code> bind tighter, they must act on the <span class="key">most recent pushed term</span> right now, before any pending addition seals it away.</p>
+  <p>Two implementation subtleties. First, the trigger to "apply" an operator is meeting the <i>next</i> operator or reaching end-of-string — so the loop applies logic for <code>i == len(s) - 1</code> as a final flush. Second, truncating division toward zero: Python's <code>//</code> floors negatives (−7//2 = −4, wrong) — use <code>int(a / b)</code> or adjust sign. In interviews, say this out loud; it's a classic gotcha.</p>
+  <p>An O(1)-space variant exists: track <code>result</code> (sum of sealed terms) and <code>last_term</code> (the value multiplication can still reach into). Know the stack version first — it generalizes to parentheses, where a real stack becomes mandatory.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(n)</div><div class="d">Single scan of the string; each digit and operator processed once.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(n)</div><div class="d">Stack holds at most ~n/2 signed terms (or O(1) with the two-variable variant).</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">basic_calculator_2.py</span>
+              </div>
+<pre class="code">def <span class="fn">calculate</span>(s):
+    stack = []
+    num = 0
+    prev_op = &#x27;+&#x27;  <span class="cm"># imaginary &#x27;+&#x27; before the first number</span>
+    <span class="kw">for</span> i, ch <span class="kw">in</span> <span class="bi">enumerate</span>(s):
+        <span class="kw">if</span> ch.<span class="bi">isdigit</span>():
+            num = num * 10 + <span class="bi">int</span>(ch)  <span class="cm"># build multi-digit number</span>
+        <span class="kw">if</span> ch <span class="kw">in</span> &#x27;+-*/&#x27; <span class="kw">or</span> i == <span class="bi">len</span>(s) - 1:  <span class="cm"># operator or last char</span>
+            <span class="kw">if</span> prev_op == &#x27;+&#x27;:
+                stack.<span class="bi">append</span>(num)
+            <span class="kw">elif</span> prev_op == &#x27;-&#x27;:
+                stack.<span class="bi">append</span>(-num)
+            <span class="kw">elif</span> prev_op == &#x27;*&#x27;:
+                stack.<span class="bi">append</span>(stack.<span class="bi">pop</span>() * num)
+            <span class="kw">else</span>:  <span class="cm"># &#x27;/&#x27;</span>
+                stack.<span class="bi">append</span>(<span class="bi">int</span>(stack.<span class="bi">pop</span>() / num))  <span class="cm"># truncate to 0</span>
+            prev_op = ch
+            num = 0
+    <span class="kw">return</span> <span class="bi">sum</span>(stack)  <span class="cm"># all terms defer to a final sum</span></pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Division direction:</b> Python <code>//</code> floors toward −∞; the spec wants truncation toward zero — use <code>int(a/b)</code>.</li>
+          <li><b>The final number:</b> the last term has no operator after it — handled only by the <code>i == len(s) - 1</code> flush.</li>
+          <li><b>Multi-digit numbers &amp; spaces:</b> don't reset <code>num</code> on digits, and ignore spaces entirely — the operator condition must not trigger on them.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> Why do '+' and '-' simply push the (signed) number onto the stack?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Because addition is commutative</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>They are the lowest precedence, so each term can be evaluated independently and everything defers to one final sum</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>To keep numbers positive</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The stack is required syntax in Python</div>
+          <div class="explain">No future operator can reach back across a '+' boundary and steal its operand — multiplication only binds within a term. So sealing each additive term as a signed value and summing at the end is exact, not approximate.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> When prev_op is '*', the correct action is:</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Push num onto the stack</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Pop the stack top, multiply it by num, push the product back</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Multiply num by prev_op</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Ignore it until the end</div>
+          <div class="explain">'*' binds tighter than the pending additions, so it must act NOW on the most recent term — which is sitting at the stack top. Pop, combine, push the merged product as the new term-in-progress.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q3</span> Why is int(a / b) used instead of Python's // operator?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>// is deprecated</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The spec wants truncation toward zero, but // floors toward negative infinity — wrong for negatives</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>int() is faster</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>They are identical for this problem</div>
+          <div class="explain">-7 // 2 = -4 in Python (floor), but truncation toward zero requires -3. int(a / b) truncates correctly for both signs. This is a classic cross-language gotcha — Java/C++ integer division already truncates.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q4</span> The operator logic triggers on 'the next operator OR the last character'. Why the end-of-string case?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>To handle trailing spaces</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The final number has no operator after it — without the flush it would never be applied</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Because enumerate requires it</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>To avoid off-by-one in num building</div>
+          <div class="explain">Every number is applied when the FOLLOWING operator is seen. The last number in the string is followed by nothing, so i == len(s) - 1 acts as a synthetic final operator that flushes it into the stack.</div>
+        </div>
+        <div class="quiz-q" data-answer="0">
+          <p class="q-text"><span class="q-num">Q5</span> Why is prev_op initialized to '+'?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>'+' is the identity operator for this scheme — the first number gets pushed positive, as if the expression were 0 + expr</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Python requires initialization</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>To handle leading spaces</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Any initial value would work identically</div>
+          <div class="explain">Treating the expression as starting with an implicit '+' makes the first number follow the same push-positive path as every other term — no special-casing for the head of the expression.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+    </section>
+    <section class="pattern" id="p3">
+      <div class="pattern-head">
+        <span class="pattern-num">03</span>
+        <h3>Trees &amp; Graphs — BFS, DFS, Topological Order</h3>
+      </div>
+
+      <div class="intuition">
+        <h4>Core Intuition — Everything Is a Graph</h4>
+        <p>A tree is a graph without cycles; a grid is a graph with implicit edges; prerequisites are edges too. Once you see the graph, there are only two questions: <b>DFS or BFS?</b> DFS (recursion) explores structure and floods regions; BFS (queue) measures distance in layers.</p>
+        <p>And when edges represent <b>dependencies</b>, neither plain DFS nor BFS is the point — the question is whether a valid ordering exists at all: topological sort.</p>
+      </div>
+
+      <article class="card" id="levelorder">
+        <div class="card-head">
+          <h5>Binary Tree Level Order Traversal (LC 102)</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">BFS</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Return the values of a binary tree's nodes <b>level by level</b>, each level as its own list, top to bottom, left to right.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> recursion with a depth parameter — pass a level number down and append to <code>result[level]</code>. Works, but it's really DFS wearing a BFS costume, and the indexing bookkeeping is fiddly.</li>
+    <li><b>A better approach</b> is textbook BFS with a queue. Seed the queue with the root. The key trick: before processing, snapshot <span class="hl">how many nodes are in the queue right now</span> — that count is exactly the size of the current level. Pop exactly that many nodes, collecting their children for the next round. Each full batch is one level.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">        3
+       / \
+      9   20
+         /  \
+        15   7
+
+queue start: [3],    size=1 -> level [3],     enqueue 9, 20
+queue now: [9, 20],  size=2 -> level [9, 20], enqueue 15, 7
+queue now: [15, 7],  size=2 -> level [15, 7]  (no children)
+
+result: [[3], [9, 20], [15, 7]]</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">The queue length <b>at the start of each round</b> is exactly the level size — snapshot it, then drain that many nodes.</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>BFS is the natural fit because "level by level" <b>is</b> the definition of breadth-first order — the queue's FIFO discipline guarantees a node is only ever processed after every node on the level above it. The one extra ingredient beyond plain BFS is the <span class="key">size snapshot</span>: without it, children leak into the current batch and levels blur together.</p>
+  <p>This snapshot pattern is the reusable takeaway — it appears anywhere BFS must be layered: minimum depth of a tree, rotting oranges (minutes elapsed), word ladder (steps), shortest path in unweighted graphs. Whenever an interview problem says "in waves", "per round", "fewest steps", reach for BFS with a size snapshot.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(n)</div><div class="d">Every node enqueued and dequeued exactly once.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(n)</div><div class="d">Queue holds at most one full level — up to n/2 nodes in a perfect tree.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">level_order.py</span>
+              </div>
+<pre class="code"><span class="kw">from</span> <span class="bi">collections</span> <span class="kw">import</span> <span class="bi">deque</span>
+
+def <span class="fn">level_order</span>(root):
+    result = []
+    <span class="kw">if</span> <span class="kw">not</span> root:
+        <span class="kw">return</span> result
+    queue = <span class="bi">deque</span>([root])
+    <span class="kw">while</span> queue:
+        level_size = <span class="bi">len</span>(queue)  <span class="cm"># snapshot: nodes in this level</span>
+        level = []
+        <span class="kw">for</span> _ <span class="kw">in</span> <span class="bi">range</span>(level_size):
+            node = queue.<span class="bi">popleft</span>()
+            level.<span class="bi">append</span>(node.val)
+            <span class="kw">if</span> node.left:
+                queue.<span class="bi">append</span>(node.left)   <span class="cm"># children = next level</span>
+            <span class="kw">if</span> node.right:
+                queue.<span class="bi">append</span>(node.right)
+        result.<span class="bi">append</span>(level)
+    <span class="kw">return</span> result</pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Reading <code>len(queue)</code> inside the loop:</b> it changes as you enqueue children — snapshot <em>before</em> the inner loop or levels merge.</li>
+          <li><b>Null children:</b> guard both enqueues or the queue fills with <code>None</code> and crashes on <code>.val</code>.</li>
+          <li><b>Empty tree:</b> return <code>[]</code> upfront — seeding the queue with <code>None</code> breaks everything downstream.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> Why snapshot len(queue) BEFORE the inner loop instead of reading it inside?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>len() is O(n) for deques</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Children get enqueued during the loop — the live length no longer reflects the level boundary</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Python forbids len() in loops</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>It's a micro-optimization only</div>
+          <div class="explain">The queue length at round start is exactly the number of nodes in the current level. As you enqueue children, len() grows — reading it live would blur children into the current level and destroy the layering.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> Why does BFS — not DFS — match 'level by level' naturally?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>BFS uses less memory</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>FIFO order guarantees every node at depth d is processed before any node at depth d+1</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>DFS can't visit all nodes</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>BFS is recursive and recursion matches trees</div>
+          <div class="explain">A queue processes nodes in order of discovery depth: parents are dequeued before their children, so depth increases monotonically. DFS dives deep immediately — it visits nodes in a depth-first order that has nothing to do with levels.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q3</span> What is the worst-case space complexity and when does it happen?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>O(h) — height of the tree</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>O(n) — the last level of a perfect binary tree holds about n/2 nodes in the queue</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>O(n²) — a skewed tree</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>O(1) — iterative uses no extra space</div>
+          <div class="explain">The queue peaks at the widest level. In a perfect tree the bottom level contains half of all nodes, so space is O(n) even though the tree's depth is only log n.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q4</span> Each node is enqueued and dequeued exactly once. What does that make total time?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>O(n log n)</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>O(h) where h is height</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>O(n) regardless of tree shape</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>O(n²) for skewed trees</div>
+          <div class="explain">Every node does constant work: one enqueue, one dequeue, one append to its level list. Shape doesn't matter — skewed or balanced, the total is proportional to the number of nodes.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> The same 'size snapshot' pattern directly solves which of these?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Reversing a linked list</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Rotting oranges — minutes until all rot, where each BFS round is one minute</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Binary search in a sorted array</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Finding duplicates with a set</div>
+          <div class="explain">Any 'waves' or 'rounds' problem — rotting oranges, word ladder steps, minimum depth, shortest path in unweighted graphs — needs to know where one BFS layer ends. The snapshot is the reusable layering primitive.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+      <article class="card" id="islands">
+        <div class="card-head">
+          <h5>Number of Islands (LC 200)</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">GRAPH DFS / FLOOD FILL</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>A 2D grid of <code>'1'</code> (land) and <code>'0'</code> (water). Count the islands — groups of land cells connected horizontally or vertically.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> there isn't really a simpler wrong algorithm here — the trap is doing DFS/BFS but forgetting to mark visited cells, recounting the same island many times.</li>
+    <li><b>A better approach:</b> scan every cell. Each time you find an unvisited <code>'1'</code>, it must belong to a <span class="hl">new island</span> — increment the count, then flood-fill: run DFS from that cell, sinking (marking) every connected land cell. When the scan resumes, any remaining unvisited <code>'1'</code> is guaranteed to be a different island. The count of flood-fills launched is the answer.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">grid:
+  1 1 0 0
+  1 0 0 1
+  0 0 1 1
+
+scan hits (0,0): island #1 -> DFS sinks (0,0),(0,1),(1,0)
+  X X 0 0
+  X 0 0 1
+  0 0 1 1
+
+scan hits (1,3): island #2 -> DFS sinks (1,3),(2,3),(2,2)
+  X X 0 0
+  X 0 0 X
+  0 0 X X
+
+no more '1's unvisited -> answer = 2</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">One flood-fill per island: <b>count the launches</b>, sink everything each launch touches.</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>The grid is a graph in disguise: cells are nodes, adjacency edges run in 4 directions. "Number of islands" is literally <b>count connected components</b> — the single most common graph interview problem. The visited marking can be an external set, but the elegant trick is <span class="key">mutating the grid</span> — flip visited land to <code>'0'</code> ("sinking"), which is O(1) extra space for the marking itself. (Ask the interviewer if mutation is allowed; if not, use a visited set.)</p>
+  <p>DFS via recursion is the shortest to write; BFS with a queue avoids recursion-depth blowups on huge grids — mention both, implement whichever you can write cleanly. The four-direction neighbor loop (<code>for dr, dc in [(1,0),(-1,0),(0,1),(0,-1)]</code>) with bounds checks is the other mechanical piece worth having memorized cold.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(m × n)</div><div class="d">Every cell visited a constant number of times — once by scan, once by flood fill.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(m × n)</div><div class="d">Worst-case recursion depth/queue when the whole grid is one island.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">number_of_islands.py</span>
+              </div>
+<pre class="code">def <span class="fn">num_islands</span>(grid):
+    <span class="kw">if</span> <span class="kw">not</span> grid:
+        <span class="kw">return</span> 0
+    rows, cols = <span class="bi">len</span>(grid), <span class="bi">len</span>(grid[0])
+    count = 0
+
+    def <span class="fn">sink</span>(r, c):  <span class="cm"># flood-fill DFS: erase this island</span>
+        <span class="kw">if</span> r &lt; 0 <span class="kw">or</span> r &gt;= rows <span class="kw">or</span> c &lt; 0 <span class="kw">or</span> c &gt;= cols <span class="kw">or</span> grid[r][c] != &#x27;1&#x27;:
+            <span class="kw">return</span>
+        grid[r][c] = &#x27;0&#x27;  <span class="cm"># sink the cell = mark visited</span>
+        sink(r + 1, c)  <span class="cm"># 4-directional flood</span>
+        sink(r - 1, c)
+        sink(r, c + 1)
+        sink(r, c - 1)
+
+    <span class="kw">for</span> r <span class="kw">in</span> <span class="bi">range</span>(rows):
+        <span class="kw">for</span> c <span class="kw">in</span> <span class="bi">range</span>(cols):
+            <span class="kw">if</span> grid[r][c] == &#x27;1&#x27;:  <span class="cm"># unvisited land -&gt; new island</span>
+                count += 1
+                sink(r, c)
+    <span class="kw">return</span> count</pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Diagonal connections:</b> they do <em>not</em> count — only 4 directions, not 8.</li>
+          <li><b>Forgetting to mark visited:</b> infinite recursion (the flood ping-pongs between two cells) or double counting.</li>
+          <li><b>Boundary checks before the land check:</b> index the grid only after confirming coordinates are in range — order the conditions so short-circuiting protects you.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> What does incrementing the counter actually represent?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>A land cell was found</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>A new connected component was discovered — one flood fill will erase exactly one island</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>A row of the grid was completed</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The recursion depth increased</div>
+          <div class="explain">The scan only sees an unvisited '1' if no previous flood fill reached it — meaning it's disconnected from all islands counted so far. Each count++ pairs with exactly one flood fill launch, and one launch erases exactly one island.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> Why must cells be marked as visited (or sunk to '0') during the flood fill?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>To save memory</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Unmarked cells cause the DFS to revisit cells endlessly — infinite recursion — and islands to be double-counted</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Marking makes the scan faster</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>'1' is not a valid grid value</div>
+          <div class="explain">Without marking, cell A's DFS visits neighbor B, whose DFS visits neighbor A again — ping-pong forever. Marking is what turns a graph-with-cycles traversal into a terminating tree expansion.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q3</span> Why are diagonal neighbors NOT included in the flood fill?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Diagonals don't exist in arrays</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The problem defines connectivity as horizontal/vertical only — including diagonals merges islands the spec considers separate</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>4 directions are faster than 8</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Diagonal movement causes index errors</div>
+          <div class="explain">Connectivity is part of the problem definition. Two islands touching only at a corner are separate per spec; an 8-direction flood would merge them and undercount. Always confirm connectivity rules in the interview.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q4</span> Why must bounds checking come BEFORE the land check in the base condition?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Bounds checks are cheaper</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Python evaluates left-to-right with short-circuiting — indexing out of bounds would crash before the land check could save it</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Order doesn't matter</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Land checks throw exceptions</div>
+          <div class="explain">grid[r][c] with r = -1 or r = rows raises IndexError. Placing the bounds tests first means evaluation exits before the dangerous index expression is ever evaluated — the ordering IS the safety mechanism.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> What is the worst-case space complexity of the recursive DFS?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>O(1) — recursion uses no extra space</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>O(m × n) — a grid that is entirely land makes recursion depth equal the number of cells</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>O(m + n) — the diagonal</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>O(log mn) — divide and conquer</div>
+          <div class="explain">In a solid-land grid the flood fill snakes through every cell in one call chain — mn stack frames. The iterative BFS with a queue has the same worst case but avoids recursion-limit crashes; worth mentioning in the interview.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+      <article class="card" id="course">
+        <div class="card-head">
+          <h5>Course Schedule (LC 207)</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">TOPOLOGICAL SORT / CYCLE DETECTION</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>There are <code>n</code> courses and prerequisite pairs <code>[a, b]</code> meaning "to take a you must first take b". Decide whether it's possible to finish all courses — i.e. the dependency graph has <b>no cycle</b>.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> for each course, DFS the dependency chain looking for a loop back to itself — O(V × E) with heavy repetition.</li>
+    <li><b>A better approach</b> is Kahn's BFS topological sort. Compute each course's <span class="hl">indegree</span> — how many prerequisites it still needs. Courses with indegree 0 can be taken immediately; queue them. Each time you "take" a course, decrement the indegree of everything it unlocks; anything dropping to 0 joins the queue. If you manage to take all n courses, no cycle exists. If the queue empties early, the leftovers are trapped in a cycle.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">n = 4, prereqs: [1,0] [2,1] [3,2]
+
+edges: 0 -> 1 -> 2 -> 3
+indegree: 0:0, 1:1, 2:1, 3:1
+
+queue starts: [0]
+take 0 -> indegree[1]=0 -> queue [1]
+take 1 -> indegree[2]=0 -> queue [2]
+take 2 -> indegree[3]=0 -> queue [3]
+take 3 -> done, taken=4 == n -> TRUE
+
+with a cycle [1,0] [0,1]:
+indegree: 0:1, 1:1 -> queue empty at start,
+taken=0 < 2 -> FALSE (cycle detected)</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">Repeatedly take courses with no pending prerequisites. <b>What's left over is the cycle.</b></p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>The graph framing: prerequisites are directed edges, and "can finish all courses" is exactly "the graph is a DAG" (directed acyclic graph). Kahn's algorithm works because every DAG has at least one node with indegree 0, and removing it leaves another DAG — so the process can never stall unless a cycle exists. A cycle is precisely a set of nodes whose indegrees can never reach zero, since each waits on another member of the cycle.</p>
+  <p>The alternative is DFS with <span class="key">three colors</span>: white (unvisited), gray (on the current recursion path), black (fully explored). Entering a gray node means you've looped back onto your own path — a cycle. Know both: Kahn's is iterative and extends naturally to Course Schedule II (output the order — it's just the pop sequence), while the coloring DFS is the general cycle-detection idiom for directed graphs.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(V + E)</div><div class="d">Each course enqueued once; each prerequisite edge relaxed once.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(V + E)</div><div class="d">Adjacency list plus indegree array plus queue.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">course_schedule.py</span>
+              </div>
+<pre class="code"><span class="kw">from</span> <span class="bi">collections</span> <span class="kw">import</span> <span class="bi">deque</span>, <span class="bi">defaultdict</span>
+
+def <span class="fn">can_finish</span>(num_courses, prerequisites):
+    graph = <span class="bi">defaultdict</span>(<span class="bi">list</span>)  <span class="cm"># course -&gt; courses it unlocks</span>
+    indegree = [0] * num_courses
+    <span class="kw">for</span> course, prereq <span class="kw">in</span> prerequisites:
+        graph[prereq].<span class="bi">append</span>(course)
+        indegree[course] += 1  <span class="cm"># one more unmet prerequisite</span>
+
+    queue = <span class="bi">deque</span>(c <span class="kw">for</span> c <span class="kw">in</span> <span class="bi">range</span>(num_courses) <span class="kw">if</span> indegree[c] == 0)
+    taken = 0
+    <span class="kw">while</span> queue:
+        course = queue.<span class="bi">popleft</span>()
+        taken += 1
+        <span class="kw">for</span> nxt <span class="kw">in</span> graph[course]:
+            indegree[nxt] -= 1  <span class="cm"># prerequisite satisfied</span>
+            <span class="kw">if</span> indegree[nxt] == 0:
+                queue.<span class="bi">append</span>(nxt)
+    <span class="kw">return</span> taken == num_courses  <span class="cm"># leftovers = trapped in cycle</span></pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Edge direction:</b> <code>[a, b]</code> means b → a (b unlocks a). Flipping it builds the mirror graph — Kahn's still detects cycles either way, but Course Schedule II will output the order backwards.</li>
+          <li><b>Courses with no prerequisites at all:</b> they start in the queue — forgetting them when building indegree zero-set is a classic slip.</li>
+          <li><b>Self-loops and duplicates:</b> <code>[a, a]</code> is an instant cycle; duplicate pairs inflate indegree — usually not tested, but worth a clarifying question.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> If Kahn's algorithm empties its queue before all courses are taken, what does that prove?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The input was malformed</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The remaining courses form (or depend on) a cycle — no valid ordering exists</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>The graph is disconnected</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Some courses have no prerequisites</div>
+          <div class="explain">In a DAG there is always at least one indegree-0 node, so the process can't stall. A stall means every remaining node is waiting on another remaining node — circular waiting is a cycle by definition.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> What does indegree[c] represent in this problem?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The number of courses c unlocks</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The number of prerequisites c still needs before it can be taken</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>The total courses in the graph</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The depth of course c</div>
+          <div class="explain">indegree counts incoming dependency edges — unmet prerequisites. Only when it hits zero is the course actually takeable, which is when it enters the queue.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q3</span> For prerequisite pair [a, b] meaning 'a requires b first', the correct directed edge is:</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>a → b</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>b → a (completing b unlocks a)</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Both directions</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>No edge — only indegree matters</div>
+          <div class="explain">Edges must point from prerequisite to dependent, because 'taking' a course relaxes the things it unlocks. Flipping the direction still detects cycles (a cycle reversed is still a cycle) but Course Schedule II would emit the ordering backwards.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q4</span> Why must every DAG have at least one node with indegree 0?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>It's an axiom of graph theory</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>If every node had an incoming edge, following edges backwards forever would eventually revisit a node — a cycle, contradicting the DAG assumption</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Because nodes are numbered</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Because topological order is unique</div>
+          <div class="explain">The pigeonhole argument: with n nodes, walking backwards n+1 steps must repeat a node, forming a cycle. A DAG has no cycles, so the walk must terminate — and it can only terminate at a node with no incoming edge.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> What is the alternative cycle-detection approach, and what is its key mechanism?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Union-find with path compression</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>DFS with three colors — white/gray/black — where reaching a gray node means looping back onto the current recursion path</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Binary search on the answer</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Dijkstra with negative weights</div>
+          <div class="explain">Gray marks nodes on the CURRENT recursion stack. Hitting gray means the path loops into itself — a back edge, i.e. a cycle. Black nodes are fully explored and safe to re-encounter. Kahn's is iterative; the coloring DFS is the recursive idiom.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+    </section>
+    <section class="pattern" id="p4">
+      <div class="pattern-head">
+        <span class="pattern-num">04</span>
+        <h3>Heaps &amp; Design</h3>
+      </div>
+
+      <div class="intuition">
+        <h4>Core Intuition — Order the Work, Compose the Structures</h4>
+        <p>A heap answers one question perfectly: <b>"what is the current best/worst candidate?"</b> in O(1), maintained in O(log n). "Top K", "median", "merge sorted streams" are all the same shape — keep the boundary elements at your fingertips and never sort what you'll discard.</p>
+        <p>Design problems like LRU add the second half of the lesson: when no single structure gives every operation in O(1), <b>compose two structures</b> that cover each other's weakness — hashmap for lookup, linked list for ordering.</p>
+      </div>
+
+      <article class="card" id="median">
+        <div class="card-head">
+          <h5>Find Median from Data Stream</h5>
+          <div class="tags">
+            <span class="tag hard">HARD</span>
+            <span class="tag tech">TWO HEAPS</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Numbers arrive one at a time in a stream. At any moment you must answer: <b>what is the median</b> of everything seen so far?</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> keep a list and sort it on every query — O(n log n) per median request, or insert into a sorted list in O(n) per insertion. Both crawl as the stream grows.</li>
+    <li><b>A better approach</b> uses two heaps. Split the numbers into a <span class="hl">lower half</span> and an <span class="hl">upper half</span>. Store the lower half in a <b>max-heap</b> (so its largest element — the biggest of the small ones — is on top) and the upper half in a <b>min-heap</b> (smallest of the big ones on top). The median always lives at the top of one of these heaps.</li>
+    <li>Keep the invariant: sizes differ by at most 1, and every element in the lower half ≤ every element in the upper half. Each insertion pushes to the correct side then rebalances by moving one top element across — O(log n) per number.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">stream so far: [5, 2, 10, 3]   -> sorted: [2, 3, 5, 10]
+
+  lower half (MAX-heap)    upper half (MIN-heap)
+      top = 3                    top = 5
+     /        \                /        \
+    3          <- median zone ->          5
+   / \                                /    \
+  2   (small ones)                 10    (big ones)
+
+insert 1: push to lower -> size diff 2 -> move lower.top (3) to upper
+insert 8: push to upper -> sizes balance
+
+median rule:
+  sizes equal      -> (lower.top + upper.top) / 2
+  lower bigger     -> lower.top</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">Two heaps facing each other: the median is always at the <b>meeting point</b> of the halves.</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>The beautiful invariant is that <b>you never need the middle elements</b> — only the boundary matters. The max of the small half and the min of the big half are the two middle values (or the same middle value twice when the count is odd). Heaps give you exactly these boundary elements in O(1) and maintain everything else lazily in O(log n).</p>
+  <p>Python's <code>heapq</code> is a min-heap only, so the max-heap is simulated by <span class="key">negating values</span> — push <code>-x</code> into the lower half and negate again when reading the top. This sign flip is the detail most candidates fumble.</p>
+  <p>The balancing discipline: decide which heap is allowed to be one element bigger (say <code>lower</code>). After every insertion and rebalance, enforce <code>len(lower) == len(upper)</code> or <code>len(lower) == len(upper) + 1</code>. Then the median formula becomes mechanical.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(log n)</div><div class="d">Each insertion is one push plus at most one rebalance pop/push.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(n)</div><div class="d">Both heaps together hold all n streamed values.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">median_stream.py</span>
+              </div>
+<pre class="code"><span class="kw">import</span> <span class="bi">heapq</span>
+
+<span class="kw">class</span> MedianFinder:
+    def <span class="fn">__init__</span>(self):
+        self.lower = []  <span class="cm"># max-heap (negated) - smaller half</span>
+        self.upper = []  <span class="cm"># min-heap - larger half</span>
+
+    def <span class="fn">addNum</span>(self, num):
+        <span class="bi">heapq</span>.<span class="bi">heappush</span>(self.lower, -num)  <span class="cm"># tentatively to lower half</span>
+        <span class="cm"># every item in lower must be &lt;= every item in upper</span>
+        <span class="bi">heapq</span>.<span class="bi">heappush</span>(self.upper, -<span class="bi">heapq</span>.<span class="bi">heappop</span>(self.lower))
+        <span class="cm"># rebalance: lower may hold at most one extra</span>
+        <span class="kw">if</span> <span class="bi">len</span>(self.lower) &lt; <span class="bi">len</span>(self.upper):
+            <span class="bi">heapq</span>.<span class="bi">heappush</span>(self.lower, -<span class="bi">heapq</span>.<span class="bi">heappop</span>(self.upper))
+
+    def <span class="fn">findMedian</span>(self):
+        <span class="kw">if</span> <span class="bi">len</span>(self.lower) &gt; <span class="bi">len</span>(self.upper):
+            <span class="kw">return</span> -self.lower[0]  <span class="cm"># odd count: extra element in lower</span>
+        <span class="kw">return</span> (-self.lower[0] + self.upper[0]) / 2  <span class="cm"># even count</span></pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Forgetting the negation:</b> <code>heapq</code> is min-only; forgetting to negate on either push or read of the lower half silently corrupts everything.</li>
+          <li><b>Rebalancing the wrong direction:</b> the invariant must hold after <em>every</em> insertion — check sizes at the end, not the start.</li>
+          <li><b>Integer division:</b> the even case must return a float; in Python 3 <code>/</code> is fine, but in Java/C++ watch out for <code>int</code> division.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> Why are values pushed as negative numbers into the lower half in Python?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>To save memory</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>heapq is a min-heap only; negating simulates a max-heap</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>To make comparisons faster</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Because medians can be negative</div>
+          <div class="explain">The lower half needs its LARGEST element on top — a max-heap. Python only ships a min-heap, so pushing -x makes the most-negative (i.e. largest original) value surface at the top.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> What is the core invariant the two heaps must maintain?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Both heaps must always be equal size</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Every element in the lower half ≤ every element in the upper half, with sizes differing by at most 1</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>The upper half must always be bigger</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The heaps must contain no duplicates</div>
+          <div class="explain">Order across the halves guarantees the boundary elements really are the middle of the stream; the size balance guarantees the median sits exactly at a heap top — or between the two tops.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q3</span> When both heaps have equal size, the median is:</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The top of the lower heap</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The top of the upper heap</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>The average of the two heap tops</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Undefined until the next insertion</div>
+          <div class="explain">Even count means two middle values: the max of the small half and the min of the big half. The median is their average — both readable in O(1) because they sit on the heap tops.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q4</span> Why does this beat re-sorting or inserting into a sorted list?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Heaps use less memory</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Re-sorting is O(n log n) per query and sorted insertion is O(n) per insert; heaps do each insertion in O(log n) and median in O(1)</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Sorting is non-deterministic</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>It doesn't — sorting is equally good</div>
+          <div class="explain">The stream never stops growing, so per-operation cost is what matters. Heaps pay a small O(log n) per insertion and answer the median instantly, because they lazily maintain order only at the boundary where it's needed.</div>
+        </div>
+        <div class="quiz-q" data-answer="3">
+          <p class="q-text"><span class="q-num">Q5</span> Which elements of the stream does the algorithm never need direct access to?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The largest element</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The smallest element</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>The first inserted element</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Everything except the max of the lower half and the min of the upper half</div>
+          <div class="explain">The median only ever depends on the boundary where the halves meet. The interior of each half is irrelevant to the answer — which is exactly why lazy heap ordering suffices instead of a fully sorted structure.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+      <article class="card" id="topk">
+        <div class="card-head">
+          <h5>Top K Frequent Elements (LC 347)</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">HASHMAP + HEAP / BUCKET SORT</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Given an integer array and k, return the <b>k most frequent</b> elements. Any order is fine.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> count everything with a hashmap, sort the entries by frequency — O(n log n). This is actually acceptable in many interviews, but sorting elements you'll throw away is wasted work.</li>
+    <li><b>A better approach</b> keeps a <span class="hl">min-heap of size k</span>: push each (frequency, value) pair, and whenever the heap exceeds k, evict the smallest frequency. The heap top is always the weakest survivor, so what remains at the end is exactly the top k — O(n log k).</li>
+    <li><b>The optimal approach</b> is bucket sort: frequency is bounded by n, so index an array of buckets by frequency and drop each value into its bucket — then read buckets from high frequency down. O(n) time exactly.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">nums = [1,1,1,2,2,3], k = 2
+
+counts: {1:3, 2:2, 3:1}
+
+bucket by frequency (index = count):
+  idx:    0     1     2     3
+        [   ] [3]   [2]   [1]
+                              ^
+scan buckets from the top down:
+  freq 3 -> take 1
+  freq 2 -> take 2   (k reached)
+
+answer: [1, 2]</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">Frequency itself is a bounded integer — <b>so it can be an array index</b>. That observation unlocks O(n).</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>The heap-of-size-k trick is the broadly reusable one: <b>whenever a problem says "top K" of anything</b>, a heap bounded to size k turns O(n log n) sorting into O(n log k). The invariant worth saying aloud: the min-heap keeps the <i>k largest</i> items because every eviction removes the smallest candidate seen so far — the top of the heap is the "worst of the best".</p>
+  <p>Bucket sort wins here because frequencies live in <code>[1, n]</code> — a tiny, dense integer range. This is the general counting-sort principle: when keys are bounded integers, you can sort without comparisons. Mentioning both approaches in an interview, with the tradeoff (heap is comparison-general, bucket exploits the frequency bound), is exactly the depth interviewers probe for with this question.</p>
+  <p>One Python note: <code>heapq</code> on tuples <code>(freq, num)</code> compares the second element on ties — fine for ints, but wrap carefully if values aren't comparable.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(n) bucket / O(n log k) heap</div><div class="d">Bucket: two linear passes. Heap: n pushes into a size-k heap.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(n)</div><div class="d">Frequency map plus buckets/heap proportional to distinct elements.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">top_k_frequent.py</span>
+              </div>
+<pre class="code">def <span class="fn">top_k_frequent</span>(nums, k):
+    counts = {}
+    <span class="kw">for</span> num <span class="kw">in</span> nums:
+        counts[num] = counts.<span class="bi">get</span>(num, 0) + 1
+
+    <span class="cm"># bucket[index] = values occurring exactly index times</span>
+    buckets = [[] <span class="kw">for</span> _ <span class="kw">in</span> <span class="bi">range</span>(<span class="bi">len</span>(nums) + 1)]
+    <span class="kw">for</span> num, freq <span class="kw">in</span> counts.<span class="bi">items</span>():
+        buckets[freq].<span class="bi">append</span>(num)
+
+    result = []
+    <span class="kw">for</span> freq <span class="kw">in</span> <span class="bi">range</span>(<span class="bi">len</span>(buckets) - 1, 0, -1):  <span class="cm"># high freq first</span>
+        result.extend(buckets[freq])
+        <span class="kw">if</span> <span class="bi">len</span>(result) &gt;= k:
+            <span class="kw">return</span> result[:k]
+    <span class="kw">return</span> result</pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Heap polarity:</b> "top K <em>largest</em>" needs a <em>min</em>-heap of size k (evict the smallest). Picking a max-heap evicts your best candidates — the most common inversion bug.</li>
+          <li><b>Off-by-one in buckets:</b> frequency can be as high as <code>len(nums)</code>, so allocate <code>n + 1</code> buckets.</li>
+          <li><b>Over-collecting:</b> a bucket may hold several values — slice to exactly k before returning.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> For 'top K most frequent', why a MIN-heap of size k rather than a max-heap?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Min-heaps are faster in Python</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The heap must evict the weakest candidate — the smallest frequency — so the k strongest survive</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Max-heaps can't store tuples</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Either heap gives the same result</div>
+          <div class="explain">The heap top should be the 'worst of the best' — the element most deserving eviction when a better candidate arrives. A min-heap on frequency puts exactly that element at the top. A max-heap would evict your strongest elements instead.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> What observation makes the O(n) bucket sort possible here?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The array is sorted</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Frequencies are bounded integers in [1, n] — a dense range small enough to index directly</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>k is always small</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Hashmap iteration is O(1)</div>
+          <div class="explain">Counting/bucket sort works whenever keys live in a small dense integer range. A frequency can't exceed the array length, so buckets[freq] is a perfect index — sorting without any comparisons at all.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q3</span> Why are there len(nums) + 1 buckets rather than len(nums)?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Zero-indexing requires one spare</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The maximum possible frequency is len(nums) itself (all identical elements), and buckets[n] must exist</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Python lists need padding</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>k can equal n</div>
+          <div class="explain">If every element is the same value, its frequency is exactly n. With only n buckets indexed 0..n-1, that entry would index out of range — the classic off-by-one of this solution.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q4</span> After scanning buckets from high frequency down, why slice result[:k]?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>To remove duplicates</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>A single bucket may contain several values, pushing the collected total past k</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Python requires explicit slicing</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>To reverse the order</div>
+          <div class="explain">Buckets are collected wholesale — one frequency tier might hold multiple values. The accumulated result can overshoot k mid-scan, so trimming to exactly k is necessary for a correct answer size.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> What is the heap-based solution's total time complexity, and why?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>O(n log n) — same as sorting</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>O(n log k) — each of the n insertions costs log k because the heap never grows beyond size k</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>O(k log n)</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>O(n) — heaps are constant time</div>
+          <div class="explain">The heap is capped at size k by immediate eviction, so every push/pop costs log k, not log n. When k is much smaller than n this is a real win over sorting; when k ≈ n, bucket sort is the better answer.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+      <article class="card" id="lru">
+        <div class="card-head">
+          <h5>LRU Cache (LC 146)</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">DESIGN: HASHMAP + DOUBLY LINKED LIST</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Design a cache with fixed capacity supporting <code>get</code> and <code>put</code> in <b>O(1)</b>. When full, evict the <b>least recently used</b> key. Every get or put makes that key most-recently-used.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> keep an ordered list of keys by recency. Lookups by key are O(n), or use a dict for values but moving a key to the front of the list is O(n) — one of the two operations always crawls.</li>
+    <li><b>A better approach</b> combines two structures that cover each other's weakness: a <span class="hl">hashmap</span> for O(1) key lookup, and a <span class="hl">doubly linked list</span> ordered by recency for O(1) removal and insertion. The map stores key → node; the list keeps most-recent at the head, least-recent at the tail. Every access: look up the node in O(1), unlink it and re-link at head in O(1) because a doubly linked node can detach itself.</li>
+    <li>Eviction: when capacity is exceeded, pop the tail node and delete its key from the map. Use sentinel head/tail nodes so edge cases vanish.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">capacity 2; put(1,1) put(2,2) get(1) put(3,3)
+
+list order (head=MRU ... tail=LRU):
+
+put(1)   1
+put(2)   2 <-> 1
+get(1)   1 <-> 2        (1 moved to front)
+put(3)   3 <-> 1   X 2  (evict tail: key 2)
+
+map: {1: node1, 3: node3}   (key 2 deleted)
+
+why doubly linked?  node removal needs node.prev —
+singly linked can't unlink in O(1)</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">The hashmap gives <b>where</b> a key is; the linked list gives <b>how recent</b> it is. Neither alone can do both jobs in O(1).</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>This is the canonical "compose two data structures" design problem, and the reasoning is the answer. Lookups must be O(1) → only a hashmap does that. Recency reordering must be O(1) → only a linked list lets you splice a node out and reinsert at front without shifting anything. A doubly linked list specifically, because removal needs the predecessor — and we only hold the node itself.</p>
+  <p>The <span class="key">sentinel head and tail</span> nodes are the professional touch: with fake endpoints always present, insert-at-front and remove-at-end never deal with null edge cases — no branchy code. The second subtlety: when evicting the tail you must read the key <i>from the node</i> to delete it from the map — so nodes must store the key, not just the value. Candidates who store only values write themselves into a corner.</p>
+  <p>Know the shortcut too: Python's <code>OrderedDict</code> (or Java's <code>LinkedHashMap</code>) implements exactly this — mentioning it shows pragmatism, then implement it manually as asked.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(1)</div><div class="d">get and put: one map lookup plus constant-time pointer surgery.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(capacity)</div><div class="d">Map and list together hold at most capacity entries.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">lru_cache.py</span>
+              </div>
+<pre class="code"><span class="kw">class</span> Node:
+    def <span class="fn">__init__</span>(self, key, val):
+        self.key, self.val = key, val
+        self.prev = self.next = <span class="kw">None</span>
+
+<span class="kw">class</span> LRUCache:
+    def <span class="fn">__init__</span>(self, capacity):
+        self.cap = capacity
+        self.map = {}  <span class="cm"># key -&gt; node</span>
+        self.head = Node(0, 0)  <span class="cm"># sentinel: most-recent side</span>
+        self.tail = Node(0, 0)  <span class="cm"># sentinel: least-recent side</span>
+        self.head.next = self.tail
+        self.tail.prev = self.head
+
+    def <span class="fn">_remove</span>(self, node):  <span class="cm"># unlink node from the list</span>
+        node.prev.next = node.next
+        node.next.prev = node.prev
+
+    def <span class="fn">_add_front</span>(self, node):  <span class="cm"># insert right after head sentinel</span>
+        node.next = self.head.next
+        node.prev = self.head
+        self.head.next.prev = node
+        self.head.next = node
+
+    def <span class="fn">get</span>(self, key):
+        <span class="kw">if</span> key <span class="kw">not</span> <span class="kw">in</span> self.map:
+            <span class="kw">return</span> -1
+        node = self.map[key]
+        self._remove(node)      <span class="cm"># touch: becomes most recent</span>
+        self._add_front(node)
+        <span class="kw">return</span> node.val
+
+    def <span class="fn">put</span>(self, key, value):
+        <span class="kw">if</span> key <span class="kw">in</span> self.map:
+            self._remove(self.map[key])  <span class="cm"># refresh: remove old node</span>
+        node = Node(key, value)
+        self.map[key] = node
+        self._add_front(node)
+        <span class="kw">if</span> <span class="bi">len</span>(self.map) &gt; self.cap:
+            lru = self.tail.prev   <span class="cm"># real node before tail sentinel</span>
+            self._remove(lru)
+            <span class="kw">del</span> self.map[lru.key]  <span class="cm"># node must know its key!</span></pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Nodes without keys:</b> eviction must remove the key from the map — impossible if nodes store only values.</li>
+          <li><b>Forgetting the refresh:</b> <code>put</code> on an existing key must update the value <em>and</em> move it to front — same for <code>get</code>.</li>
+          <li><b>Dangling pointers on unlink:</b> write <code>_remove</code> and <code>_add_front</code> once, use everywhere — hand-rolled pointer edits in four places are where bugs breed.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> Why must the linked list be DOUBLY linked?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>So it can be traversed in both directions</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Eviction and refresh hold only the node itself — unlinking requires the predecessor, which a singly linked node cannot reach in O(1)</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Doubly linked lists are faster to allocate</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The hashmap requires it</div>
+          <div class="explain">All we have is a pointer to the node. Splicing it out means fixing node.prev.next — with only a next pointer you'd have to scan from the head to find the predecessor, destroying the O(1) guarantee.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> Why does each node store its KEY in addition to its value?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>For debugging convenience</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Eviction removes the tail node and must also delete its map entry — impossible without knowing which key it was</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Values alone can't be compared</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The key is needed for hashing</div>
+          <div class="explain">The map is keyed by the user's key, but eviction discovers the victim through the list, not the map. Without the key stored on the node, there's no way to delete map[victim_key] — the structures would drift out of sync.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q3</span> What do the sentinel head and tail nodes buy you?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Faster lookups</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Insert-at-front and remove-anywhere never deal with null endpoints — no edge-case branching</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>They store the capacity</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Nothing — they are optional decoration</div>
+          <div class="explain">Without sentinels, every splice must check 'is this the first/last node?' With permanent fake endpoints, the first real node always has a predecessor and the last always has a successor — the four pointer assignments work universally.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q4</span> What must get() do besides returning the value?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Nothing — reads are side-effect free</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Move the accessed node to the front, because a read makes it the most recently used</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Increment a counter</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Check capacity</div>
+          <div class="explain">Recency is defined by ANY use — reads included. Forgetting to refresh on get is the most common LRU bug: the cache evicts recently-read items as if they were stale, silently wrong under exactly the access patterns caches exist for.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> When capacity is exceeded on a put, which node is evicted?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The head node — the oldest insertion</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>tail.prev — the real node just before the tail sentinel, the least recently used</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>A random node</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The node just inserted</div>
+          <div class="explain">Recency order runs head (most recent) → tail (least recent). tail itself is a permanent sentinel, so the victim is its predecessor. Removing it from both the list AND the map keeps the two structures consistent.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+    </section>
+    <section class="pattern" id="p5">
+      <div class="pattern-head">
+        <span class="pattern-num">05</span>
+        <h3>Greedy</h3>
+      </div>
+
+      <div class="intuition">
+        <h4>Core Intuition — When One Choice Is Provably Safe</h4>
+        <p>Greedy is DP with the comparison deleted: if you can <b>prove</b> one local choice never hurts, you never need to explore alternatives. The proof usually rides on monotonicity — reaching farther can only help, ending earlier can only fit more.</p>
+        <p>In interviews, greedy problems are won or lost on the one-sentence justification. Practice saying <i>why</i> the choice is safe, not just the code.</p>
+      </div>
+
+      <article class="card" id="jump2">
+        <div class="card-head">
+          <h5>Jump Game II</h5>
+          <div class="tags">
+            <span class="tag med">MEDIUM</span>
+            <span class="tag tech">GREEDY</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>You stand at index 0 of an array where each cell tells you the <b>maximum jump length</b> from that position. Find the <b>minimum number of jumps</b> to reach the last index. You can always reach the end.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> recursion / DP. From every index, try <b>every</b> jump length from 1 up to arr[i] and take the best answer — overlapping subproblems everywhere, O(n²) even after memoizing. For each index i you scan all positions it can reach.</li>
+    <li><b>A better approach</b> is greedy. Think in <span class="hl">layers of reach</span>: maintain the farthest index reachable with the jumps used so far (<code>farthest</code>) and the edge of the current jump's coverage (<code>current_end</code>). Scan left to right; whenever your scan pointer crosses <code>current_end</code>, you are <b>forced</b> to spend one more jump, and the new coverage becomes the farthest reach you collected during the scan.</li>
+    <li>Key idea: within one jump's coverage, greedily absorb the farthest reach of every position inside it — there is never a reason to jump early or late, only to extend coverage.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">nums = [2, 3, 1, 1, 4]
+ idx    0  1  2  3  4
+
+ walkthrough:
+   i=0: farthest=max(0, 0+2)=2
+        i==current_end(0) -> jumps=1, current_end=2
+        (jump 1 covers indices 1..2)
+   i=1: farthest=max(2, 1+3)=4
+   i=2: farthest=max(4, 2+1)=4
+        i==current_end(2) -> jumps=2, current_end=4
+        (jump 2 covers indices 3..4)
+   i=3: farthest=max(4, 3+1)=4
+   loop ends before last index -> answer = 2 jumps</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">Each time the scan index <b>i</b> hits <b>current_end</b>, one jump is spent and coverage extends to <b>farthest</b>.</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>This is really <b>BFS compressed into two variables</b>. BFS on this graph would expand level by level: level 0 is index 0, level 1 is everything reachable in one jump, level 2 everything reachable in two jumps. The number of BFS levels is the answer.</p>
+  <p>The greedy version notices you never need a queue: a whole BFS level is just a contiguous <span class="key">range of indices</span> <code>(previous_end, current_end]</code>, and the next level's frontier is simply the max <code>i + nums[i]</code> seen while sweeping the current range. So <code>current_end</code> plays the role of "end of the current BFS level" and <code>farthest</code> is the frontier under construction.</p>
+  <p>The greedy choice is safe because of monotonicity: if you can jump farther, jumping shorter never helps — any position reachable by the shorter jump is also reachable by the longer one. That is the <i>remember/skip/order</i> test: we skip all jump lengths except the maximum-reach one.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(n)</div><div class="d">Single left-to-right scan; each index visited once.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(1)</div><div class="d">Just three variables: jumps, current_end, farthest.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">jump_game_2.py</span>
+              </div>
+<pre class="code">def <span class="fn">jump</span>(nums):
+    jumps = 0          <span class="cm"># jumps spent so far</span>
+    current_end = 0    <span class="cm"># edge of coverage with current jumps</span>
+    farthest = 0       <span class="cm"># farthest index reachable so far</span>
+    <span class="kw">for</span> i <span class="kw">in</span> <span class="bi">range</span>(<span class="bi">len</span>(nums) - 1):  <span class="cm"># no jump needed at last index</span>
+        farthest = <span class="bi">max</span>(farthest, i + nums[i])  <span class="cm"># extend best reach</span>
+        <span class="kw">if</span> i == current_end:  <span class="cm"># forced to spend a jump here</span>
+            jumps += 1
+            current_end = farthest  <span class="cm"># coverage grows to frontier</span>
+    <span class="kw">return</span> jumps</pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>Looping to <code>len(nums)</code>:</b> iterate only to <code>n - 1</code> — at the last index no jump is needed, otherwise you overcount when the array length is 1.</li>
+          <li><b>Confusing with Jump Game I:</b> that one only asks "can you reach the end" (track farthest only). This one counts jumps, so the <code>current_end</code> trigger is essential.</li>
+          <li><b>Zero elements mid-array:</b> fine — farthest just stops growing; problem guarantees reachability so current_end will still carry you through.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> In the greedy solution, when exactly do we increment the jump count?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>Every time farthest improves</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>When the scan index i reaches current_end</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Whenever nums[i] is zero</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>At every index of the array</div>
+          <div class="explain">current_end marks the edge of coverage affordable with the jumps spent so far. Crossing it means progress is impossible without spending one more jump — that forced moment is exactly when the count must increase.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q2</span> Why does the loop stop at len(nums) - 1 instead of len(nums)?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>To save one iteration of time</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The last index can never be jumped over</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>No jump is ever needed from the last index — counting it would overcount</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Because arrays are zero-indexed</div>
+          <div class="explain">Once you are at the final index the journey is over. If the loop processed it, the i == current_end trigger could fire there and add a phantom jump — for a single-element array it would return 1 instead of 0.</div>
+        </div>
+        <div class="quiz-q" data-answer="0">
+          <p class="q-text"><span class="q-num">Q3</span> What does the variable farthest actually represent?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The farthest index reachable using at most one more jump than already spent</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The index of the largest element</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>How far the current jump can go</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The total distance traveled so far</div>
+          <div class="explain">farthest is the frontier under construction: scanning the current coverage zone, it collects the best i + nums[i] — i.e. everything reachable if one more jump is spent. When the current zone ends, that frontier becomes the new coverage.</div>
+        </div>
+        <div class="quiz-q" data-answer="3">
+          <p class="q-text"><span class="q-num">Q4</span> This greedy is secretly a compressed version of which traversal?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>DFS with memoization</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Binary search on the answer</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Dijkstra</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>BFS, where each level is one jump's worth of coverage</div>
+          <div class="explain">BFS level k = all indices reachable in exactly k jumps. current_end is the end of the current BFS level; farthest is the next level's frontier. Two variables replace the entire queue because each level is a contiguous index range.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> Why is the greedy choice provably safe here?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>It isn't — greedy is a heuristic that happens to work</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Reaching farther never hurts: anything a shorter jump reaches, the longer jump reaches too</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Because the array is sorted</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>Because jump lengths are bounded by n</div>
+          <div class="explain">Monotonicity: coverage only helps. Any position reachable via a shorter jump is a subset of what the farther-reaching jump covers, so always extending farthest can never reduce future options — no alternative needs exploring.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+    </section>
+    <section class="pattern" id="extras">
+      <div class="pattern-head">
+        <span class="pattern-num">EX</span>
+        <h3>Extras — Stretch Problems</h3>
+      </div>
+
+      <div class="intuition">
+        <h4>Core Intuition — Compose What You Already Know</h4>
+        <p>These problems aren't new patterns — they're <b>fusions</b> of the ones above. Basic Calculator III is Calculator II's precedence machine plus the parenthesis-suspension idea from valid parentheses: the moment you truly understand the parts, the combination takes minutes, not hours.</p>
+        <p>That's the real interview meta-skill: hard problems are usually two medium ideas bolted together.</p>
+      </div>
+
+      <article class="card" id="calc3">
+        <div class="card-head">
+          <h5>Basic Calculator III — With Parentheses</h5>
+          <div class="tags">
+            <span class="tag hard">HARD</span>
+            <span class="tag tech">STACK / ONE-OPERATOR-BEHIND</span>
+          </div>
+        </div>
+        <div class="card-body">
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9679;</span> The Problem in Plain English</span>
+            <p>Evaluate an expression with non-negative integers, <code>+ - * /</code>, spaces, and <b>nested parentheses</b>. Division truncates toward zero.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9656;</span> The Game Plan — Naive to Optimal</span>
+            <ol>
+    <li><b>Naive approach:</b> find the innermost pair of parentheses, evaluate it with a Calculator-II pass, substitute the result back into the string, repeat — string surgery each round, O(n²) with quadratic copying and painful bookkeeping.</li>
+    <li><b>A better approach</b> upgrades the Calculator-II single pass with two ideas. First, replace the term-stack with two variables: <code>res</code> — the sealed sum of finished terms — and <code>last_num</code> — the one term-in-progress that <code>*</code> and <code>/</code> can still reach into. Second, the golden rule: <span class="hl">you can't add 3 + 2 until you know the next operator isn't * or /</span> — so you always stay <b>one operator behind</b>. Everything acts on <code>prev_op</code> and <code>num</code>, never on the current character.</li>
+    <li>Parentheses then become almost free: on <code>(</code>, push the whole evaluation state <code>(res, last_num, prev_op)</code> and restart the sub-expression with a clean slate. On <code>)</code>, the finished bracket value <code>res + last_num</code> is assigned <b>into num</b> and the outer state is popped — the bracket now impersonates an ordinary number, and the pending outer operator applies to it later, one operator behind, with zero special-casing.</li>
+  </ol>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#9638;</span> Visual Schematic Map</span>
+<pre class="schematic">s = "2*(3+4)+1"
+
+trace (only key events):
+ '2' num=2
+ '*' apply prev_op '+': res+=0, last_num=2   prev_op='*', num=0
+ '(' push (res=0, last_num=2, prev_op='*')    reset: res=0,last_num=0,prev_op='+'
+ '3' num=3
+ '+' apply '+': res+=0, last_num=3            prev_op='+', num=0
+ '4' num=4
+ ')' apply '+': res+=3 -> res=3, last_num=4
+    close: num = res+last_num = 7
+    pop:   res=0, last_num=2, prev_op='*'     <- '*' still pending!
+ '+' apply '*': last_num = 2*7 = 14           prev_op='+', num=0
+ '1' num=1
+ end sentinel '+': apply '+': res+=14, last_num=1
+
+ return res + last_num = 14 + 1 = 15</pre>
+            <p style="margin-top:10px; font-size:0.82rem; color:var(--ink-faint); font-family:var(--mono);">The bracket result lands in <b>num</b> — the outer <code>*</code> or <code>/</code> catches it on the next operator, exactly like a digit-read number.</p>
+          </div>
+
+          <div class="block deepdive">
+            <span class="block-label"><span class="ico">&#9873;</span> Deep Dive</span>
+            <p>The deep idea is that <b>precedence is a lookahead problem</b>. A number's role — addend or factor — is undecidable until you see what follows it. Staying one operator behind converts an unbounded lookahead into a single variable: <code>prev_op</code> is the frozen decision waiting for its evidence.</p>
+  <p>The <code>res / last_num</code> pair is the Calculator-II stack collapsed into O(1): since <code>*</code> and <code>/</code> only ever merge into the <span class="key">most recent</span> term, older terms can be sealed into <code>res</code> immediately. Addition and subtraction differ only in the sign of what becomes the new exposed term — note how <code>case '-'</code> stores <code>-num</code> so the final answer is always the simple sum <code>res + last_num</code>.</p>
+  <p>Parentheses are handled by <b>state suspension</b>, not recursion: the triple <code>(res, last_num, prev_op)</code> is a complete snapshot of the evaluation machine. Because the closing bracket feeds its value back through <code>num</code>, nesting works at any depth with no extra logic — each level just pushes and pops one frame. This is exactly how real parsers treat parenthesized expressions as primary operands.</p>
+  <p>Two implementation notes: the loop runs to <code>n+1</code> with a synthetic final <code>'+'</code> so the last pending operator gets flushed (a lowest-precedence operator that can't disturb the arithmetic). And spaces simply match no branch of the dispatch, so they're skipped for free.</p>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&#8986;</span> Time &amp; Space Complexity</span>
+            <div class="complexity">
+              <div class="cx"><div class="k">Time</div><div class="v">O(n)</div><div class="d">One pass; each character processed once, each bracket level pushes/pops one frame.</div></div>
+              <div class="cx"><div class="k">Space</div><div class="v">O(d)</div><div class="d">d = maximum nesting depth of parentheses — one stack frame per open bracket.</div></div>
+            </div>
+          </div>
+
+          <div class="block">
+            <span class="block-label"><span class="ico">&lt;/&gt;</span> Clean Blueprint Code</span>
+            <div class="code-card">
+              <div class="code-top">
+                <span class="fdot" style="background:#ef476f"></span><span class="fdot" style="background:#ffb703"></span><span class="fdot" style="background:var(--green)"></span>
+                <span class="fname">basic_calculator_3.py</span>
+              </div>
+<pre class="code">def <span class="fn">calculate</span>(s):
+    stack = []        <span class="cm"># frames of suspended outer expressions</span>
+    num = 0           <span class="cm"># number currently being read</span>
+    prev_op = &#x27;+&#x27;     <span class="cm"># imaginary &#x27;+&#x27; before the expression</span>
+    res = 0           <span class="cm"># sealed sum of finished terms</span>
+    last_num = 0      <span class="cm"># term-in-progress (* and / can still reach it)</span>
+    n = <span class="bi">len</span>(s)
+    <span class="kw">for</span> i <span class="kw">in</span> <span class="bi">range</span>(n + 1):
+        ch = s[i] <span class="kw">if</span> i &lt; n <span class="kw">else</span> &#x27;+&#x27;  <span class="cm"># sentinel flushes final operator</span>
+        <span class="kw">if</span> ch.<span class="bi">isdigit</span>():
+            num = num * 10 + <span class="bi">int</span>(ch)
+        <span class="kw">elif</span> ch <span class="kw">in</span> &#x27;({[&#x27;:
+            <span class="cm"># freeze outer state, start sub-expression clean</span>
+            stack.<span class="bi">append</span>((res, last_num, prev_op))
+            res, last_num, prev_op = 0, 0, &#x27;+&#x27;
+        <span class="kw">elif</span> ch <span class="kw">in</span> &#x27;+-*/)}]&#x27;:
+            <span class="cm"># apply the PENDING operator — stay one operator behind</span>
+            <span class="kw">if</span> prev_op == &#x27;+&#x27;:
+                res += last_num
+                last_num = num
+            <span class="kw">elif</span> prev_op == &#x27;-&#x27;:
+                res += last_num
+                last_num = -num
+            <span class="kw">elif</span> prev_op == &#x27;*&#x27;:
+                last_num = last_num * num
+            <span class="kw">else</span>:  <span class="cm"># &#x27;/&#x27;</span>
+                last_num = <span class="bi">int</span>(last_num / num)  <span class="cm"># truncate toward 0</span>
+            <span class="kw">if</span> ch <span class="kw">in</span> &#x27;)}]&#x27;:
+                <span class="cm"># bracket result impersonates a number; resume outer state</span>
+                num = res + last_num
+                res, last_num, prev_op = stack.<span class="bi">pop</span>()
+            <span class="kw">else</span>:
+                prev_op = ch  <span class="cm"># new pending operator</span>
+                num = 0
+    <span class="kw">return</span> res + last_num</pre>
+            </div>
+          </div>
+
+          <div class="block traps">
+            <span class="block-label"><span class="ico">&#9888;</span> The Traps</span>
+            <ul>
+          <li><b>The tuple typo:</b> <code>stack.append(res, last_num, prev_op)</code> is a syntax/arity error — <code>append</code> takes one argument, so the triple must be wrapped: <code>stack.append((res, last_num, prev_op))</code>.</li>
+          <li><b>Resetting num after a close bracket:</b> don't — <code>num</code> deliberately carries the bracket's value so the outer <code>prev_op</code> can consume it on the next operator.</li>
+          <li><b>Applying the current operator instead of the pending one:</b> the dispatch must read <code>prev_op</code>, never <code>ch</code> — that single inversion breaks precedence completely.</li>
+          <li><b>Division:</b> use <code>int(a / b)</code>, not <code>//</code> — floor division is wrong for negative operands, e.g. -7/2.</li>
+          <li><b>match/case:</b> requires Python 3.10+ — the if/elif chain above is the portable form for interviews.</li>
+            </ul>
+          </div>
+
+          <div class="block quiz-block">
+            <span class="block-label"><span class="ico">&#10067;</span> Quick Quiz — Did the Critical Logic Land?</span>
+            <div class="quiz">
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q1</span> Why must you always stay 'one operator behind' — applying prev_op only when the NEXT operator arrives?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>It saves one iteration of the loop</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>You can't commit 3 + 2 until you know the next operator isn't * or / — the operator after the operand decides the operand's fate</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>Python evaluates lazily</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>It makes division easier</div>
+          <div class="explain">Precedence means a number's role isn't fixed when you finish reading it: in 3+2*4, the 2 belongs to the multiplication, not the addition. Only the arrival of the next operator reveals which case applies — so everything acts on prev_op and num, never on the current character.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q2</span> What two variables replace the values-stack from Basic Calculator II, and what does each represent?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>num and prev_op</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>res — the sealed sum of finished terms; last_num — the term-in-progress that * and / can still reach into</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>stack and queue</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>total and count</div>
+          <div class="explain">Multiplication only ever needs to reach the MOST RECENT term. res accumulates terms that are fully sealed (no operator can touch them anymore); last_num is the single exposed term. Together they do the job of the whole term stack in O(1) per nesting level.</div>
+        </div>
+        <div class="quiz-q" data-answer="2">
+          <p class="q-text"><span class="q-num">Q3</span> When '(' is encountered, what gets pushed onto the stack and why those three items?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>The position of the parenthesis</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>Just the operator before the bracket</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>(res, last_num, prev_op) — the entire evaluation state of the outer expression, so the inner expression can restart from a clean slate</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>The inner substring</div>
+          <div class="explain">A parenthesized sub-expression is a self-contained calculation. The outer state — sealed sum, exposed term, pending operator — must be frozen exactly as-is, because when the bracket closes, evaluation resumes as if the inner expression were just a single number.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q4</span> When ')' closes, num = res + last_num and the outer state is popped. Why is assigning the bracket's value INTO num the key trick?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>num is the only unused variable</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The bracketed result behaves exactly like a freshly-read number — the outer prev_op (possibly * or /) will be applied to it later, one operator behind, with zero special-casing</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>It avoids a stack overflow</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>It converts the value to integer</div>
+          <div class="explain">E.g. 2*(3+4): at the ')', num becomes 7 and the popped prev_op is '*'. Nothing happens yet — but when the next operator arrives, the '*' case fires with last_num=2 and num=7. The bracket result flows through the exact same machinery as any digit-read number, which is why nested brackets need no extra logic.</div>
+        </div>
+        <div class="quiz-q" data-answer="1">
+          <p class="q-text"><span class="q-num">Q5</span> What is the purpose of the loop running to n+1 with a synthetic final '+'?</p>
+          <div class="opt" data-i="0"><span class="opt-letter">a</span>To handle trailing spaces</div>
+          <div class="opt" data-i="1"><span class="opt-letter">b</span>The last number or closing bracket has no operator after it — the sentinel '+' flushes the final pending prev_op application</div>
+          <div class="opt" data-i="2"><span class="opt-letter">c</span>range() requires an exclusive bound</div>
+          <div class="opt" data-i="3"><span class="opt-letter">d</span>To detect unbalanced brackets</div>
+          <div class="explain">Same end-of-string flush as Calculator II, generalized: every operand is applied when the following operator appears, and the final operand is followed by nothing. The sentinel acts as a fake lowest-precedence operator that triggers the last application without disturbing the arithmetic.</div>
+        </div>
+            </div>
+            <div class="quiz-score">Score: <b class="got">0</b> / 5 <span class="quiz-reset">reset</span></div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+</div>
+<script>
+document.addEventListener('click', function (e) {
+  var opt = e.target.closest('.opt');
+  var reset = e.target.closest('.quiz-reset');
+
+  if (reset) {
+    var qb = reset.closest('.quiz-block');
+    qb.querySelectorAll('.quiz-q').forEach(function (q) {
+      q.classList.remove('answered');
+      q.querySelectorAll('.opt').forEach(function (o) {
+        o.classList.remove('correct', 'wrong');
+      });
+    });
+    qb.querySelector('.quiz-score .got').textContent = '0';
+    return;
+  }
+
+  if (!opt) return;
+  var q = opt.closest('.quiz-q');
+  if (q.classList.contains('answered')) return;
+  q.classList.add('answered');
+
+  var answer = q.getAttribute('data-answer');
+  var picked = opt.getAttribute('data-i');
+  q.querySelectorAll('.opt').forEach(function (o) {
+    if (o.getAttribute('data-i') === answer) o.classList.add('correct');
+  });
+  var block = q.closest('.quiz-block');
+  var got = block.querySelector('.quiz-score .got');
+  if (picked === answer) {
+    got.textContent = String(parseInt(got.textContent, 10) + 1);
+  } else {
+    opt.classList.add('wrong');
+  }
+});
+</script>
+</body>
+</html>

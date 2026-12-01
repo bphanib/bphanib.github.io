@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 12: LLD: Payment Processor</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 12</h1>
+<p class="sub">A hands-on Java-flavored low-level design: state machine, webhook pipeline, idempotency storage, and failure modes. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li class="now">Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the shipping clerk with the stamp pad</h3>
+<p>Imagine a shipping department. Every incoming order form has a serial number printed at the top. Before processing any form, the clerk opens a ledger book and checks: have I seen this serial number before? If yes, the form goes straight to the bin &mdash; it is a duplicate photocopy, and processing it twice would ship two orders for one payment.</p>
+<p>And every accepted form travels through physical stamp stations in one direction: RECEIVED, then VERIFIED, then SHIPPED. The clerk never un-ships a box back to VERIFIED. Never backwards, never skipping. If someone hands the clerk a form stamped SHIPPED and asks them to verify it "again", something is wrong &mdash; possibly fraud, definitely a bug.</p>
+<p>You are going to build exactly this clerk in Java: an idempotent payment and webhook processor. The ledger book is a database unique constraint. The stamp stations are your state machine. By the end you will be able to draw it on a whiteboard in an interview and narrate every trade-off.</p>
+
+<h3>Minute one: gather requirements out loud</h3>
+<p>Interviewers expect you to spend the first minute pinning down scope before writing a single class. Say something like: "Let me confirm what we are building. A payment partner sends us webhooks &mdash; payment succeeded, failed, refunded. Webhooks can arrive duplicated and out of order. We must process each exactly once, track each payment through legal states, and survive crashes mid-processing. In scope: ingestion, dedupe, state transitions. Out of scope: the actual money movement integration." Sixty seconds, and you have already separated yourself from candidates who start typing immediately.</p>
+<div class="card callout"><span class="tag">New word: webhook</span><p>An HTTP callback &mdash; the payment partner calls your endpoint to tell you something happened. Since networks are unreliable, partners retry until you acknowledge, which means the same event arrives multiple times. Duplication is guaranteed, not possible.</p></div>
+
+<h3>The state machine: small, strict, and in exactly one place</h3>
+<p>The heart of the design is an enum and a transition table. A payment is PENDING when we first hear about it, then exactly one of SETTLED or FAILED, and a SETTLED payment can become REFUNDED. Nothing else. No SETTLED back to PENDING, no FAILED to SETTLED, no REFUNDED to anything.</p>
+<pre>public enum PaymentStatus { PENDING, SETTLED, FAILED, REFUNDED }
+
+public class StateMachine {
+  private static final Map&lt;PaymentStatus, Set&lt;PaymentStatus&gt;&gt; LEGAL =
+    Map.of(
+      PaymentStatus.PENDING, Set.of(PaymentStatus.SETTLED, PaymentStatus.FAILED),
+      PaymentStatus.SETTLED, Set.of(PaymentStatus.REFUNDED),
+      PaymentStatus.FAILED,  Set.of(),
+      PaymentStatus.REFUNDED, Set.of()
+    );
+
+  public void validate(PaymentStatus from, PaymentStatus to) {
+    if (!LEGAL.get(from).contains(to)) {
+      // Alert here too: invalid transitions are fraud probes or bugs
+      throw new IllegalTransitionException(from + " -&gt; " + to);
+    }
+  }
+}</pre>
+<p>Two design points to say aloud. First, the validation lives in <em>one place</em> &mdash; never scattered as if-statements across service methods, because scattered rules drift and get bypassed. Second, invalid transitions are not just errors &mdash; they are signals. Someone probing whether your system accepts REFUNDED-then-SETTLED is probing for fraud. Log loudly, alert, and throw.</p>
+<div class="card warn"><span class="tag">Trap: validating in memory, persisting in the database</span><p>If you check the current state with a SELECT and then UPDATE, two concurrent webhooks can both read PENDING and both pass validation. The transition must be enforced atomically &mdash; either a conditional UPDATE like <code>UPDATE payments SET status=? WHERE id=? AND status=?</code> checked for row-count-one, or database-level constraints. Application-level checks alone have a race window.</p></div>
+
+<h3>The webhook pipeline: store first, dedupe at the gate, process async</h3>
+<p>Now the flow, in order. This ordering is the most important thing in the whole design &mdash; get it right and explain why each step is where it is:</p>
+<ol>
+  <li><strong>Verify the HMAC signature.</strong> The partner signs the payload with a shared secret; you recompute and compare. This proves the webhook really came from the partner &mdash; anyone on the internet can POST JSON to your endpoint otherwise.</li>
+  <li><strong>Store the raw payload first, before parsing or processing.</strong> The exact bytes, the headers, the signature, the arrival time. Why raw? Because if your parsing has a bug, or a dispute arises six months later, the raw evidence is the only truth. Parsed data is your interpretation; the raw payload is what actually happened.</li>
+  <li><strong>Insert the idempotency record in the same breath:</strong> <code>INSERT ... ON CONFLICT DO NOTHING</code> on <code>(partner, event_id)</code>. If the insert inserts nothing, this event was seen before &mdash; return the previous outcome and stop. The database unique constraint is the gate; everything else is decoration.</li>
+  <li><strong>Process asynchronously.</strong> Acknowledge the partner quickly (they retry if you are slow), and a worker picks up the job. Processing marks progress per stage with <code>UNIQUE(job_id, stage)</code> so a stage can never be applied twice even if the job is retried.</li>
+</ol>
+<pre>-- The gate: one row per partner event, ever
+CREATE TABLE processed_events (
+  partner     text NOT NULL,
+  event_id    text NOT NULL,
+  payload     bytea NOT NULL,   -- raw bytes, stored before parsing
+  received_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (partner, event_id)
+);
+
+INSERT INTO processed_events (partner, event_id, payload)
+VALUES (?, ?, ?)
+ON CONFLICT DO NOTHING;
+-- row count 0 = duplicate; return the stored previous outcome</pre>
+<div class="card callout"><span class="tag">New word: HMAC signature</span><p>A keyed hash &mdash; the partner computes a fingerprint of the payload using a secret only you two share, and sends it along. You recompute it; if it matches, the payload is authentic and untampered. Think of it as a wax seal that only the real sender can stamp correctly.</p></div>
+
+<h3>The class structure: thin controller, fat pipeline</h3>
+<p>Sketch five pieces on the whiteboard. Each has one job, and each is independently testable:</p>
+<pre>public class PaymentController {
+  // Thin: verify signature, hand raw bytes to processor, return 200 fast.
+  // No business logic here &mdash; controllers are couriers, not clerks.
+}
+
+public class WebhookProcessor {
+  public ProcessingResult ingest(String partner, String eventId,
+                                 byte[] rawPayload, String signature) {
+    // 1. signatureVerifier.verify(rawPayload, signature)
+    // 2. idempotencyStore.insertIfNew(...) &mdash; duplicate? return prior outcome
+    // 3. enqueue job for async processing
+  }
+}
+
+public interface IdempotencyStore {
+  boolean insertIfNew(String partner, String eventId, byte[] payload);
+  Optional&lt;Outcome&gt; priorOutcome(String partner, String eventId);
+}
+
+public interface PaymentRepository {
+  Optional&lt;Payment&gt; findById(String paymentId);
+  boolean transitionIfState(String id, PaymentStatus expected,
+                            PaymentStatus next);  // atomic conditional UPDATE
+}
+
+public class PaymentWorker {
+  // picks up jobs, applies state machine transitions per stage,
+  // marks UNIQUE(job_id, stage) &mdash; retry-safe by construction
+}</pre>
+<p>Narrate as you draw: "The controller is thin because controller logic is untestable and unretryable. The repository exposes a conditional transition rather than get-then-set because of the race. The idempotency store is an interface &mdash; a Redis hint may sit in front, but the database constraint remains truth." That last sentence connects to Part 11.</p>
+
+<h3>The failure modes table: where the design earns its keep</h3>
+<table>
+  <tr><th>Failure</th><th>What happens</th><th>Why the design survives</th></tr>
+  <tr><td>Crash after insert, before processing</td><td>Event recorded, never processed</td><td>The job is visible as unprocessed; a sweeper or the queue retries it. At-least-once delivery plus idempotent stages means the retry converges</td></tr>
+  <tr><td>Duplicate webhook</td><td>Same event_id arrives again</td><td><code>ON CONFLICT DO NOTHING</code> returns zero rows; you return the stored outcome and stop</td></tr>
+  <tr><td>Invalid transition probe</td><td>REFUNDED arrives for a PENDING payment</td><td>State machine rejects it, alert fires &mdash; fraud attempts and partner bugs both caught</td></tr>
+  <tr><td>Out-of-order webhooks</td><td>Refund arrives before the settle it refers to</td><td>Sequence or state check: refund is only legal from SETTLED. Either buffer and retry later, or reject and let the partner's retry deliver it after settle lands</td></tr>
+  <tr><td>Processing crash mid-stages</td><td>Stage 1 done, stage 2 not</td><td><code>UNIQUE(job_id, stage)</code> &mdash; completed stages are skipped on retry, never re-applied</td></tr>
+</table>
+<div class="card warn"><span class="tag">Trap: "exactly-once" by trying harder</span><p>You cannot make the pipeline exactly-once &mdash; crashes can always happen between steps. What you build instead is at-least-once delivery plus idempotent processing, which produces effectively-once outcomes. If your design relies on nothing ever crashing at the wrong moment, it is not a design, it is a hope.</p></div>
+
+<h3>What interviewers probe &mdash; and how to narrate</h3>
+<p>Volunteer the follow-ups. "Why store raw first?" Evidence precedes interpretation. "Why async?" Fast acknowledgment stops the partner's retry storm. "Why database dedupe?" Concurrent instances both pass service-layer checks; only the constraint arbitrates atomically. "What breaks at scale?" The sweeper, hot partitions, and payload storage costs. Knowing where your design creaks is worth more than the design itself.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>First minute:</strong> pin requirements &mdash; dedupe, ordering, crash recovery, scope &mdash; before designing anything.</li>
+    <li><strong>State machine:</strong> PENDING &rarr; SETTLED/FAILED, SETTLED &rarr; REFUNDED; validated in one place, enforced atomically in the database, invalid transitions alerted as fraud signals.</li>
+    <li><strong>Pipeline order:</strong> verify HMAC &rarr; store raw payload &rarr; idempotency insert ON CONFLICT &rarr; process async &rarr; mark UNIQUE(job_id, stage).</li>
+    <li><strong>Classes:</strong> thin controller, WebhookProcessor, IdempotencyStore, PaymentRepository with conditional transitions, async worker.</li>
+    <li><strong>Philosophy:</strong> at-least-once delivery plus idempotent stages equals effectively-once processing.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I store the raw payload first for evidence, enforce dedupe with a database unique constraint because service-layer checks race, and process asynchronously with per-stage uniqueness so retries are safe. The state machine lives in one place, is enforced atomically in the database, and treats invalid transitions as alerts, not just errors."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why must the idempotency check live in the database constraint rather than a service-layer "check then insert"?</summary>
+  <div class="answer">
+    <p>Because read-then-write is two operations, and two operations always have a window. Picture two webhook deliveries of the same event arriving at two application instances at the same millisecond:</p>
+    <ul>
+      <li>Both SELECT for the event id. Both find nothing &mdash; each looks before either has written.</li>
+      <li>Both conclude "new event". Both process. The customer is credited twice.</li>
+    </ul>
+    <p>No application-level trick closes this, because the check and the act are not atomic across instances. The unique constraint in the database is different in kind: the database serializes inserts to the same key, so one insert wins and the other physically cannot create the row &mdash; there is no window, because the check and the write are a single atomic operation at the storage layer. <code>INSERT ... ON CONFLICT DO NOTHING</code> then tells you which side you are on: row inserted means you are the first, zero rows means someone beat you.</p>
+    <p>This is the same lesson as Part 2 wearing LLD clothes: dedupe at the point of writing, atomically, in the one place that can actually enforce it.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why store the raw payload before validation and processing &mdash; isn't that wasted storage for garbage input?</summary>
+  <div class="answer">
+    <p>Because the raw payload is evidence, and evidence must be captured before interpretation can corrupt it. Three concrete payoffs:</p>
+    <ul>
+      <li><strong>Your parser can be wrong.</strong> If a parsing bug mangles amounts or drops fields, the raw bytes are the only way to replay correctly after the fix. Without them, the truth is gone &mdash; you only have your broken interpretation of it.</li>
+      <li><strong>Disputes and audits.</strong> Six months later, a partner claims they never sent that webhook, or sent different amounts. The signed raw payload is the cryptographic evidence of exactly what arrived. Your parsed database row is your say-so; the raw payload plus the HMAC is proof.</li>
+      <li><strong>Forensics on fraud.</strong> Attackers craft weird payloads deliberately &mdash; malformed JSON, duplicate keys, encoding tricks. Security analysis needs exactly what was sent, not what your lenient parser decided it meant.</li>
+    </ul>
+    <p>Storage is cheap; lost truth is expensive. The ordering principle generalizes: in money systems, capture evidence at the boundary before any mutation. Even invalid input gets stored &mdash; marked unprocessable &mdash; because "what did they send us" is a question you will definitely be asked.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Should processing be synchronous in the webhook endpoint, or async? How do you defend the choice?</summary>
+  <div class="answer">
+    <p>Async, and the defense has three legs:</p>
+    <ul>
+      <li><strong>The partner's retry clock.</strong> Payment partners retry webhooks that are not acknowledged within a few seconds. If your endpoint does real processing &mdash; ledger writes, downstream calls &mdash; any slowness or partial outage in those systems makes you miss the acknowledgment window, which causes more retries, which adds more load. Slow synchronous processing manufactures the duplicate storm you are trying to prevent. Acknowledge fast, process after.</li>
+      <li><strong>Decoupled failure domains.</strong> If processing is down &mdash; database failover, deployment &mdash; you can still ingest and durably store webhooks, then catch up. Synchronous design couples ingestion availability to processing availability, doubling your outage surface.</li>
+      <li><strong>Honest cost.</strong> Async adds a queue, a sweeper, and lag monitoring. The legitimate alternative: synchronous processing is acceptable when processing is one trivial database transaction and the partner tolerates it. The key is that the decision is deliberate, not default.</li>
+    </ul>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Your pipeline stores the event, then crashes before processing it. The partner, seeing your 200 acknowledgment, never retries. What property saves the payment from being silently lost?</p>
+  <ol>
+    <li>The HMAC signature guarantees eventual processing.</li>
+    <li>The event row itself is the durable record &mdash; a sweeper or queue redelivers it, and per-stage idempotency makes the retry safe; acknowledgment only means "I have it durably", not "I finished".</li>
+    <li>The raw payload storage automatically reprocesses events.</li>
+    <li>Nothing &mdash; the payment is lost, proving async is wrong.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A developer "optimizes" the state machine by checking transitions with a SELECT of the current status followed by an UPDATE. Two webhooks arrive concurrently. What can happen?</p>
+  <ol>
+    <li>The database rejects the second UPDATE automatically.</li>
+    <li>Nothing &mdash; reads and writes to the same row are serialized by the database.</li>
+    <li>Both transactions read the same starting state, both pass validation, and both apply their transitions &mdash; an illegal double transition, because check-and-act were never atomic.</li>
+    <li>The state machine enum prevents this at compile time.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Why must raw payload storage happen before parsing and validation rather than after successful processing?</p>
+  <ol>
+    <li>Because databases cannot store parsed data.</li>
+    <li>It is just a performance optimization for large payloads.</li>
+    <li>Because HMAC verification requires storing first.</li>
+    <li>Because parsing is where interpretation begins &mdash; after it, the exact evidence of what arrived is gone; storing first guarantees the truth survives parser bugs, disputes, and processing failures.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> The 200 means "accepted and durably stored", and the durability is the contract &mdash; your own infrastructure (queue redelivery or a sweeper scanning for unprocessed events) finishes the job. Option A confuses authentication with delivery; C &mdash; storage does nothing by itself, it is evidence not machinery; D misses the point: the crash window exists in synchronous systems too, only without the durable record that makes recovery possible. At-least-once plus idempotent stages is the whole philosophy.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> The read-then-write window strikes again: both SELECTs see PENDING, both validations pass, both UPDATEs commit &mdash; and a payment can be SETTLED and REFUNDED out of order, or transitioned twice. Option B is the seductive wrong answer: databases serialize individual statements, not multi-statement application logic. The fix is the conditional UPDATE &mdash; <code>WHERE status = expected</code> &mdash; so only one transaction can win the transition atomically. Option D confuses type safety with runtime concurrency.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Parsing is interpretation, and interpretation is lossy &mdash; especially when your parser has the bug. Evidence before interpretation is the ordering rule for money systems. Option C inverts the real relationship (you verify HMAC on the raw bytes, but storage does not depend on it); A is nonsense; B has nothing to do with why the ordering matters. The honest cost is storage of some garbage input &mdash; cheap insurance against lost truth.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 12. Say "next" for Part 13: LLD: Transfer Service.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 1: The Interview Map</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Fintech Interview Prep &mdash; Part 1</h1>
+<p class="sub">The Interview Map: why money software is different from all other software, and how the sixteen parts of this course fit together. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li class="now">Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li>Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two kinds of bakeries</h3>
+<p>Imagine two businesses.</p>
+<p>The first is a cake shop. If the till is off by a rupee at the end of the day, someone shrugs. If a customer gets the wrong cake, you apologize and hand over the right one. If the shop's notebook gets wet and smudged, you guess what you can and move on. Mistakes are annoying, but life goes on.</p>
+<p>The second is a bank in the same street. If <em>its</em> records are off by a rupee, that is not a small mistake — it is proof that the records cannot be trusted. One rupee wrong means the book that says who owns what is wrong. Customers do not forgive that. Regulators do not forgive that. The bank's entire product <em>is</em> the correctness of its records.</p>
+<p>That difference — in a cake shop correctness is nice, in a bank correctness is the product — is the whole reason fintech interviews are their own animal. Every question in this course is some version of one question: <strong>"how do you keep the records exactly right when everything around them is unreliable?"</strong> Networks drop, machines crash mid-payment, the same webhook arrives twice, two clerks update the same account at the same second. And still, the books must balance.</p>
+
+<h3>One payment's journey: the story that ties everything together</h3>
+<p>Almost every topic in this course is a stop on one journey. Let us take it once, quickly, without depth — the depth comes in the later parts. A payment partner (think Stripe or a bank) tells your system: "payment 123 succeeded".</p>
+
+<ol>
+  <li><strong>The webhook arrives — twice.</strong> The partner retries, so your endpoint sees the same event two or three times. Your first wall: an idempotency key in the database — <code>UNIQUE(partner, event_id)</code>. The second copy hits the wall and is thrown away. That is Part 2.</li>
+  <li><strong>The money must move.</strong> You do not just increment a number in the user's row. You write entries in a double-entry ledger — every movement is recorded as a pair, money is never created or destroyed. That is Part 5.</li>
+  <li><strong>Someone asks: what is the balance?</strong> Summing a million rows per query is too slow, but caching the number carelessly gives wrong answers at exactly the wrong moment. Deriving balances correctly is Part 6. Why you cannot just cache it is Part 11.</li>
+  <li><strong>While this happens, other payments hit the same account.</strong> Two clerks, one account, same millisecond. How do they not corrupt each other? Locks — pessimistic or optimistic — in Part 3, and the isolation levels that decide what each transaction can even see, in Part 4.</li>
+  <li><strong>The event must go out to other services.</strong> "Payment settled" needs to reach billing, notifications, analytics — through Kafka. But you cannot update the database and publish to Kafka in one atomic step. The outbox pattern fixes this in Part 9.</li>
+  <li><strong>Kafka redelivers and reshuffles.</strong> Messages arrive duplicated, and after a rebalance they can arrive out of order. Keying by job id keeps order in Part 7, and a move-forward-only sequence check catches the rest in Part 8.</li>
+  <li><strong>The payment itself walks a legal path of states.</strong> PENDING to SETTLED to maybe REFUNDED — but never backwards, never skipping. That state machine is the heart of the LLD design in Part 12.</li>
+</ol>
+<p>See how it connects? Each part is one wall or one pipe in the same building. Interviewers know this. When they ask about the outbox pattern, they are really asking whether you understand that <em>the whole system exists because you cannot trust any single step</em>.</p>
+
+<h3>The four pillars, named</h3>
+<table>
+  <tr><th>Pillar</th><th>The question it answers</th><th>Parts</th></tr>
+  <tr><td><strong>Database correctness</strong></td><td>How do concurrent writes stay exactly correct?</td><td>2, 3, 4, 6</td></tr>
+  <tr><td><strong>Ledger modeling</strong></td><td>How do you represent money so errors are impossible by construction?</td><td>5, 6</td></tr>
+  <tr><td><strong>Event streaming</strong></td><td>How do events stay ordered and never lost across services?</td><td>7, 8, 9</td></tr>
+  <tr><td><strong>Speed and judgment</strong></td><td>How do you read fast, and when is fast wrong?</td><td>10, 11</td></tr>
+</table>
+<p>Then Parts 12 and 13 make you build two small systems by hand — because fintech interviews love low-level design — and Parts 14 to 16 cover the algorithm patterns they reuse for the coding round, always with finance-flavored examples.</p>
+
+<h3>Three rules that run through everything</h3>
+<p>If you memorize nothing else, memorize these. You will see them again in almost every part.</p>
+
+<div class="card warn">
+  <span class="tag">Rule 1: Never trust, always dedupe</span>
+  <p>Anything that crosses a network can arrive twice or more. Webhooks, Kafka messages, retries, client requests with a shaky connection. The correct default assumption is duplication, and the correct default defense is a uniqueness check at the point of writing. Exactly-once does not exist; effectively-once is built.</p>
+</div>
+
+<div class="card warn">
+  <span class="tag">Rule 2: Never lose the ability to prove what happened</span>
+  <p>Balance wrong? You must be able to show why. Entries are never updated or deleted — corrections are new entries. Events are stored before processing. Raw webhook payloads are saved before parsing. In fintech, "trust me" is not an answer; "here is the record" is.</p>
+</div>
+
+<div class="card warn">
+  <span class="tag">Rule 3: Correctness first, speed second — and know exactly where you traded</span>
+  <p>A cache that is 1% stale is fine for a profile picture and catastrophic for a balance. Fast techniques — caching, async, replicas — are tools you apply deliberately, per use case, not globally. Interviewers probe exactly this judgment: not "do you know Redis" but "do you know where Redis must not go".</p>
+</div>
+
+<h3>Why floats must never touch money (a taste of Part 5)</h3>
+<p>One quick example of how deep the rabbit holes go, because it surprises everyone the first time. In most programming languages, 0.1 + 0.2 is not exactly 0.3. Floating point numbers — the normal decimal type in computers — store fractions in binary, and many simple decimals cannot be represented exactly, just like 1/3 cannot be written exactly in decimal. Tiny errors, invisible alone, that add up over millions of transactions into real missing money.</p>
+<p>So fintech systems never store money as floats. They store minor units — paise, cents — as whole numbers. 100.35 rupees is the integer 10035. Addition and subtraction become exact integer math. Part 5 goes deep into this, including what happens with currencies that do not even have cents, and what happens when you must convert between two.</p>
+
+<h3>How to use this course</h3>
+<p>The parts are ordered so each builds on the last, but three jumps are fine:</p>
+<ul>
+  <li><strong>Database week:</strong> Parts 2, 3, 4, then 6.</li>
+  <li><strong>Kafka week:</strong> Parts 7, 8, 9.</li>
+  <li><strong>Coding round:</strong> Parts 12 through 16, which are hands-on.</li>
+</ul>
+<p>And one habit: for every concept, ask yourself "what breaks in the money story if I skip this?" If you can answer that, you can answer any follow-up the interviewer invents.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>In fintech, correctness is the product.</strong> A one-rupee error is proof the books cannot be trusted.</li>
+    <li><strong>Everything is one payment's journey:</strong> webhook dedupe &rarr; ledger entries &rarr; balance &rarr; outbox &rarr; Kafka &rarr; state machine.</li>
+    <li><strong>Rule 1:</strong> never trust the network — dedupe everything with uniqueness checks at write time.</li>
+    <li><strong>Rule 2:</strong> never lose the record — append-only entries, stored raw events, corrections are new rows.</li>
+    <li><strong>Rule 3:</strong> speed techniques are applied per use case, never blindly — especially not to money reads.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Fintech systems assume the network duplicates and machines crash, so correctness is built by construction — idempotency keys at every write, immutable double-entry ledgers, and the outbox pattern to keep the database and event stream in sync. Speed optimizations like caching are applied per use case, and never to anything that decides whether money moves."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why do interviewers treat fintech differently? The same tools work everywhere — PostgreSQL, Kafka, Redis.</summary>
+  <div class="answer">
+    <p>The tools are the same. The failure cost is not, and that changes how you must use the tools.</p>
+    <ul>
+      <li><strong>Every default flips.</strong> In most systems, availability beats consistency when you must choose — better to show a slightly stale feed than an error. In money systems, the choice often reverses: better to refuse a transaction than to guess a balance.</li>
+      <li><strong>Edge cases are the product.</strong> A social app can drop one post in a million and nobody notices. A payment system that drops one payment in a million is broken by definition — because it handles money, and money is counted exactly.</li>
+      <li><strong>Auditability is mandatory.</strong> You must always be able to reconstruct what happened and why. That is not a nice-to-have feature; regulators and disputes demand it. It shapes the data model itself — immutable entries, stored events.</li>
+      <li><strong>Attackers are motivated.</strong> Money attracts fraud. Race conditions are not theoretical; people probe for them deliberately. A double-spend bug in a social app is embarrassing; in payments it is a cash leak.</li>
+    </ul>
+    <p>So when an interviewer asks a standard question — "how do you handle concurrency?" — they are listening for whether you spontaneously tighten the answer for money: stronger defaults, explicit trade-offs, proof instead of hope.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Exactly-once processing is impossible. Yet banks process payments exactly once. How do you square that?</summary>
+  <div class="answer">
+    <p>The trick is in the word "processing". Delivery is at-least-once — that really is impossible to improve. But processing can be made effectively-once, because the point where money actually moves is <em>one place you control completely</em>: the database transaction.</p>
+    <ul>
+      <li>Duplicates exist at the edges — the webhook arrives twice, Kafka redelivers, the user clicks pay twice.</li>
+      <li>But at the ledger, a unique constraint and a transaction together act as a gate: the first copy enters, later copies are recognized and thrown away. This is "idempotent processing" — Part 2 and Part 12 build this gate in detail.</li>
+      <li>So the honest sentence is: "delivery is at-least-once, but processing is effectively-once, because deduplication happens atomically at the same place where the state changes."</li>
+    </ul>
+    <p>This is one of the highest-value sentences in fintech interviews. It shows you know both the impossibility and the engineering answer to it.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Where do most real money bugs come from? Hardware failures? Hackers?</summary>
+  <div class="answer">
+    <p>Mostly from boring, ordinary events hitting code that assumed the happy path:</p>
+    <ul>
+      <li><strong>Retries.</strong> Timeouts cause retries everywhere — clients, gateways, partners, consumers. Any endpoint that is not idempotent eventually double-charges someone. Not if — when.</li>
+      <li><strong>Deploys.</strong> Your service restarts mid-transaction far more often because you deploy on Tuesday than because a machine dies. Crash-recovery is really deploy-recovery, several times a week.</li>
+      <li><strong>Concurrency windows.</strong> Two requests for the same account within milliseconds. Rare per-user, but with millions of users the rare thing happens every hour. Race bugs are statistical certainties at scale.</li>
+      <li><strong>Partial failures.</strong> Step 1 succeeded, step 2 failed, no one designed for the in-between state. The saga and outbox patterns exist for exactly this.</li>
+    </ul>
+    <p>Notice none of these are exotic. That is the point: fintech correctness is not about surviving disasters, it is about surviving <em>Tuesday</em>, over and over, at scale. Interviewers love candidates who say this out loud.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A payment partner sends "payment succeeded" webhooks with retries. Your endpoint processes each one by incrementing the user's balance. What is the guaranteed outcome over time?</p>
+  <ol>
+    <li>Correct balances, because increments commute.</li>
+    <li>Some users are credited multiple times for one payment — not occasionally, but inevitably at scale.</li>
+    <li>Correct balances, because HTTP is reliable.</li>
+    <li>Duplicate credit, but only during partner outages.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Why do fintech systems store money as integer minor units (cents) instead of decimal floats?</p>
+  <ol>
+    <li>Integers are smaller in storage.</li>
+    <li>Integers are faster to compare.</li>
+    <li>Floating point cannot represent many decimal fractions exactly, so tiny rounding errors accumulate into real money differences across millions of operations.</li>
+    <li>Databases do not support decimal types.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which design choice best reflects "correctness is the product"?</p>
+  <ol>
+    <li>Update ledger entries in place when a correction is needed, to keep the table small.</li>
+    <li>Serve balance reads from Redis for speed, invalidating on writes.</li>
+    <li>Delete failed transaction rows nightly to keep the audit table clean.</li>
+    <li>Make ledger entries append-only — corrections are new reversing entries — so the full history of every rupee can always be reconstructed.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Retries are not rare events — they are constant background noise at scale, and increments have no memory of having run before. Without a uniqueness gate, double-processing is a statistical certainty. Option A is a trap: increments commuting only means order does not matter; it says nothing about doing it twice. This is exactly why Part 2 starts with the UNIQUE constraint.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> 0.1 + 0.2 does not equal 0.3 in floating point — literally test it in any language. One error is microscopic; a ledger is millions of operations long, and money must balance to the exact unit. Options A and B are real side-benefits but not the reason. Note: proper fixed-precision decimal types are also fine — the rule is really "never binary floating point".</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Append-only means the books can always be re-derived and audited — corrections preserve the truth about what happened, including the mistake. Options A and C destroy history, which in fintech means destroying evidence. Option B puts a cache in front of a correctness-critical read, which Part 11 dismantles in detail.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 1. Say "next" for Part 2: Idempotency Keys in SQL.</p>
+
+</main>
+</body>
+</html>

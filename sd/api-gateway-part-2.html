@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 2: Dynamic Routing</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 2</h1>
+<p class="sub">Dynamic Routing: how the gateway picks where a request goes, and how you change that with no restart. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li class="now">Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li>Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li>Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li>Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li>Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li>Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the airport board</h3>
+<p>At an airport, a big screen tells you: "Flight 212 to Delhi &rarr; Gate 14".</p>
+<p>Now the gate changes to 22. Nobody closes the airport. Nobody prints new paper signs. The screen just updates. People who are already walking to Gate 14 are still helped there. New people see Gate 22.</p>
+<p>That is <strong>dynamic routing</strong>. The route changes while the system keeps running.</p>
+<p>The old way is a printed sign. To change it, you take it down and print a new one. That is <strong>static routing</strong>: rules in a file, and you must restart the gateway to load them. With 1,000 tenants and changes every minute, restarts are not an option.</p>
+
+<h3>What is a route?</h3>
+<p>A <strong>route</strong> is one rule with two halves: "<strong>if</strong> the request looks like this, <strong>then</strong> send it there".</p>
+
+<pre>
+Route:
+  match:    host = acme.api.com   AND   path starts with /orders
+  send to:  orders-service
+</pre>
+
+<ul>
+  <li><strong>Match</strong> = what the gateway looks at. Host, path, method (GET/POST), headers, and the tenant.</li>
+  <li><strong>Upstream</strong> = the backend service that gets the request. Think "the gate the flight leaves from".</li>
+</ul>
+<p>All routes together make the <strong>route table</strong>. It is the airport board.</p>
+
+<h3>Which route wins?</h3>
+<p>Often more than one route matches. The gateway needs a clear rule to pick one.</p>
+
+<table>
+  <tr><th>Rule</th><th>Meaning</th><th>Daily-life example</th></tr>
+  <tr><td><strong>Exact beats prefix</strong></td><td><code>/orders/42</code> exact wins over <code>/orders</code> prefix</td><td>A letter for "Flat 4B" goes to 4B, not to the building office</td></tr>
+  <tr><td><strong>Longest prefix wins</strong></td><td><code>/orders/export</code> wins over <code>/orders</code></td><td>The more detailed address wins</td></tr>
+  <tr><td><strong>Regex last</strong></td><td>Pattern rules are checked after the simple ones</td><td>Only ask the expert when the simple list has no answer</td></tr>
+</table>
+
+<div class="card callout">
+  <span class="tag">New word: Prefix</span>
+  <p>A <strong>prefix</strong> is the start of something. <code>/orders</code> is a prefix of <code>/orders/42</code>. Like "+91" is the prefix of every Indian phone number.</p>
+</div>
+
+<div class="card warn">
+  <span class="tag">Trap: "first rule in the file wins"</span>
+  <p>Some gateways pick the first matching rule in the list, not the longest. Then the order of rules matters, and a broad rule placed on top can hide a specific one below it. In an interview, say which rule you use. "Longest prefix wins" is the safer design, because the result does not depend on list order.</p>
+</div>
+
+<h3>How to look up a route fast</h3>
+<p>You may have 100,000 routes. You cannot check them one by one for each request. That is like reading a whole phone book for one name.</p>
+<p>Two steps make it fast:</p>
+<ol>
+  <li><strong>Hash map on the host.</strong> A hash map is like a locker room with numbered lockers: you go straight to your locker, you do not open them all. <code>acme.api.com</code> &rarr; jump straight to Acme's routes.</li>
+  <li><strong>Trie on the path.</strong> A trie (say "try") is a tree that stores paths piece by piece. It is how you find a word in a dictionary: first letter, then second letter, and so on. You never read the whole book. The work depends on how long the path is, not on how many routes exist.</li>
+</ol>
+
+<pre>
+            /
+        +---+---+
+     orders    users
+      /   \
+  export  {id}
+</pre>
+
+<p>Regex routes cannot use the trie. They are checked one by one. So keep them few.</p>
+
+<h3>Routing in a multi-tenant world</h3>
+<p>The same path can go to different places for different tenants. This is where the tenant ID from Part 1 pays off.</p>
+<ul>
+  <li><strong>Big tenant, own servers.</strong> Acme pays for the top plan. Its <code>/orders</code> goes to <code>orders-dedicated-acme</code>. Others go to the shared pool. Like a VIP lift in a hotel.</li>
+  <li><strong>Test a new version on one tenant.</strong> Send only tenant "Globex" to <code>orders-v2</code>. If v2 has a bug, only one tenant feels it.</li>
+  <li><strong>Region.</strong> A tenant in Europe must keep its data in Europe. Its requests go to the EU cluster.</li>
+</ul>
+<p>The gateway can find the tenant from the host name (<code>acme.api.com</code>) or from the token. But the host name is only a hint. Anyone can type it. So the gateway must check that the host tenant and the token tenant are the same. If not, reject.</p>
+
+<h3>Weighted routing: a little at a time</h3>
+<p>A route can split traffic by weight:</p>
+<pre>
+/orders  -->  orders-v1   95%
+         -->  orders-v2    5%
+</pre>
+<p>This is a <strong>canary release</strong>. You give the new version a small taste of real traffic. Like a cook who tastes one spoon before serving the whole pot. If errors go up, set v2 back to 0%. No restart, no deploy.</p>
+
+<h3>How a route change reaches the gateway</h3>
+<p>From Part 1: the control plane holds the rules. Each gateway keeps a copy in memory. So how does a change travel?</p>
+
+<table>
+  <tr><th>Way</th><th>How it works</th><th>Like</th><th>Downside</th></tr>
+  <tr><td><strong>Poll</strong></td><td>Gateway asks every N seconds: "anything new?"</td><td>Checking your mailbox every hour</td><td>Slow to see changes. Many wasted asks</td></tr>
+  <tr><td><strong>Push / stream</strong></td><td>Gateway keeps one open line. Control plane sends changes right away</td><td>A phone notification</td><td>Many open lines to manage</td></tr>
+</table>
+
+<p>Most modern gateways use <strong>push</strong>. Envoy does this with a protocol called <strong>xDS</strong>. You only need the idea: the gateway opens a stream, and the control plane sends new config down it.</p>
+<p>Each config has a <strong>version number</strong>. The gateway replies "I now run version 42" (an ACK) or "version 42 is bad, I stay on 41" (a NACK). So the control plane always knows who runs what.</p>
+
+<h3>The safe swap: never serve a half-updated table</h3>
+<p>This is the heart of dynamic routing. Interviewers ask about it a lot.</p>
+<p>The problem: thousands of requests are reading the route table right now. If you edit the table in place, a request may see half old rules and half new rules.</p>
+<p>The fix is called an <strong>atomic swap</strong>. "Atomic" means it happens all at once or not at all. Like a light switch: on or off, never half.</p>
+<ol>
+  <li>Build a <strong>complete new table</strong> on the side. Nobody reads it yet.</li>
+  <li>Check it. Is it valid?</li>
+  <li>Change one pointer: "current table" now points to the new one. This takes one tiny step.</li>
+  <li>Requests that started on the old table finish on the old table. New requests use the new one.</li>
+  <li>When no request uses the old table, throw it away.</li>
+</ol>
+<p>Think of a restaurant menu. You do not cross out lines on a menu while a guest is reading it. You print a new menu. Guests who already have the old one finish their order. New guests get the new one.</p>
+<p>A big win: readers need <strong>no lock</strong>. A lock is like a single bathroom key: only one person at a time, others wait. With the swap, nobody waits. Requests stay fast even during an update.</p>
+
+<h3>Order matters: build the room before you change the sign</h3>
+<p>A route points to a service. If the route arrives before the gateway knows that service, requests go nowhere.</p>
+<p>So the rule is <strong>make before break</strong>:</p>
+<ol>
+  <li><strong>Add</strong> the new service and its servers. Wait until they pass health checks.</li>
+  <li><strong>Switch</strong> the route to point to it.</li>
+  <li><strong>Drain</strong> the old service: send no new requests, but let the running ones finish.</li>
+  <li><strong>Remove</strong> the old service.</li>
+</ol>
+<p>Like moving an office. First set up the new room. Then change the door sign. Then let people finish their meetings in the old room. Then lock it.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Health check</span>
+  <p>The gateway pings each backend server every few seconds: "are you OK?". If a server stops answering, the gateway stops sending it traffic. Like a teacher taking attendance.</p>
+</div>
+
+<h3>Routes vs servers: two different lists</h3>
+<p>Do not mix these two up.</p>
+<ul>
+  <li><strong>Route table:</strong> "<code>/orders</code> &rarr; orders-service". Changes when people change rules. A few times a day.</li>
+  <li><strong>Endpoint list:</strong> "orders-service = 10.0.1.5, 10.0.1.6, 10.0.1.9". Changes when servers start or die. Many times a minute.</li>
+</ul>
+<p>Finding the live servers of a service is called <strong>service discovery</strong>. It is like a phone book that updates itself. The route says "call the pizza shop". Service discovery gives the shop's number today.</p>
+<p>Keeping them apart means a server restart does not touch the route table at all.</p>
+
+<h3>When things go wrong</h3>
+<ul>
+  <li><strong>Control plane is down.</strong> Gateways keep the last good table. Traffic flows. (Same as Part 1.)</li>
+  <li><strong>A bad table arrives.</strong> The gateway checks it, rejects it (NACK), and stays on the old one.</li>
+  <li><strong>A brand new gateway starts and cannot reach the control plane.</strong> It has no table at all. It must <strong>not</strong> take traffic. It reports "not ready", so the load balancer skips it. Many gateways also save the last good table to disk, so they can start from that copy.</li>
+  <li><strong>Gateways briefly disagree.</strong> For a second or two, some run version 41 and some run 42. Make-before-break keeps this safe, because both versions point to services that exist.</li>
+</ul>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Route</strong> = match (host, path, method, tenant) + upstream. <strong>Dynamic</strong> = change it live, no restart.</li>
+    <li><strong>Who wins:</strong> exact &gt; longest prefix &gt; regex. Lookup = hash map on host, then trie on path.</li>
+    <li><strong>Delivery:</strong> control plane pushes versioned config over a stream. Gateway replies ACK or NACK.</li>
+    <li><strong>Atomic swap:</strong> build a full new table, check it, switch one pointer. Old requests finish on the old table. No locks.</li>
+    <li><strong>Make before break:</strong> add new service &rarr; switch route &rarr; drain old &rarr; remove old. Routes and endpoint lists are separate.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "The control plane pushes versioned route config to each gateway, which builds a new immutable route table and swaps it in atomically, so in-flight requests finish on the old table and nothing is dropped. Lookups use a host map plus a path trie with longest-prefix matching, and I always add the new upstream before switching the route to it."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. How do you update routes without dropping requests that are already in flight?</summary>
+  <div class="answer">
+    <p>Three things together:</p>
+    <ul>
+      <li><strong>Atomic swap.</strong> I never edit the live table. I build a new one and switch a pointer. Each request holds the table it started with until it ends.</li>
+      <li><strong>Make before break.</strong> The new service is added and healthy before any route points to it.</li>
+      <li><strong>Draining.</strong> The old service gets no new requests, but its running requests get time to finish (for example 30 seconds) before its connections close.</li>
+    </ul>
+    <p>Long-lived connections like WebSockets need extra care. They stay on the old service until they close or the drain time ends. Then the client connects again and lands on the new route.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. For a few seconds, half your gateways have the old routes and half have the new ones. Is that a problem?</summary>
+  <div class="answer">
+    <p>Usually no, if every change is safe in <strong>both</strong> states.</p>
+    <ul>
+      <li>Adding things is safe: old gateways just do not use the new thing yet.</li>
+      <li>Removing things is the risk. An old gateway may still send traffic to a service you just deleted. So I remove in two steps: first stop routing to it everywhere, <strong>wait for all gateways to ACK</strong> that version, and only then delete it.</li>
+    </ul>
+    <p>The version ACKs tell the control plane when every gateway has caught up. One more risk: a user's first request hits v1 and the next hits v2. If that hurts, I pin by tenant or user, so one tenant always sees one version.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. You have 10,000 tenants and 200,000 routes. One tenant changes one route. What goes wrong with a simple design, and how do you fix it?</summary>
+  <div class="answer">
+    <p>The simple design sends the <strong>whole</strong> table to every gateway on each change, and each gateway rebuilds everything. With many small changes per minute, gateways burn CPU and memory just rebuilding tables. Requests get slow.</p>
+    <p>Fixes:</p>
+    <ul>
+      <li><strong>Send only the difference</strong> (a delta), not the full table. Like sending "page 12 changed", not the whole book.</li>
+      <li><strong>Split the table by tenant or host.</strong> A change for Acme rebuilds only Acme's small trie. The pointer swap is then per tenant.</li>
+      <li><strong>Batch changes.</strong> Collect changes for a short time (say 1 second) and apply them as one update.</li>
+      <li><strong>Limit how often one tenant can change routes.</strong> So one tenant's script cannot flood the control plane. That is the noisy-neighbor problem again, but on the config side.</li>
+    </ul>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The gateway uses longest-prefix matching. It has two prefix routes: <code>/orders</code> &rarr; service A, and <code>/orders/export</code> &rarr; service B. Where does <code>GET /orders/exports/2024</code> go?</p>
+  <ol>
+    <li>Service B, because the path starts with <code>/orders/export</code>.</li>
+    <li>Service A, because <code>exports</code> is a different path segment than <code>export</code>.</li>
+    <li>It depends on which route was added first.</li>
+    <li>It returns 404, because no route matches exactly.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A new gateway server starts during a traffic spike. The control plane is down, and the server has no saved copy of the config. What should it do?</p>
+  <ol>
+    <li>Take traffic and return 404 for every request until config arrives.</li>
+    <li>Take traffic and forward everything to a default backend.</li>
+    <li>Report "not ready" so the load balancer sends it no traffic, and keep retrying the control plane.</li>
+    <li>Copy the route table from the nearest gateway server over the network.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. You must move <code>/orders</code> from <code>orders-v1</code> to <code>orders-v2</code>. Which order is safe?</p>
+  <ol>
+    <li>Switch the route to v2, then add the v2 servers, then remove v1.</li>
+    <li>Remove v1, add v2, then switch the route.</li>
+    <li>Add v2 and switch the route in one message, and remove v1 in the same message.</li>
+    <li>Add v2 and wait until healthy, switch the route, drain v1, then remove v1.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> This is the edge case. Good gateways match a prefix on <strong>whole path segments</strong>, the pieces between slashes. <code>exports</code> is not the segment <code>export</code>, so route B does not match. Route A (<code>/orders</code>) does. A gateway that matches on raw text would pick B, and that is a real security bug: a rule for <code>/admin</code> would also catch <code>/administrator-public</code>. Option C is wrong because longest-prefix does not depend on order.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> A gateway with no routes is not a working gateway. If it takes traffic, users see errors while healthy servers sit next to it. "Not ready" keeps it out of the pool. Option B is dangerous: it skips tenant routing rules and could send data to the wrong place. Option D sounds smart, but gateways do not trust each other for config. Only the control plane (or the server's own saved copy) is a trusted source.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Make before break. In A, the route points to servers that do not exist yet. In B, there is a gap with no servers at all. C looks neat, but gateways apply parts of a message at slightly different times, and v1 is removed with no drain, so running requests are cut off.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 2. Say "next" for Part 3: L1 Token Validation (JWT, JWKS, key rotation).</p>
+
+</main>
+</body>
+</html>

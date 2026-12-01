@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflows - Part 4: Idempotency</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Job Scheduler &amp; Workflow Orchestrator &mdash; Part 4</h1>
+<p class="sub">How stable keys, atomic writes, checkpoints, and careful payload design make a retried job safe. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: jobs, workflows, and why one machine's alarm clock fails</li>
+  <li>Part 2 &mdash; Delayed Execution: how to fire millions of timers at the right second</li>
+  <li>Part 3 &mdash; Leases and Heartbeats: recovering work when a worker dies mid-job</li>
+  <li class="now">Part 4 &mdash; Idempotency: making a job safe to run twice</li>
+  <li>Part 5 &mdash; Durable Workflows: multi-step processes that survive any crash</li>
+  <li>Part 6 &mdash; Partition Scaling: spreading millions of jobs across machines</li>
+  <li>Part 7 &mdash; Timeouts, Retries, and Sagas: the reliability details</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: Temporal, Step Functions, and how teams run them</li>
+</ul>
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>The duplicate order form</h3>
+<p>Imagine a vending machine company that still uses paper order forms. Each form has a unique order number printed at the top: <strong>ORDER-4711</strong>. You mail the form to the office. The mail is unreliable, so you are allowed to mail the same form twice if you are unsure whether the first one arrived.</p>
+<p>The office clerk does something very simple. Before packing the machines, the clerk checks the order number in a big notebook. If ORDER-4711 is already written there, the duplicate form goes straight into the bin. If it is not there, the clerk writes it in the notebook and packs the order as one continuous action.</p>
+<p>The duplicate form is not prevented. It is made harmless. That difference is the entire idea of idempotency.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Idempotent</span>
+  <p><strong>Idempotent</strong> means doing the same operation more than once has the same final effect as doing it once. Pressing a hotel elevator button twice does not summon two elevators. The second press adds nothing because the button is already lit.</p>
+</div>
+
+<h3>The formula to say without hesitation</h3>
+<p>From Parts 1 and 3: a scheduler can honestly promise <strong>at-least-once execution</strong>. A worker can finish the job and crash before reporting success, so the system may run the job again.</p>
+<p>The reliability formula is:</p>
+<p><strong>at-least-once execution + idempotent tasks = effectively-once effects</strong></p>
+<p>Notice the careful wording. We do not claim the code physically executes exactly once. It may execute twice or three times. We claim the meaningful effect &mdash; one invoice created, one charge made, one welcome email recorded &mdash; happens as if there were one execution.</p>
+
+<h3>The idempotency key</h3>
+<p>To recognize duplicates, the operation needs a unique name. That name is the <strong>idempotency key</strong>. It may be the job ID, or better, a business identity such as <code>invoice-123-2025-01</code> or <code>welcome-email-user-42</code>. The key answers: "what logical operation is this?"</p>
+<p>The key must be stable across retries. If every retry invents a fresh key, duplicates cannot be detected. Usually the key is created when the job is created and carried with the job payload. Sometimes the business object naturally provides it. Monthly invoice generation for invoice 123 should use the same key every time it is retried.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Idempotency key</span>
+  <p>An <strong>idempotency key</strong> is the unique order number on the duplicate form. It tells the receiver, "if you have already handled this logical request, do not do it again." Without the number, two identical forms look like two real orders.</p>
+</div>
+
+<h3>The atomic trick: check and effect together</h3>
+<p>Here is the heart of the topic. Suppose a worker does this:</p>
+<pre>
+1. SELECT key FROM processed_keys WHERE key = 'invoice-123'
+2. if absent: INSERT invoice row
+3. INSERT key INTO processed_keys
+</pre>
+<p>Looks sensible. Now crash between steps 2 and 3. The invoice exists, but there is no record saying the key was processed. A retry checks the key, finds nothing, and inserts the invoice again. The check and the effect had a crash window between them.</p>
+<p>The fix is to make the record of the key and the business effect live or die together, usually in one database transaction. In a relational database, the cleanest version is often even simpler: put a unique constraint directly on the business key and let the insert itself be the idempotency mechanism.</p>
+<pre>
+BEGIN;
+INSERT INTO invoices (invoice_key, customer_id, amount)
+VALUES ('invoice-123-2025-01', 123, 4900)
+ON CONFLICT (invoice_key) DO NOTHING;
+-- write any other bookkeeping in the same transaction
+COMMIT;
+</pre>
+<p>The unique constraint is not a nuisance. It is a tiny bouncer at the database door. Two workers may arrive with the same form, but only one row can exist with that key.</p>
+
+<div class="card warn">
+  <span class="tag">Common trap</span>
+  <p>"I checked first, and it was not there" is not a duplicate-prevention strategy. Two workers can both check before either writes, and a worker can crash between writing the effect and recording the check. The check and the effect must be atomic wherever possible.</p>
+</div>
+
+<h3>Pattern one: database writes</h3>
+<p>Database writes are the friendliest case because databases already know how to enforce uniqueness. Use natural unique constraints, insert-or-ignore, or upserts.</p>
+<ul>
+  <li><strong>Insert-or-ignore:</strong> create the row only if the key does not exist. Perfect for invoice creation or notification records.</li>
+  <li><strong>Upsert:</strong> write the desired final state whether or not the row exists. Perfect for "set user reminder state to X".</li>
+  <li><strong>Conditional update:</strong> update only if the expected state still holds, such as moving an order from <code>PAID</code> to <code>PACKED</code>.</li>
+</ul>
+<p>All three share one idea: the final state depends on the logical key or the desired state, not on how many times the worker retried.</p>
+
+<h3>Pattern two: charging a card</h3>
+<p>Payment providers understand this problem because retries are normal in payments. Stripe, for example, supports idempotency keys on API requests. You send <code>charge invoice-123-attempt-logical-1</code> as the key. If a network timeout happens after Stripe processed the charge, your retry sends the same key. Stripe recognizes it and returns the original result instead of charging again.</p>
+<p>The senior answer is not "I hope the network works". It is: "I generate a stable key before the first attempt, store it durably, pass it to the payment provider, and reuse exactly that key for retries of the same logical charge." A new logical charge gets a new key; a retry of the old charge does not.</p>
+
+<h3>Pattern three: sending email, honestly</h3>
+<p>Email is uncomfortable, and interviewers appreciate honesty here. Plain SMTP does not provide a universal idempotency key that prevents duplicate delivery end to end. Even if your system talks perfectly to an email API, the provider itself may retry internally, and mail servers downstream may behave unpredictably.</p>
+<p>What can you do?</p>
+<ul>
+  <li>Record <code>welcome-email-user-42-sent</code> in your own database in the same transaction as the decision that the email should be sent, then use the provider carefully.</li>
+  <li>Use an email provider API with idempotency support when available.</li>
+  <li>Make the email content non-destructive, so a rare duplicate is annoying rather than dangerous.</li>
+  <li>Accept that a very rare duplicate may still happen and measure it.</li>
+</ul>
+<p>Why accept any duplicate? Because of the same network impossibility as before. The provider may send the email and then the response to you may be lost. You cannot know whether sending happened. Perfect prevention would require perfect knowledge after the fact, which the network cannot provide. You reduce duplicates to a tiny operational cost; you do not claim mathematical perfection.</p>
+
+<h3>Pattern four: arbitrary external APIs</h3>
+<p>For external APIs generally, the pattern is: pass a stable idempotency key if the API supports one; store the request and response state durably; distinguish a retry of the same operation from a new operation. If the API does not support idempotency, consider adding a state record on your side and using query-before-act only as a weaker fallback. Weaker because the API can succeed while your query result is stale or your response is lost.</p>
+<p>Sometimes the best design is to choose an operation shape that is naturally repeatable. Calling <code>PUT /invoice/123/status PAID</code> is naturally safer than <code>POST /invoice/123/increment-paid-count</code>. The first says "make the final state this"; the second says "add one more", and every retry adds one more.</p>
+
+<h3>Resumable jobs: checkpoints inside the work</h3>
+<p>Idempotency is not only about whole-job duplicates. It also helps inside large jobs. Imagine a job that processes records 1 through 100,000. Running it twice from the beginning is wasteful even if every individual write is safe.</p>
+<p>Instead, process in batches and checkpoint progress. Every 100 records, write the processed records and the new offset in the same transaction. If the worker dies after record 10,300, the next worker starts near 10,300, not at zero. The checkpoint is the worker saying, "this much of the notebook is already filled in."</p>
+
+<div class="card callout">
+  <span class="tag">New word: Checkpoint</span>
+  <p>A <strong>checkpoint</strong> is a saved point inside a long job from which work can resume. It is like a save-game file in a video game. If the power goes out, you restart from the last save, not from the opening scene.</p>
+</div>
+
+<p>The checkpoint and the batch effects must be atomic together. Otherwise you can process records and crash before saving the offset, causing reprocessing; or save the offset without processing the records, causing silent loss. Same crash window, same lesson.</p>
+
+<h3>How long do you keep the keys?</h3>
+<p>Idempotency keys consume storage, so you cannot always keep them forever. Keep them at least as long as a duplicate is meaningfully possible: the maximum retry lifetime plus operational margin. If jobs can retry for seven days, deleting keys after one hour is obviously broken. For business objects with natural keys, the unique row itself may be permanent, which is even better because the business data carries the protection.</p>
+<p>This is a real cost discussion. Payment keys may live for months or years because financial audit matters. A low-value cache-warming job may need only a day. Storage duration is part of the design, not an afterthought.</p>
+
+<h3>How to test it</h3>
+<p>The test is beautifully direct: run the job twice on purpose. Run it twice concurrently. Kill it between steps. Replay the same message after the success response. Then assert that there is still one invoice, one charge, one state transition, and the correct checkpoint.</p>
+<p>If a teammate says "this job is idempotent" but there is no test that executes it twice, treat that as a belief, not a property.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Effectively-once</strong> comes from at-least-once execution plus idempotent tasks, not from magical delivery.</li>
+    <li><strong>The idempotency key</strong> names the logical operation and must stay stable across retries.</li>
+    <li><strong>Check and effect must be atomic</strong>; otherwise the crash window between them reopens duplicates.</li>
+    <li><strong>Databases and payment providers</strong> can enforce keys strongly; email is only reducible, not perfectly preventable.</li>
+    <li><strong>Long jobs need checkpoints</strong> stored in the same transaction as the batch work they describe.</li>
+  </ul>
+  <div class="script">Say this out loud: "I would carry a stable idempotency key with every job and enforce it atomically with the side effect, using unique constraints, upserts, provider idempotency support, or transactional checkpoints. Because some effects like email cannot be made mathematically duplicate-proof, I would minimize their blast radius and be explicit about where strong guarantees end."</div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Walk through the check-then-write crash window and explain exactly why a transaction closes it.</summary>
+  <div class="answer">
+    <p>Suppose the worker checks table A and finds no processed key. It then creates the invoice in table B. Before it writes "key processed" back into table A, the machine loses power. The invoice exists, but the key record does not. The retry sees no key and creates a second invoice.</p>
+    <p>A transaction closes the window because the key record and the invoice insert commit together or roll back together. There is no durable middle state where one happened and the other did not. If the crash happens before commit, both vanish and retry is safe. If it happens after commit, both exist and the retry is recognized. The uncertainty moves to the client, which is exactly why retries exist, but the database state itself remains consistent.</p>
+    <p>The same logic applies to batch checkpoints: processed rows and offset move forward as one unit.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Can you guarantee a user receives exactly one email? Be honest.</summary>
+  <div class="answer">
+    <p>No, not end to end in the strict mathematical sense. You can make duplicate emails extremely rare, but you cannot control every mail server, provider retry, client sync, or user-visible copy. You cannot even know with certainty whether a send succeeded if the response is lost after the provider accepted it.</p>
+    <p>The practical design is layered: stable keys in your own state, provider idempotency where supported, careful retry classification, monitoring for duplicate sends, and email content where a rare duplicate is tolerable. If the message represents a critical financial action, the durable record or charge itself must be idempotent even if the notification email is duplicated.</p>
+    <p>The strong answer separates the business effect from the notification. "Exactly one charge" may be achievable with provider keys. "Exactly one copy of the email exists in the universe" is not.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Why is "set the counter to 10" safer than "increment the counter", and how does that affect job payload design?</summary>
+  <div class="answer">
+    <p>"Increment by one" is a delta. Its meaning depends on how many times it is applied. One execution gives 1, two executions give 2, three executions give 3. Retrying literally changes the answer.</p>
+    <p>"Set the counter to 10" is an absolute state transition. Apply it once or fifty times and the final state is still 10. Operations that move toward a desired state are naturally easier to retry. That is why good job payloads often carry the desired outcome: invoice 123 should exist, user 42 should be marked reminded, order 99 should be in state PAID.</p>
+    <p>Sometimes deltas are unavoidable, such as consuming stock or transferring money. Then you need unique operation records, conditional transitions, provider keys, or ledger-style designs where the same operation ID can only be applied once. You cannot fix a dangerous payload shape with hope.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Which job payload is naturally easier to retry safely?</p>
+  <ol>
+    <li>"Add one to the user's login count."</li>
+    <li>"Set user 42's reminder state to REMINDED using key reminder-user-42."</li>
+    <li>"Append one more copy of the invoice row."</li>
+    <li>"Subtract one from stock without an operation ID."</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A worker checks that an idempotency key is absent, writes the business row, then crashes before saving the key. What went wrong?</p>
+  <ol>
+    <li>Nothing; crashing after the write means the job is complete.</li>
+    <li>The key was too long.</li>
+    <li>The check and the effect were not atomic, leaving a crash window that lets a retry repeat the effect.</li>
+    <li>The database should have guessed the key automatically.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. What is the most honest statement about email idempotency?</p>
+  <ol>
+    <li>SMTP natively guarantees exactly-once delivery.</li>
+    <li>Duplicates are impossible if the worker does not crash.</li>
+    <li>Recording the send in your own database makes duplicate delivery impossible everywhere.</li>
+    <li>You can greatly reduce duplicates with keys and provider support, but perfect end-to-end exactly-once email delivery is impossible.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Setting an absolute desired state survives repetition. A and D are deltas whose result changes with each application. C explicitly creates duplicates. Payload shape is a reliability decision.</p>
+    <p><strong>MCQ 2 &rarr; C.</strong> The retry cannot distinguish "effect written but key missing" from "nothing happened". Atomic transactions or unique business constraints close the window. A ignores the missing key, and B and D miss the mechanism entirely.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> SMTP and the wider email system do not provide end-to-end exactly-once semantics. A is false, B ignores lost responses and downstream retries, and C overclaims what your local database can control. Good engineering reduces the probability and the harm rather than pretending perfection exists.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 4. Say "next" for Part 5: Durable Workflows.</p>
+</main>
+</body>
+</html>

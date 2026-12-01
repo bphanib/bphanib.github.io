@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter - Part 4: Hot Tenants</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rate Limiter &amp; Quota Service &mdash; Part 4</h1>
+<p class="sub">What happens when one giant customer concentrates all the counter traffic on one poor shard. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: rate limits, quotas, and the pieces of the service</li>
+  <li>Part 2 &mdash; Counting Correctly: race conditions when thousands of servers count at once</li>
+  <li>Part 3 &mdash; Global vs Regional Quotas: one world-wide budget, many data centers</li>
+  <li class="now">Part 4 &mdash; Hot Tenants: when one customer melts your counter</li>
+  <li>Part 5 &mdash; Fail Open vs Fail Closed: what to do when the limiter itself is sick</li>
+  <li>Part 6 &mdash; Speed: keeping the check off the hot path (leases and local wallets)</li>
+  <li>Part 7 &mdash; Quotas and Budgets: monthly allowances, billing, and metering</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the celebrity at the nightclub</h3>
+<p>Imagine a nightclub with twenty bouncers. Most guests are ordinary. Their names are checked quickly, and the line moves.</p>
+<p>Then a celebrity arrives with a huge crowd. Every fan claims to be with the celebrity. Every bouncer radios the same question again and again: "Is this person on the celebrity's guest list?" The radio channel jams. Bouncers stop hearing each other. Even ordinary guests wait longer, because the radio is the shared tool everyone needs.</p>
+<p>That celebrity is a <strong>hot tenant</strong>. One customer creates so much traffic that the counter for that one customer becomes a bottleneck inside the rate limiter itself.</p>
+
+<div class="card callout">
+  <span class="tag">New word: hot key</span>
+  <p>A <strong>hot key</strong> is one database key or counter that receives far more operations than the others. Think of one locker in a gym that everyone in the building suddenly wants to open at the same time. Adding more lockers elsewhere does not help if everyone insists on that one.</p>
+</div>
+
+<h3>Why adding Redis nodes does not help</h3>
+<p>Redis Cluster splits data across nodes using hash slots. That is wonderful when keys are spread evenly. Ten thousand small tenants can live across many shards, and the cluster scales.</p>
+<p>But one logical counter is one key. One key maps to one hash slot. One hash slot belongs to one shard. That shard runs on one primary node at a time.</p>
+<pre>
+tenant:smallshop:bucket      -> shard 7
+tenant:bakery:bucket         -> shard 12
+tenant:megacorp:bucket       -> shard 3
+
+megacorp traffic grows 100x
+shard 3 CPU: 100%
+all other shards: mostly idle
+</pre>
+<p>You cannot make one key parallel just by adding machines. It is like opening more checkout lanes when every shopper is forced into lane three.</p>
+
+<h3>The symptoms are sneaky</h3>
+<p>The first symptom is not always a red error dashboard. Often it is latency creep. The node holding the hot key gets busier. Every command on that node waits a little longer. Other tenants whose keys happen to live on the same shard also slow down.</p>
+<p>This is a noisy-neighbor problem inside the limiter. The limiter was supposed to stop noisy neighbors in your product, and now it has become one itself.</p>
+<p>Look for:</p>
+<ul>
+  <li>One Redis node with CPU near 100% while sibling nodes are calm.</li>
+  <li>Rising average and tail latency for limiter checks, even though total traffic looks manageable.</li>
+  <li>One tenant dominating operations per second.</li>
+  <li>Slow Lua script warnings or long command queues on one shard.</li>
+  <li>Errors concentrated in tenants that happen to share the same Redis slot or shard.</li>
+</ul>
+
+<h3>Detect it before it melts</h3>
+<p>You cannot watch a million individual counters by eye. Watch the top few.</p>
+<p>Useful measurements:</p>
+<table>
+  <tr><th>Measurement</th><th>Question it answers</th></tr>
+  <tr><td>Ops per second by tenant</td><td>Who is hammering the limiter?</td></tr>
+  <tr><td>Ops per second by Redis key or slot</td><td>Which physical counter is hot?</td></tr>
+  <tr><td>CPU and command latency by Redis node</td><td>Is load concentrated on one machine?</td></tr>
+  <tr><td>Limiter-check latency by caller</td><td>Are unrelated tenants suffering?</td></tr>
+  <tr><td>Lease size and refill frequency per tenant</td><td>Is batching actually reducing Redis work?</td></tr>
+</table>
+<p>Do not wait for CPU to hit 100%. Alert when a tenant crosses, say, 20-30% of a shard's comfortable capacity, or when the tenant's growth rate is abnormal. Fires are easier to prevent than to put out.</p>
+
+<h3>Mitigation 1: stop hitting Redis for every request</h3>
+<p>The most important fix is boring: most request checks should not reach Redis at all.</p>
+<p>Use leasing and local wallets. A node withdraws a batch of tokens and spends them locally. You saw this in the gateway course, and Part 6 goes deeper here. For a hot tenant, this is not just a speed trick. It is survival.</p>
+<p>If Megacorp sends 100,000 requests per second and nodes lease 1,000 tokens at a time, Redis sees roughly 100 lease operations per second instead of 100,000 request checks. That is a thousand-fold reduction before any fancy sharding.</p>
+<p>The exact batching policy should be shard-aware. If one tenant's traffic is concentrated on a few application nodes, those nodes can hold larger leases. If the tenant is spread across hundreds of nodes, smaller leases reduce stranded tokens. The control plane can publish a per-tenant lease policy.</p>
+
+<h3>Mitigation 2: shard the tenant's counter</h3>
+<p>If leasing is not enough, split the tenant's logical counter across K physical keys:</p>
+<pre>
+tenant:megacorp:bucket:0
+tenant:megacorp:bucket:1
+tenant:megacorp:bucket:2
+...
+tenant:megacorp:bucket:15
+</pre>
+<p>Each key is atomic by itself. Writes spread across multiple hash slots. Reads sum the keys to produce the tenant-wide view.</p>
+<p>The trade is read amplification. <strong>Read amplification</strong> means one logical read turns into many physical reads. Like asking sixteen branch offices for their cash totals just to answer one simple question: "How much money do we have?"</p>
+<p>Because of that cost, do not shard every tenant. Most tenants are tiny. Mark only verified large tenants as "sharded-counter tenants" in the control plane. For everyone else, one key is simpler and cheaper.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: sharding does not erase races by magic</span>
+  <p>Each shard is atomic, but the sum across shards is not one atomic object unless you design extra coordination. If independent writers can pick any shard, they can consume overlapping logical capacity. Use pre-assigned slices, leases, or strict per-shard budgets if the global upper bound matters.</p>
+</div>
+
+<h3>Mitigation 3: prefer withdrawals over read-your-own-write checks</h3>
+<p>Many systems try to replicate reads. Read replicas can scale questions like "how much remains?" But a rate limiter is not mostly asking a passive question. It is spending budget.</p>
+<p>Spending is a write. Replicas do not solve the authority problem. If you read a stale replica that says tokens remain and then spend elsewhere, you can overrun the limit.</p>
+<p>The lease withdrawal pattern is better aligned with reality: withdraw a chunk atomically, then spend it locally without asking again. You reduce both reads and writes on the central counter. Replicas may still help dashboards and approximate user-facing "remaining" displays, but not strict enforcement.</p>
+
+<h3>Mitigation 4: rate-limit the callers of the rate limiter</h3>
+<p>This sounds funny, but it is necessary. The quota service is itself a multi-tenant service. If one caller's bug causes a retry storm, that caller can overload the very system meant to protect everything else.</p>
+<p>Add per-caller and per-tenant caps at the limiter API. Use admission control, bounded queues, and cheap early rejection. Like a hospital emergency room: even the emergency room needs a door policy, or the ambulances physically block each other.</p>
+<p>These internal caps are not the customer-facing product limits. They are safety rails. They should be generous enough not to affect normal use, but strict enough to stop a broken client from consuming all limiter capacity.</p>
+
+<h3>Mitigation 5: isolate the giants</h3>
+<p>For very large customers, consider dedicated counter infrastructure. This could mean a separate Redis cluster, a separate set of hash slots, or a separate service pool. Then Megacorp's growth cannot physically starve ten thousand small tenants.</p>
+<p>This is the bulkhead idea. A bulkhead is a wall inside a ship that keeps water in one compartment from flooding the whole ship. Isolation costs money because dedicated capacity is often underused. Reserve it for tenants large enough to justify it.</p>
+
+<h3>Hot inside one node versus hot across the fleet</h3>
+<p>There are two different hot-tenant shapes:</p>
+<ul>
+  <li><strong>Concentrated:</strong> one tenant's traffic lands on a few gateway or service nodes. Those nodes can lease large batches. This is the easier case.</li>
+  <li><strong>Distributed:</strong> the tenant's traffic is spread across hundreds or thousands of nodes. Every node needs tokens, so lease overhead multiplies. Batches must shrink or the number of stranded tokens explodes.</li>
+</ul>
+<p>Adaptive leasing matters here. If a node sees only one request per minute for a tenant, it should lease one token, not one hundred. If a node sees a thousand requests per second, it should lease enough for a few hundred milliseconds. Same tenant, different local behavior.</p>
+
+<h3>Onboarding a whale</h3>
+<p>When sales says, "We just signed a customer ten times bigger than everyone else," treat it as an architecture event, not just a billing event.</p>
+<ol>
+  <li>Estimate their peak operations per second and regional distribution.</li>
+  <li>Test whether their traffic will be concentrated on few nodes or spread widely.</li>
+  <li>Mark them as a large tenant in the control plane.</li>
+  <li>Enable leasing immediately and tune lease size and TTL.</li>
+  <li>Consider sharded counters or dedicated infrastructure if projections exceed a shard's safe capacity.</li>
+  <li>Create dashboards and alerts before launch day, not after the first incident.</li>
+</ol>
+<p>The meta-lesson: your rate limiter is not outside the system. It is part of the system. It needs the same multi-tenant defenses you promised your customers.</p>
+
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>A hot tenant</strong> makes one counter key receive disproportionate traffic; in Redis Cluster one key means one slot and one shard.</li>
+    <li><strong>Symptoms:</strong> one Redis node pegged while others idle, rising latency, and unrelated tenants suffering on the same shard.</li>
+    <li><strong>First fix:</strong> leasing, so most checks never reach Redis.</li>
+    <li><strong>For verified giants:</strong> sharded counters, dedicated infrastructure, and control-plane-managed tenant classes.</li>
+    <li><strong>The limiter itself is multi-tenant infrastructure</strong> and needs admission control, isolation, dashboards, and alerts.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "A single hot tenant cannot be fixed by adding Redis nodes because one key still maps to one shard. I would reduce operations with adaptive leasing, classify large tenants in the control plane, shard or isolate their counters when needed, and protect the limiter itself with per-caller admission limits."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Tomorrow your biggest customer grows tenfold. What do you change first?</summary>
+  <div class="answer">
+    <p>First I measure the shape: peak requests per second, regional spread, how many application nodes serve the tenant, and which Redis shard holds its counter. Guessing the shape leads to the wrong fix.</p>
+    <p>Then I enable or tune leasing, because it gives the largest reduction in Redis operations for the least complexity. I cap lease sizes so crashes and traffic movement cannot strand too much capacity.</p>
+    <p>If projections still exceed safe per-shard capacity, I classify the tenant as large in the control plane and move to sharded counters or dedicated counter infrastructure. I would also create alerts before the growth arrives. Scaling after the key is already hot is much harder.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How do you detect hot keys before they hurt production?</summary>
+  <div class="answer">
+    <p>I track operations per tenant and per key or slot, then rank the top few. Absolute thresholds matter, but growth rate matters more. A tenant doubling every day deserves attention long before it hits CPU saturation.</p>
+    <p>I also compare per-node Redis CPU and command latency. Balanced traffic with one very hot key creates a lopsided heatmap. That shape is often visible before customer-facing errors.</p>
+    <p>For very large fleets, you cannot store detailed metrics for every key forever. Sample heavy hitters, aggregate by tenant, and keep precise data only for the top-N. The goal is early warning, not perfect archaeology.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Does sharding a tenant's counter reintroduce the races from Part 2?</summary>
+  <div class="answer">
+    <p>It can, if you treat the shards as independent free-for-all counters. Each individual shard operation is atomic, but the logical sum is not atomic. Two writers can make decisions based on overlapping views of different shards.</p>
+    <p>The safe designs add structure. Each writer or node receives a non-overlapping lease or slice, so no two actors can spend the same budget. Alternatively, strict operations go to one authoritative shard while sharded counters are used only for approximate reporting.</p>
+    <p>There is also an over-count or under-count visibility window because readers sum shards at slightly different times. For dashboards that is fine. For exact enforcement you need a clearer ownership rule.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. One tenant's counter key is saturating its Redis shard. You double the number of Redis Cluster nodes. Why does the problem usually remain?</p>
+  <ol>
+    <li>Redis cannot run with more than three nodes.</li>
+    <li>The same key still maps to one hash slot and therefore one primary shard.</li>
+    <li>Lua scripts are disabled in clusters.</li>
+    <li>Hot tenants always move to the newest node.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. What is the main cost of splitting one tenant counter across 16 keys?</p>
+  <ol>
+    <li>It makes writes impossible.</li>
+    <li>It makes Redis use exactly 16 times less memory.</li>
+    <li>It guarantees perfect global atomicity.</li>
+    <li>One logical total may require 16 physical reads, so read amplification increases.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A tenant alone uses 90% of one Redis shard's comfortable capacity. What is the best immediate interpretation?</p>
+  <ol>
+    <li>This is a hot-tenant risk even if total cluster CPU is low.</li>
+    <li>The cluster is healthy because other shards are idle.</li>
+    <li>The tenant must be attacking you intentionally.</li>
+    <li>The fix is to increase the tenant's quota.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> Cluster scaling spreads different keys, but one logical key cannot be executed in parallel across primaries. A and C are false. D is not how hash slots work.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> Sharding spreads writes but makes global visibility more expensive. A is backwards. B is nonsensical; replication and key count usually increase memory. C is wrong because independent per-key atomicity is not global atomicity.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> Cluster-wide averages hide concentrated saturation. B is exactly the trap. C assumes intent without evidence; many hot tenants are simply successful or buggy. D may increase the danger rather than fix it.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 4. Say "next" for Part 5: Fail Open vs Fail Closed.</p>
+</main>
+</body>
+</html>

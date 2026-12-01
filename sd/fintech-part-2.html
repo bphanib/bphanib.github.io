@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fintech - Part 2: Idempotency Keys in SQL</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fintech Interview Prep &mdash; Part 2</h1>
+<p class="sub">Why the database unique constraint, not application code, is the only gate that survives retries and concurrency. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Interview Map: why money is different + how the parts connect</li>
+  <li class="now">Part 2 &mdash; Idempotency Keys in SQL: UNIQUE constraints under high concurrency</li>
+  <li>Part 3 &mdash; Locking Strategies: SELECT FOR UPDATE vs optimistic @Version</li>
+  <li>Part 4 &mdash; Isolation Levels: Read Committed vs Repeatable Read vs Serializable, anomalies, deadlocks</li>
+  <li>Part 5 &mdash; Double-Entry Ledger: immutable entries, the Money type, rounding and FX</li>
+  <li>Part 6 &mdash; Deriving Balances: correct totals without race conditions</li>
+  <li>Part 7 &mdash; Kafka Ordering: partitions, keying by jobId, and rebalancing</li>
+  <li>Part 8 &mdash; Move-Forward-Only State Machines: sequence numbers vs out-of-order replays</li>
+  <li>Part 9 &mdash; Transactional Outbox: the database and Kafka never out of sync</li>
+  <li>Part 10 &mdash; Query Optimization: EXPLAIN ANALYZE, indexes, pagination, partitioning, replica lag</li>
+  <li>Part 11 &mdash; When NOT to Cache: money reads must hit strong storage</li>
+  <li>Part 12 &mdash; LLD: an Idempotent Payment and Webhook Processor</li>
+  <li>Part 13 &mdash; LLD: an In-Memory Transfer Service with deadlock-free locking</li>
+  <li>Part 14 &mdash; DSA: Sliding Window and Rate Limiting</li>
+  <li>Part 15 &mdash; DSA: Hashing, Prefix Sums, Intervals, and Reconciliation</li>
+  <li>Part 16 &mdash; DSA: Trees, Graphs, Topological Sort + closing advice</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the concert gate</h3>
+<p>Imagine a concert where every ticket has a serial number printed on it. At the entrance there is a scanner, and the scanner has one simple rule: the first time a serial number appears, the gate opens; the second time the same serial number appears, the gate refuses. It does not matter whether the same person photocopied the ticket, whether two friends both try their luck, or whether the same honest person accidentally scans twice. The serial number can enter once.</p>
+<p>That scanner is exactly what a database unique constraint is. The ticket serial number is your idempotency key. The concert entry is the business effect you are protecting: inserting a payment, settling a webhook, starting a payout. And the important part is that the gate itself enforces the rule at the exact moment of entry, not in a separate conversation before entry.</p>
+
+<div class="card callout">
+  <span class="tag">New word: idempotency key</span>
+  <p>An idempotency key is a unique identifier attached to one logical operation, such as <code>partner = stripe</code> and <code>event_id = evt_123</code>. If the same operation arrives again because of a retry, the key lets you recognize it as the same operation rather than as a new one.</p>
+</div>
+
+<p>In fintech this is not an exotic reliability trick. It is the front door of the whole system. Partners retry webhooks. Mobile clients retry timed-out requests. Kafka consumers redeliver messages. Users double-click. If your money-moving endpoint cannot tell "first arrival" from "repeat arrival", duplicates eventually become duplicate money movement.</p>
+
+<h3>Why check-then-insert always races</h3>
+<p>The first design everyone writes looks reasonable. Before inserting the webhook event, check whether it already exists. If yes, skip it. If no, insert it. In Java-ish pseudocode, it feels natural.</p>
+<pre>if (!exists(partner, eventId)) {
+    insertEvent(partner, eventId);
+    processEvent();
+}</pre>
+<p>Now run two copies of that code at the same time. Not maliciously — just two normal retries landing on two application instances in the same millisecond. Watch the interleaving.</p>
+<pre>time  request A                         request B
+----  --------------------------------  --------------------------------
+t1    SELECT ... WHERE event_id='e1'    
+t2                                      SELECT ... WHERE event_id='e1'
+t3    finds nothing                     
+t4                                      finds nothing
+t5    INSERT ('stripe','e1')            
+t6                                      INSERT ('stripe','e1')
+t7    success                           
+t8                                      success</pre>
+<p>Both requests checked. Both honestly found nothing. Both inserted. The check was correct when it happened; it simply did not stay correct until the write. That tiny gap between <strong>read</strong> and <strong>write</strong> is where race conditions live. At low traffic you may never notice. At payment scale, "rare" means "every Tuesday".</p>
+
+<div class="card warn">
+  <span class="tag">Trap: the application is not the gatekeeper</span>
+  <p>Application-level checks cannot guarantee uniqueness because many application instances run concurrently, and each one can pass the same check before either one writes. The only reliable gate is the database constraint enforced atomically at write time.</p>
+</div>
+
+<p>This is the central interview sentence: <strong>do not check whether you may insert; attempt the insert and let the database tell you whether you were first.</strong> The database is the shared arbiter. It is the one place all writers must pass through, and it can serialize conflicting writes correctly.</p>
+
+<h3>Designing the key: scope it to the operation</h3>
+<p>The common webhook table uses a composite unique key like this.</p>
+<pre>CREATE TABLE webhook_events (
+    id          BIGSERIAL PRIMARY KEY,
+    partner     TEXT NOT NULL,
+    event_id    TEXT NOT NULL,
+    payload     JSONB NOT NULL,
+    status      TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (partner, event_id)
+);</pre>
+<p>Why not just <code>UNIQUE(event_id)</code>? Because event ids are only unique inside the world that generated them. Stripe can have an <code>evt_123</code>. Adyen can also have an <code>evt_123</code>. Two partners are two namespaces. If you dedupe across partners accidentally, one partner's legitimate event can be rejected because another partner used the same-looking id.</p>
+<p>The same idea applies inside pipelines. Imagine a payment job moving through stages: validate, debit, credit, notify. If each stage can be retried independently, the right dedupe key may be <code>UNIQUE(job_id, stage)</code>. That says "this job may perform this stage once" rather than "this job may do anything once". The key must match the unit of repeated work.</p>
+
+<div class="card callout">
+  <span class="tag">New word: composite unique key</span>
+  <p>A composite unique key is a uniqueness rule over several columns together. <code>UNIQUE(partner, event_id)</code> means the pair must be unique, while either column alone may repeat.</p>
+</div>
+
+<h3>PostgreSQL: ask the gate and inspect the answer</h3>
+<p>PostgreSQL gives you a beautifully direct way to do this.</p>
+<pre>INSERT INTO webhook_events (partner, event_id, payload, status)
+VALUES ('stripe', 'evt_123', '{}'::jsonb, 'RECEIVED')
+ON CONFLICT (partner, event_id) DO NOTHING
+RETURNING id;</pre>
+<p>Read the result like the gate scanner. If a row is returned, your insert succeeded: you are the first arrival, and you own the processing. If the result is empty, the row already existed: this is a duplicate, and you must not process it again.</p>
+<p>Under the hood PostgreSQL uses a technique sometimes called speculative insertion: it tries to insert the row, discovers whether a conflicting row appears, and then decides whether the insert survives. You do not need the internal details in most interviews, but knowing the phrase helps. The practical point is simpler: the check and the write are one atomic database operation.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: catching 23505 is not the same thing</span>
+  <p>In PostgreSQL a unique violation raises error code <code>23505</code>. Inside a transaction, that error aborts the whole transaction. You cannot catch it in application code and then continue using the same transaction as if nothing happened. For multi-statement transactions, prefer <code>ON CONFLICT DO NOTHING</code> over deliberately triggering and catching the violation.</p>
+</div>
+
+<p>This gotcha matters constantly in real systems. Suppose your transaction inserts the webhook row, inserts ledger entries, updates a job state, and commits. If you use a plain insert and the event is duplicate, the unique violation poisons the transaction. Your code must roll everything back and start a new transaction if it wants to return the original stored result. With <code>ON CONFLICT DO NOTHING</code>, there is no error at all; the statement cleanly affects zero rows, and you can branch normally.</p>
+
+<h3>MySQL equivalents</h3>
+<p>MySQL has similar tools with slightly different manners.</p>
+<pre>INSERT IGNORE INTO webhook_events
+(partner, event_id, payload, status)
+VALUES ('stripe', 'evt_123', JSON_OBJECT(), 'RECEIVED');</pre>
+<p><code>INSERT IGNORE</code> turns a duplicate-key error into a warning and inserts nothing. You then inspect affected rows: one means you inserted, zero usually means the row already existed. It is concise, but "ignore" can also soften other data problems depending on SQL mode, so teams often prefer more explicit forms.</p>
+<pre>INSERT INTO webhook_events
+(partner, event_id, payload, status)
+VALUES ('stripe', 'evt_123', JSON_OBJECT(), 'RECEIVED')
+ON DUPLICATE KEY UPDATE id = id;</pre>
+<p>The <code>ON DUPLICATE KEY UPDATE id = id</code> form is intentionally a no-op update. It exists because MySQL requires an update clause if you use this syntax. Be careful with affected-row counts and connector settings here; they are less intuitive than PostgreSQL's <code>RETURNING</code>. In interviews, the honest comparison is enough: both databases can enforce atomic dedupe, but PostgreSQL's empty-or-row <code>RETURNING</code> result is the clearest programming model.</p>
+
+<h3>This is optimistic, lock-free dedupe</h3>
+<p>Notice what you did not do. You did not lock a table. You did not lock a row. You did not make other requests wait while you thought about the event. You simply attempted the write and accepted the database's verdict.</p>
+<p>In Part 3 we will meet <code>SELECT ... FOR UPDATE</code>, which is a pessimistic lock: it says "I will hold this row while I work". Constraint-based dedupe is the opposite style. It is optimistic: conflicts should be rare, so do not pay the cost of blocking everyone; if a conflict happens, the unique constraint decides instantly. That is why it scales so well for webhook ingestion and job-stage dedupe.</p>
+
+<h3>What should a duplicate get back?</h3>
+<p>A duplicate request is not necessarily an error. Often it is the same client asking again because the first response was lost in the network. The most user-correct behavior is to return the same outcome as the first time.</p>
+<p>For example, imagine a client creates a payout with idempotency key <code>payout-9f31</code>. The first request succeeds and returns payout id <code>po_1001</code>. The response times out before reaching the client. The client retries. If you merely say "duplicate, go away", the client still does not know the payout id. A better design stores the original response or at least the resulting resource id beside the idempotency key.</p>
+<pre>CREATE TABLE payout_requests (
+    idempotency_key  TEXT PRIMARY KEY,
+    account_id       BIGINT NOT NULL,
+    payout_id        BIGINT,
+    response_payload JSONB,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);</pre>
+<p>Then the retry path becomes friendly: if the key exists and processing completed, return the stored response; if it is still in progress, return a conflict or a "try again" status depending on your API design. The important principle is that idempotent APIs repeat the outcome, not the side effect.</p>
+
+<div class="card callout">
+  <span class="tag">New word: stored response</span>
+  <p>A stored response is the original API result saved beside the idempotency key so that retries can receive the same answer. It turns dedupe from a rejection mechanism into a replayable contract.</p>
+</div>
+
+<h3>How long should dedupe memory live?</h3>
+<p>You cannot usually keep every idempotency row forever at zero cost. Partners may retry for hours or days. Clients may retry within minutes. So systems choose a retention window, often through time-based cleanup or partitioning. A webhook dedupe table might keep rows for thirty days; a client API key table might keep them for twenty-four hours or for the business-meaningful lifetime of the operation.</p>
+<p>The window is a business decision dressed as a storage decision. If a partner can legally redeliver events after seven days, deleting dedupe rows after one day means an old event looks new again. Say this explicitly in an interview. It shows you understand retention is part of correctness, not just housekeeping.</p>
+
+<h3>The mental model to carry</h3>
+<p>Idempotency keys are not a cache. They are not a distributed lock. They are a uniqueness fact written in the same place where truth lives. If two copies arrive together, the database chooses exactly one winner. If one copy arrives later, the database remembers that the operation already happened. That combination is what turns at-least-once delivery into effectively-once processing.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Check-then-insert is always racy</strong> because two requests can both read "not present" before either writes.</li>
+    <li><strong>The unique constraint is the gate.</strong> Scope it correctly, usually <code>UNIQUE(partner, event_id)</code> or <code>UNIQUE(job_id, stage)</code>.</li>
+    <li><strong>PostgreSQL:</strong> use <code>ON CONFLICT DO NOTHING RETURNING id</code>; row returned means first arrival, empty means duplicate.</li>
+    <li><strong>Never intentionally trigger 23505 inside a multi-statement transaction;</strong> the error aborts the transaction.</li>
+    <li><strong>A duplicate should usually receive the original outcome,</strong> not a bare error, so store the response or resulting resource id.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Application-level existence checks cannot prevent duplicates under concurrency because the check and the insert are separate moments. I would enforce a scoped unique constraint in the database, attempt the insert atomically, treat an empty conflict result as a duplicate, and return the originally stored outcome."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Prove to me that check-then-insert is broken. It looks correct in a single-threaded test.</summary>
+  <div class="answer">
+    <p>It is correct in a single-threaded test because there is no other writer who can change reality between your check and your insert. Production is not that test. Production has multiple application instances and threads executing the same code concurrently.</p>
+    <p>The proof is the interleaving. Request A reads and finds no row. Before A inserts, request B reads and also finds no row. Neither request made a mistake at the moment it read. But now both believe insertion is safe, so both insert. Unless the database stops one of them at write time, there are two rows and two business effects.</p>
+    <p>The deeper point is that correctness of a distributed write cannot depend on a stale observation. Only the write itself can arbitrate the race because the write is the moment both requests meet in one place.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. In PostgreSQL, why not just catch the unique violation and continue?</summary>
+  <div class="answer">
+    <p>Because PostgreSQL treats the unique violation as a transaction error, not as a harmless branch. Once error code <code>23505</code> is raised, the current transaction is aborted. Any further statements in that transaction fail until rollback.</p>
+    <p>You can catch the exception in Java and start a fresh transaction, but you cannot continue the original one. That makes the error-driven style awkward and dangerous inside a multi-statement business transaction. <code>ON CONFLICT DO NOTHING</code> avoids the error entirely: it gives you a clean zero-row outcome that you can test without poisoning the transaction.</p>
+    <p>A good interview phrasing is: "I use constraint enforcement, but I do not use exception-driven control flow inside PostgreSQL transactions."</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. For client API retries, should the idempotency key come from the client or should the server generate it?</summary>
+  <div class="answer">
+    <p>For retries of the same client operation, the client should supply the key, usually in an <code>Idempotency-Key</code> header. The whole point is that the client can repeat the same identity when it retries. If the server generates a fresh key per request, every retry looks like a new operation and dedupe is impossible.</p>
+    <p>The server still owns validation and scoping. It should scope the key per authenticated account or merchant so one client cannot collide with another, enforce expiry or retention rules, and often store a request fingerprint so the same key cannot be reused with a different amount or currency.</p>
+    <p>Server-generated ids are useful for internal events and job stages, where the server is the authority. But for client retries, identity must survive the retry, so it must originate outside the server or be deterministically derived from client-supplied data.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Two concurrent requests both execute <code>SELECT</code> for event <code>e1</code> before either inserts, both find nothing, and both execute a plain <code>INSERT</code>. There is no unique constraint and both transactions commit. What is the outcome?</p>
+  <ol>
+    <li>Exactly one row because the database serializes all inserts.</li>
+    <li>One row and one transaction error because the second read is invalidated.</li>
+    <li>Two rows and potentially two business effects because both checks observed a state that stopped being true.</li>
+    <li>Two rows, but only one can be read back because they have the same event id.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. In PostgreSQL, <code>INSERT ... ON CONFLICT DO NOTHING RETURNING id</code> returns no rows. What does that mean?</p>
+  <ol>
+    <li>The row already existed, so this execution must not claim ownership of first-time processing.</li>
+    <li>The insert failed because of a network error.</li>
+    <li>The insert is still waiting for a lock.</li>
+    <li>The table has no matching unique index.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Inside one PostgreSQL transaction you insert the dedupe row, then insert ledger entries, then update job state. Which duplicate-detection style is safest?</p>
+  <ol>
+    <li>Plain insert, catch <code>23505</code> in Java, and continue the same transaction.</li>
+    <li>Check with <code>SELECT</code> first, then use a plain insert.</li>
+    <li>Insert into a non-unique table and clean duplicates nightly.</li>
+    <li>Use a unique constraint plus <code>ON CONFLICT DO NOTHING</code>, and branch on rows returned without raising a transaction-aborting error.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> Without a uniqueness rule at write time, nothing reconciles the two observations. Option A is wrong because ordinary inserts do not compare user-visible event ids by magic. Option B invents transaction behavior that read-committed systems do not provide. Option D is wrong because duplicate values are perfectly readable when no constraint forbids them.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> The conflict target already exists, so PostgreSQL did nothing and therefore has no newly inserted row to return. Options B and C describe operational states that are not encoded by an empty returning result. Option D would usually make the statement invalid rather than silently empty.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> Option A fails because <code>23505</code> aborts the PostgreSQL transaction. Option B retains the check-then-insert race. Option C moves correctness to a nightly cleanup job, which is far too late for money movement. The safe design is atomic constraint enforcement without exception-driven control flow.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 2. Say "next" for Part 3: Locking Strategies.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webhooks - Part 2: At-Least-Once Delivery</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 2</h1>
+<p class="sub">At-Least-Once Delivery. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li class="now">Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li>Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li>Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li>Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li>Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li>Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the depot ledger</h3>
+<p>Imagine you run a courier company. Every morning hundreds of packages arrive at your depot. Before any courier leaves the building, a clerk writes each package into a big paper ledger: tracking number, destination, time received. Only after it is written down does the package go into a courier's van.</p>
+<p>Why? Because a courier can lose a package. The van can crash. The courier can quit in the middle of the route. But if the package was written into the ledger first, the company still knows it exists. They can send another courier tomorrow. The package may arrive twice if the first courier mysteriously reappears, but it will never vanish without a trace.</p>
+<p>That ledger is the whole secret of at-least-once delivery. In this part we walk through the machinery: where events are written down, how couriers pick them up, why the same package sometimes gets delivered twice, and how to design workers that do not make the mess worse.</p>
+
+<h3>Rule one: write it down before you hand it out</h3>
+<p>When one of your own services — payments, orders, billing — creates an event, the first job of the delivery engine is to <strong>store it durably</strong>. Durable means written to storage that survives a machine crash: a database commit, a replicated log, something stronger than memory.</p>
+<p>Imagine two possible orderings.</p>
+<p><strong>Bad ordering:</strong> put the delivery task on the queue first, then write the event into the database. Now suppose the machine crashes between those two steps. The queue may have the task, but the task points at an event that was never written. Or worse, the task itself was only acknowledged in memory. You have a hole in the ledger. Nobody will ever know the package existed.</p>
+<p><strong>Good ordering:</strong> write the event and its delivery records in one durable commit, then enqueue work. If anything crashes afterward, the ledger still knows. A sweeper process can compare the ledger with the queue and put back anything missing.</p>
+<div class="card callout">
+  <span class="tag">New word: Write-ahead</span>
+  <p><strong>Write-ahead</strong> means recording your intention in durable storage before doing the action. It is like writing "I owe you twenty dollars" in a notebook before handing over the cash. If you forget what happened halfway, the notebook still tells the truth.</p>
+</div>
+<p>The weakest version is keeping the event only in memory and replying success to the producer. That is the courier company waving the van out of the depot with no ledger entry. It is fast, yes, and it works right up until the first crash, which is exactly when you needed it.</p>
+<div class="card warn">
+  <span class="tag">Trap</span>
+  <p>A queue is not a durable system of record for your business event. It is a delivery mechanism. If the broker loses a message, or a task is malformed, or retention expires, you need an independent event ledger that can prove what should have been delivered.</p>
+</div>
+
+<h3>What the queue broker actually does</h3>
+<p>A queue broker is the waiting room and dispatcher. Producers put messages in. Workers pull messages out. Systems like Amazon SQS, RabbitMQ, Kafka, and Kinesis all play some version of this role, though their personalities differ.</p>
+<p>In plain terms, SQS and RabbitMQ feel like a counter where clerks hand out one package at a time. Kafka and Kinesis feel more like a long conveyor belt of recorded events: consumers remember how far along the belt they have read. Both can move enormous traffic. The important interview point is not brand worship. It is understanding the delivery contract.</p>
+<p>For the classic task-queue model, when a worker receives a message the broker does <em>not</em> immediately delete it. Instead it hides the message for a period called the <strong>visibility timeout</strong>. While hidden, no other worker can receive it. If the worker finishes successfully, it explicitly deletes the message. If the worker dies and never deletes it, the timeout expires and the message becomes visible again for another worker.</p>
+<div class="card callout">
+  <span class="tag">New word: Visibility timeout</span>
+  <p>A <strong>visibility timeout</strong> is the broker saying: "I will pretend this package is checked out for ten minutes. If the courier does not report back, I will assume the courier vanished and put the package back on the shelf." It protects against worker crashes — and it is also the mechanical source of many duplicates.</p>
+</div>
+
+<h3>The receive-process-delete dance</h3>
+<p>Every delivery follows a careful little dance:</p>
+<pre>
+  1. worker receives message       (message becomes invisible to others)
+  2. worker POSTs event to tenant endpoint
+  3. endpoint answers success
+  4. worker records success
+  5. worker deletes message        (only now is delivery complete)
+</pre>
+<p>The order matters. You delete only after success. If you delete before delivery, a crash means silent loss. But because delete happens last, there is always a small dangerous window.</p>
+<p>Window one: the endpoint answers 200, then your worker crashes before deleting the message. The visibility timeout expires, another worker receives the same message, and delivers it again. Duplicate.</p>
+<p>Window two: the endpoint is slow. The worker is still waiting for a response when the visibility timeout expires. A second worker picks up the same message and delivers it. Now the first delivery finishes too. Duplicate — possibly two requests in flight at the same time.</p>
+<p>Window three: the worker crashes halfway through the POST. Nobody knows whether the endpoint processed anything. The message reappears and is retried. That retry may be necessary or duplicate; there is no way to know.</p>
+<p>This is not sloppy engineering. This is the price of surviving crashes. The broker is designed so a dead worker cannot take the message to the grave with it. The cost is that sometimes two living workers deliver the same package.</p>
+
+<h3>Timeouts: how long do you wait at the door?</h3>
+<p>A worker makes an HTTP POST and waits. But forever is not a real timeout. If an endpoint accepts the connection and then never responds, your worker is trapped like a courier standing at a door waiting for someone who fell asleep.</p>
+<p>You need two separate timeouts. The <strong>connect timeout</strong> is how long you wait to establish the connection at all — like how long you knock before deciding nobody can even hear you. The <strong>read timeout</strong> is how long you wait for the response after connecting — like how long you stand there after someone shouts "just a minute!"</p>
+<div class="card callout">
+  <span class="tag">New word: Connect vs read timeout</span>
+  <p>The <strong>connect timeout</strong> covers making the initial network connection. The <strong>read timeout</strong> covers waiting for bytes after the connection exists. A server can be reachable but frozen, so these fail in different ways and should usually be tuned separately.</p>
+</div>
+<p>Ten seconds total is a common starting point for webhooks. Webhooks are fast mail, not synchronous API calls. If a receiver cannot say "I got it" within a few seconds, the sender should stop waiting and schedule a retry. Receivers are supposed to accept quickly and process later — Part 7 is all about that.</p>
+
+<h3>Workers need boundaries too</h3>
+<p>A worker should not deliver unlimited messages at once. If one process opens ten thousand simultaneous HTTP connections, it will melt. So each worker has <strong>bounded concurrency</strong>: perhaps 20 or 100 deliveries in flight, no more.</p>
+<p>Workers also need polite funerals. When you deploy new code or scale down, the worker should stop pulling fresh messages but finish the deliveries already in flight. This is called <strong>graceful shutdown</strong>. Without it, every deployment creates a little burst of redeliveries because messages checked out by killed workers reappear.</p>
+<div class="card callout">
+  <span class="tag">New word: Graceful shutdown</span>
+  <p><strong>Graceful shutdown</strong> means stopping in two steps: first stop accepting new work, then finish or safely release the work you already hold. Like a shop closing the door to new customers but still serving the people already inside.</p>
+</div>
+
+<h3>Idempotency keys at intake</h3>
+<p>Duplicates do not only happen at the delivery side. They can happen before the package even enters the depot.</p>
+<p>Imagine the payment service creates event 123 and calls your intake API. Your intake stores it, but the network answer is lost. The payment service thinks intake failed and retries. Without protection, intake now stores event 123 twice and creates two deliveries.</p>
+<p>The fix is an <strong>idempotency key</strong>: the producer attaches a unique key, often the event ID itself. Intake remembers keys it has already accepted. If the same key arrives again, intake returns the original result instead of creating a second copy. One business event becomes one delivery batch, even if the producer retries.</p>
+<div class="card callout">
+  <span class="tag">New word: Idempotency key</span>
+  <p>An <strong>idempotency key</strong> is a unique label the client attaches to a request so the server can recognize retries. Like writing the same order number on every copy of a form: if the form is submitted twice, the office knows it is the same order, not two orders.</p>
+</div>
+
+<h3>Ordering reality</h3>
+<p>Receivers often ask: "Can you guarantee events arrive in order?" The honest answer is: not across the whole system, not if you want parallelism and retries.</p>
+<p>Why? Imagine event 1 fails and goes into a retry wait. Event 2 succeeds immediately. Event 2 arrives first. Or two workers deliver two events for the same tenant in parallel, and the slower one happens to be the earlier event. Parallelism and retries both scramble order.</p>
+<p>You can provide strong ordering per tenant by making each tenant single-file: one message at a time, no parallelism, no skipping. But that is expensive. One slow endpoint blocks all later events for that tenant, and throughput per tenant drops to one delivery at a time. Sometimes that is the right business choice. Often a better compromise is to include sequence numbers or timestamps so receivers can detect and repair ordering problems themselves.</p>
+
+<h3>Kafka-style versus SQS-style consumers</h3>
+<p>With SQS or RabbitMQ, individual messages are checked out and deleted after success. That naturally fits task processing. With Kafka or Kinesis, consumers usually read an ordered log and advance an offset — a bookmark saying how far they have read. That is wonderful for high-throughput streams, but awkward when message 17 fails and messages 18, 19, 20 succeed. Do you stop the whole partition? Skip 17? Copy it somewhere else?</p>
+<p>You can absolutely build webhook delivery on Kafka, and many companies do. But per-message retry, redelivery, and deletion are extra machinery you build on top. In an interview, say that clearly instead of reciting a tool name.</p>
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Store before enqueue.</strong> The event ledger is written durably before delivery work is handed out; memory-only intake is silent loss waiting for a crash.</li>
+    <li><strong>The broker hides checked-out messages.</strong> The visibility timeout lets a crashed worker's message reappear, which saves deliveries and creates duplicates.</li>
+    <li><strong>Delete only after success.</strong> Crashes in the tiny windows around success, timeout, and delete are the mechanical duplicate factories.</li>
+    <li><strong>Workers need timeouts, bounded concurrency, and graceful shutdown.</strong> Otherwise slow endpoints and deployments turn into self-inflicted damage.</li>
+    <li><strong>Ordering fights parallelism.</strong> Strong per-tenant ordering means single-file delivery; usually you expose sequence numbers and let receivers cope.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "At-least-once delivery begins with a durable write-ahead ledger, uses queue visibility timeouts so crashed workers cannot lose messages, and accepts duplicates as the unavoidable price of never dropping work. We delete messages only after successful delivery and design workers with strict timeouts, bounded concurrency, and graceful shutdown."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Where exactly do duplicates come from mechanically? Be specific, not philosophical.</summary>
+  <div class="answer">
+<p>Walk the conveyor belt. A worker receives a message and the broker hides it for the visibility timeout. Then reality interferes in one of three ways.</p><ul><li><strong>Success, then crash.</strong> The endpoint returns 200, but the worker dies before deleting the message. The timeout expires and another worker redelivers it.</li><li><strong>Slow endpoint.</strong> The endpoint takes longer than the visibility timeout. A second worker checks out the same message while the first worker is still waiting. Now two HTTP requests are in flight.</li><li><strong>Lost answer.</strong> The endpoint processed the event, but the response never reaches the worker. The worker schedules retry because it cannot distinguish this from no processing at all.</li></ul><p>Notice none of these require a bug. They are inherent to using redelivery as protection against crashes. If you can name these windows in an interview, you sound like someone who has operated the system, not just read a diagram.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Why use a visibility timeout instead of deleting the message as soon as a worker receives it?</summary>
+  <div class="answer">
+<p>Because receive-time delete creates silent loss. Picture the worker that receives the message and then crashes one millisecond later, before even opening the HTTP connection. If the broker deleted the message at receive time, the message is gone forever. Nobody else knows it existed in the queue.</p><p>The visibility timeout is a lease. The broker says, "You may borrow this message, but unless you explicitly return and tell me you finished, I will assume you died." That converts worker crashes into retries. It moves the failure mode from silent loss, which is unacceptable, toward duplication, which receivers can handle.</p><p>The trade-off is that the lease has a fixed length. If real work outlives the lease, another worker enters the story. You either tune the timeout, extend it while processing, or design around duplicates.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. Can you use Kafka instead of SQS-style queues? What changes?</summary>
+  <div class="answer">
+<p>Yes, but the consumer model changes. In SQS-style systems, each message is independently received and deleted. That maps naturally to delivery tasks: finish one, delete one, fail one, retry that one.</p><p>Kafka is a durable ordered log. Consumers usually read a partition in order and commit an offset — a bookmark. If one webhook delivery fails but later events in the same partition succeed, you cannot simply move the bookmark backward and forward per message without building extra machinery. You must choose: block the partition behind the failure, write failures to a retry topic, or track per-message state outside the offset.</p><p>Kafka gives you very strong throughput, replay, and durability. It does not give you per-message exponential backoff and independent acknowledgement for free. That is the nuanced answer: not "Kafka bad" or "SQS good", but different primitives requiring different machinery.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. A worker successfully delivers a webhook and receives 200 OK. Before it can delete the queue message, the worker crashes. What happens in a correctly designed at-least-once system?</p>
+  <ol>
+    <li>The message becomes visible again after the visibility timeout and may be delivered a second time.</li>
+    <li>The message is gone because delivery succeeded.</li>
+    <li>The broker automatically detects the successful HTTP response and deletes the message.</li>
+    <li>The endpoint must call the broker and cancel redelivery.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. An endpoint often takes 45 seconds to answer, but your visibility timeout is 30 seconds. What is the most likely outcome?</p>
+  <ol>
+    <li>Fewer duplicates, because workers finish before the timeout.</li>
+    <li>The endpoint receives fewer events because slow messages are deleted.</li>
+    <li>Healthy workers permanently block until the endpoint improves.</li>
+    <li>The same message is checked out by additional workers while the first delivery is still running, causing concurrent duplicate deliveries.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Which intake design is safest for preserving business events?</p>
+  <ol>
+    <li>Enqueue first, then write the event if the enqueue succeeds quickly.</li>
+    <li>Keep the event in worker memory until the endpoint answers.</li>
+    <li>Write the event durably first, then enqueue delivery work.</li>
+    <li>Write the event only after the first successful delivery.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; A.</strong> The broker cannot know about the HTTP 200; only the worker knew, and it crashed before deleting the message. This is exactly the visibility-timeout redelivery path. The option claiming the message disappeared forgets deletion never happened; broker-side detection of application success is not something the broker can know; and pushing cancellation responsibility to the endpoint reverses the design.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> A slow endpoint can outlive the lease even when the worker is healthy. After 30 seconds the broker puts the message back on the shelf, another courier picks it up, and now both couriers are at the same door. Fewer duplicates and deletion are the opposite of lease redelivery, and permanent worker blockage misunderstands the separate HTTP timeout.</p>
+    <p><strong>MCQ 3 &rarr; C.</strong> Write-ahead ordering means the ledger survives crashes before any risky handoff. Enqueueing first leaves a crash gap where the task exists but the event record does not; memory-only intake loses events with the process; and recording only after delivery makes undeliverable events invisible.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 2. Say "next" for Part 3: Retries.</p>
+</main>
+</body>
+</html>

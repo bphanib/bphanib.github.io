@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Gateway - Part 5: Rate Limiting Basics</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>API Gateway &mdash; Part 5</h1>
+<p class="sub">Rate Limiting Basics: the Token Bucket, why many gateways need one shared counter, and how a Redis Lua script keeps the count correct. About 10 minutes.</p>
+
+<!-- 1. ROADMAP -->
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: gateway, tenants, data plane vs control plane</li>
+  <li>Part 2 &mdash; Dynamic Routing: changing routes without a restart</li>
+  <li>Part 3 &mdash; L1 Token Validation: JWT, JWKS, and key rotation</li>
+  <li>Part 4 &mdash; L2 Token Validation: the Phantom Token pattern</li>
+  <li class="now">Part 5 &mdash; Rate Limiting Basics: Token Bucket + Redis Lua</li>
+  <li>Part 6 &mdash; Rate Limiting at Scale: local batch leasing</li>
+  <li>Part 7 &mdash; Noisy Neighbors: bulkhead isolation</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+</ul>
+
+<!-- 2. DEEP DIVE -->
+<h2>2. 10-Minute Deep Dive</h2>
+
+<h3>Why limit at all?</h3>
+<p><strong>Rate limiting</strong> means: each tenant may send only so many requests per second.</p>
+<p>Three reasons:</p>
+<ul>
+  <li><strong>Protect the system.</strong> A bug in one tenant's script should not knock everyone over.</li>
+  <li><strong>Be fair.</strong> One tenant should not eat the whole buffet.</li>
+  <li><strong>Sell plans.</strong> Free plan: 10 per second. Paid plan: 1,000 per second.</li>
+</ul>
+
+<h3>Start with a picture: the ticket bucket at a fair</h3>
+<p>At a fair, each family has a bucket of ride tickets.</p>
+<ul>
+  <li>The bucket holds at most <strong>100 tickets</strong>.</li>
+  <li>A helper drops in <strong>10 new tickets every second</strong>.</li>
+  <li>If the bucket is full, new tickets fall on the floor. They are lost.</li>
+  <li>Each ride costs one ticket.</li>
+  <li>No ticket? No ride. Wait for the helper.</li>
+</ul>
+<p>That is the <strong>Token Bucket</strong>. Each tenant has one bucket. Each request takes one token. An empty bucket means the gateway answers <code>429 Too Many Requests</code>.</p>
+
+<div class="card warn">
+  <span class="tag">Do not mix up two "tokens"</span>
+  <p>In Parts 3 and 4, a token was an ID badge (JWT). Here, a token is a ride ticket: a permit for one request. Same word, different thing.</p>
+</div>
+
+<h3>Only two numbers</h3>
+<table>
+  <tr><th>Number</th><th>Meaning</th><th>At the fair</th></tr>
+  <tr><td><strong>Capacity</strong> (100)</td><td>The biggest burst allowed at once</td><td>Size of the bucket</td></tr>
+  <tr><td><strong>Refill rate</strong> (10/sec)</td><td>The steady speed over a long time</td><td>How fast the helper adds tickets</td></tr>
+</table>
+<p>A <strong>burst</strong> is a sudden bunch of requests at once. Like a page that loads 30 images in one go. Real traffic is bursty. The token bucket allows a burst up to the capacity, and then holds you to the steady rate. This is why it is the most common choice.</p>
+
+<h3>Other ways, in one table</h3>
+<table>
+  <tr><th>Method</th><th>Idea</th><th>Weak point</th></tr>
+  <tr><td>Fixed window</td><td>Count per clock minute. Reset at :00</td><td>100 at 0:59 and 100 at 1:01 both pass. That is 200 in two seconds</td></tr>
+  <tr><td>Sliding window log</td><td>Keep the time of every request</td><td>Uses a lot of memory</td></tr>
+  <tr><td>Leaky bucket</td><td>Requests wait in line and leave at a fixed speed</td><td>No bursts. Adds waiting time</td></tr>
+  <tr><td><strong>Token bucket</strong></td><td>Spend saved tokens</td><td>Allows a burst (but only up to capacity)</td></tr>
+</table>
+
+<h3>The lazy refill trick</h3>
+<p>Do we need a helper who really adds tokens every second, for a million buckets? No. That would be a lot of wasted work.</p>
+<p>We store only two things per bucket: <strong>tokens left</strong> and <strong>the time we last looked</strong>. When a request comes, we do the math:</p>
+<pre>
+time passed  = now - last time
+tokens       = min(capacity, tokens + time passed x refill rate)
+</pre>
+<p>Think of a parking meter. Nobody sits there counting each minute. When you return, the machine looks at the two times and works out the bill.</p>
+<p>Example: 20 tokens left, last look was 3 seconds ago, rate is 10/sec. Now: 20 + 3 &times; 10 = 50 tokens.</p>
+
+<h3>Why one gateway's memory is not enough</h3>
+<p>We run many gateway servers. Say 20. If each keeps its own bucket for Acme:</p>
+<ul>
+  <li>Give each the full limit &rarr; Acme really gets <strong>20 times</strong> its limit.</li>
+  <li>Give each 1/20 of the limit &rarr; traffic is never spread evenly. One server rejects Acme while another has spare tokens.</li>
+</ul>
+<p>So the bucket must live in <strong>one shared place</strong> that all gateways use. That place is <strong>Redis</strong>, the fast in-memory database from Part 1.</p>
+<p>Think of 20 ticket windows at a stadium. They must all sell from one shared seat map. If each has its own paper list, seats get sold twice.</p>
+
+<h3>The race problem</h3>
+<p>Sharing brings a new bug. Say Acme has <strong>1 token</strong> left. Two gateways get a request at the same moment.</p>
+<pre>
+Gateway A: read tokens  -> 1
+Gateway B: read tokens  -> 1
+Gateway A: 1 is enough. Allow. Write 0.
+Gateway B: 1 is enough. Allow. Write 0.
+
+Result: 2 requests passed with 1 token.
+</pre>
+<p>This is a <strong>race condition</strong>: two workers act on the same old information. Like two cashiers who both sell the last seat, because each looked before the other wrote it down.</p>
+<p>The fix: "read, do the math, write" must be <strong>atomic</strong>. Atomic means it runs as one unbreakable step. Nobody can squeeze in between.</p>
+
+<h3>Redis Lua: one unbreakable step</h3>
+<p>Redis runs commands one at a time. And Redis lets you send a small program, written in a language called <strong>Lua</strong>. Redis runs the <strong>whole program as one step</strong>. Nothing else runs in the middle.</p>
+<p>Think of a bank vault that lets one person in at a time. You go in, lock the door, count, take, write the new total, and come out. Nobody can touch the money while you are inside.</p>
+
+<pre>
+-- KEYS[1] = the bucket, for example  rl:{acme}:orders
+-- ARGV    = capacity, refill rate per second, cost of this request
+local cap  = tonumber(ARGV[1])
+local rate = tonumber(ARGV[2])
+local cost = tonumber(ARGV[3])
+
+local t   = redis.call('TIME')              -- Redis' own clock
+local now = t[1] + t[2] / 1000000
+
+local b      = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
+local tokens = tonumber(b[1]) or cap        -- new bucket starts full
+local ts     = tonumber(b[2]) or now
+
+-- lazy refill
+tokens = math.min(cap, tokens + math.max(0, now - ts) * rate)
+
+local allowed = 0
+if tokens &gt;= cost then
+  tokens  = tokens - cost
+  allowed = 1
+end
+
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)
+redis.call('EXPIRE', KEYS[1], math.ceil(cap / rate) * 2)
+
+return { allowed, math.floor(tokens) }
+</pre>
+
+<p>You do not need to memorize this. Know these five ideas in it:</p>
+<ol>
+  <li><strong>Read, refill, check, write: all inside one script.</strong> So no race.</li>
+  <li><strong>One round trip.</strong> The gateway makes one call to Redis, not three.</li>
+  <li><strong>It uses Redis' clock, not the gateway's.</strong> Gateway clocks differ a little. A gateway whose clock runs ahead would "see" more time passed and hand out extra tokens. One clock for all removes this.</li>
+  <li><strong>A new bucket starts full.</strong> A tenant's first request should pass.</li>
+  <li><strong>The key expires when idle.</strong> A tenant who goes quiet should not use memory forever. The expiry time must be <strong>at least</strong> the time to fill the bucket (capacity &divide; rate). Then a deleted bucket and a full bucket mean the same thing.</li>
+</ol>
+
+<div class="card warn">
+  <span class="tag">Keep the script tiny</span>
+  <p>While a script runs, Redis can do nothing else. Remember: one person in the vault. So the script must be short and do a fixed amount of work. No loops over big lists.</p>
+</div>
+
+<h3>Which bucket? The key design</h3>
+<p>The bucket's name decides who shares it.</p>
+<pre>
+rl:{acme}                 one bucket for the whole tenant
+rl:{acme}:user:u42        one per user inside the tenant
+rl:{acme}:route:export    one per costly endpoint
+</pre>
+<p>Often you check more than one. Acme as a whole gets 1,000/sec, and each Acme user gets 50/sec. One wild user then cannot burn the whole company's limit.</p>
+<p>Check all the buckets <strong>in the same script</strong>, and take tokens only if <strong>all</strong> say yes. If not, you take a token from the user bucket, then the tenant bucket says no, and that user token is wasted.</p>
+<p class="muted">The curly braces <code>{acme}</code> matter when Redis is split over many servers (Redis Cluster). They tell Redis: "keep all keys with this same tag on the same server". A script can only touch keys that live together.</p>
+
+<h3>Not all requests cost the same</h3>
+<p>A small read is cheap. A big report export is heavy. So the <code>cost</code> can differ: a read takes 1 token, an export takes 20. Like a fair where the big roller coaster costs more tickets.</p>
+
+<h3>What the client sees</h3>
+<pre>
+HTTP/1.1 429 Too Many Requests
+Retry-After: 2
+</pre>
+<p><code>Retry-After</code> tells the client how many seconds to wait. Good clients obey it. Without it, clients retry at once and make the flood worse.</p>
+
+<h3>If Redis is down</h3>
+<p>Now the gateway cannot count. It has two choices:</p>
+<ul>
+  <li><strong>Fail open:</strong> let requests pass with no limit. Users are happy, but there is no protection.</li>
+  <li><strong>Fail closed:</strong> block all requests. Safe, but your whole API is down because a counter is down.</li>
+</ul>
+<p>For rate limiting, the usual answer is <strong>fail open, with a safety net</strong>: each gateway falls back to a simple limit in its own memory. It is rough, but it stops the worst floods.</p>
+<p>Compare with Parts 3 and 4: token checks <strong>fail closed</strong>. Letting in an unknown person is far worse than letting a known tenant go a bit over its limit.</p>
+
+<h3>What is still wrong</h3>
+<p>Every request now costs one trip to Redis. At 100,000 requests per second, that is 100,000 Redis calls per second. It adds delay, and Redis becomes the weak point. Part 6 fixes this.</p>
+
+<!-- 3. QUICK RECALL -->
+<h2>3. 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Token bucket</strong> = capacity (burst size) + refill rate (steady speed). Empty bucket &rarr; 429 with <code>Retry-After</code>.</li>
+    <li><strong>Lazy refill:</strong> store tokens + last time. Do the math when a request comes. No timers.</li>
+    <li><strong>Shared in Redis</strong>, because many gateways must count together.</li>
+    <li><strong>Lua script</strong> makes read-refill-check-write one atomic step. No race. One round trip. Uses Redis' clock.</li>
+    <li><strong>Redis down:</strong> fail open with a rough local limit. (Token checks fail closed.)</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "I use a token bucket per tenant stored in Redis, with a Lua script that refills lazily, checks, and deducts in one atomic step, so concurrent gateways cannot double-spend tokens. If Redis is unavailable, the limiter fails open to a coarse in-memory limit, because blocking all traffic is worse than briefly loose limits."
+  </div>
+</div>
+
+<!-- 4. FOLLOW-UP Q&A -->
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. Why a Lua script? Why not plain Redis commands, INCR, or a MULTI/EXEC transaction?</summary>
+  <div class="answer">
+    <ul>
+      <li><strong>Plain GET then SET</strong> has the race: two gateways read the same old value.</li>
+      <li><strong>INCR</strong> is atomic, but it can only add one. It works for a fixed window counter. A token bucket needs "read, compute with time, compare, write". INCR cannot do that.</li>
+      <li><strong>MULTI/EXEC</strong> runs commands together, but you cannot read a value in the middle and decide based on it. To make it work you add WATCH and retry when someone else changed the key. Under heavy traffic on one busy key, that means many retries.</li>
+      <li><strong>Lua</strong> does the read, the logic, and the write on the server, in one step and one network trip, with no retries.</li>
+    </ul>
+    <p>The price: Redis is blocked while the script runs. So I keep it short, with a fixed amount of work.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. Redis is down. Do you fail open or fail closed? Defend your choice.</summary>
+  <div class="answer">
+    <p>For rate limiting I fail open, but not wide open.</p>
+    <ul>
+      <li>If I fail closed, a counter outage becomes a full API outage for every tenant. The cure is worse than the illness.</li>
+      <li>If I fail fully open, a flood at that moment hits the backends with no guard.</li>
+      <li>So each gateway switches to a <strong>local bucket in memory</strong>, sized roughly as the tenant's limit divided by the number of gateways. It is not exact, but it holds the line.</li>
+      <li>I use a short timeout on Redis calls (a few milliseconds) and a circuit breaker, so a slow Redis does not slow every request.</li>
+      <li>The bulkheads from Part 7 are still there as a second wall.</li>
+    </ul>
+    <p>One exception: if the limit guards something costly or billed per call, like sending SMS, I fail closed for that route only.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. A tenant says: "My limit is 100 per second, but I sent 100 requests and some got 429." How can that be?</summary>
+  <div class="answer">
+    <p>A few real causes:</p>
+    <ul>
+      <li><strong>The bucket was not full.</strong> They had a burst a moment before. The bucket had, say, 40 tokens. "100 per second" is the refill speed, not a promise of 100 at any instant.</li>
+      <li><strong>A smaller bucket said no.</strong> The tenant limit was fine, but one user's limit or one route's limit was hit.</li>
+      <li><strong>Some requests cost more.</strong> Exports cost 20 tokens each.</li>
+      <li><strong>Their clients retried.</strong> Each retry is a new request and takes a token.</li>
+      <li><strong>Redis was down</strong> and the rough local limit was in use.</li>
+    </ul>
+    <p>To make this easy to answer, the gateway logs <strong>which</strong> limit said no, and returns headers that show the limit and what is left.</p>
+  </div>
+</details>
+
+<!-- 5. MCQs -->
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Capacity is 100. Refill rate is 10 per second. A tenant is silent for one hour. Then it sends 150 requests in the same instant. How many pass?</p>
+  <ol>
+    <li>150, because it saved up 36,000 tokens in the hour.</li>
+    <li>10, because the rate is 10 per second.</li>
+    <li>100, because the bucket stops filling at its capacity.</li>
+    <li>0, because the bucket key expired.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. The script uses each gateway's own clock instead of Redis' clock. Gateway B's clock is 5 seconds ahead of gateway A's. The rate is 10 per second. What is the effect?</p>
+  <ol>
+    <li>Requests through B can add up to about 50 tokens that were never earned.</li>
+    <li>Nothing. Lua scripts fix clock differences by themselves.</li>
+    <li>Gateway B's requests are always rejected.</li>
+    <li>Redis rejects the script because the times do not match.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. Capacity is 100. Rate is 10 per second. A developer sets the bucket key to expire after 5 idle seconds. A tenant empties its bucket, waits 5 seconds, and sends a burst. What happens?</p>
+  <ol>
+    <li>About 50 tokens are there, as expected.</li>
+    <li>The tenant is blocked, because a deleted key means zero tokens.</li>
+    <li>Redis returns an error for the missing key.</li>
+    <li>The key is gone, so the bucket is made new and full. The tenant gets 100 tokens when it earned only 50.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> The <code>min(capacity, ...)</code> in the refill math is the lid on the bucket. Extra tokens fall on the floor. So the burst is 100, and the other 50 get 429. D is a trap: the key may well have expired, but a missing bucket is treated as full, so the answer is still 100.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> When B handles a request, it thinks 5 more seconds have passed than really have. 5 &times; 10 = 50 free tokens. Then A's next request sees a "last time" in the future. This is why the script calls <code>redis.call('TIME')</code> and also guards with <code>math.max(0, now - ts)</code>.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> The script treats a missing key as a fresh, full bucket. After 5 seconds only 50 tokens were earned, but the tenant gets 100. A smart client could use this again and again to double its rate. The rule: the expiry time must be at least capacity &divide; rate. Here that is 10 seconds, and the script uses twice that to be safe.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 5. Next is Part 6: Rate Limiting at Scale (local batch leasing).</p>
+
+</main>
+</body>
+</html>
