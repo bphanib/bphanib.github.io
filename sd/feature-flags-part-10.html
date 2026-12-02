@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Part 10: Interview Execution - STAR and 5W and H</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Feature Flag Service &mdash; Part 10</h1>
+<p class="sub">Interview Execution: how to run this interview like a senior &mdash; clarifying with the five Ws and How, and answering probes in STAR shape. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: flags, config, and the pieces of the service</li>
+  <li>Part 2 &mdash; Flag Evaluation: rules, targeting, and percentage rollouts</li>
+  <li>Part 3 &mdash; Delivery: polling vs long-polling vs streaming (SSE, gRPC)</li>
+  <li>Part 4 &mdash; Streaming at Scale: fan-out, relays, and reconnect storms</li>
+  <li>Part 5 &mdash; Consistency vs Availability: what to promise and what to give up</li>
+  <li>Part 6 &mdash; Versioned Snapshots and Instant Rollback</li>
+  <li>Part 7 &mdash; Static Stability: working when the control plane is down</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+  <li class="now">Part 10 &mdash; Interview Execution: STAR + 5W&amp;H in Action</li>
+</ul>
+<h2>2. The 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two surgeons</h3>
+<p>Imagine two surgeons with identical hands and identical knowledge. The first walks in silently, picks up the scalpel, and starts. The team exchanges nervous glances &mdash; is this the right patient? the right knee?</p>
+<p>The second does something that looks slower: "Confirming this is patient X, left knee replacement. Everyone knows their role? If we see unexpected bleeding, here is the plan." Ninety seconds of talking. Then she starts, and the whole room moves as one.</p>
+<p>Hospitals measure this. The teams that narrate before acting have fewer disasters &mdash; not because they know more, but because they <strong>structure the performance</strong>. Your interview works exactly the same way.</p>
+<p>You have spent nine parts learning feature flags deeply: evaluation rules, streaming delivery, consistency trade-offs, versioned snapshots, static stability. This last part teaches nothing new about flags. It teaches how to perform what you know, so the interviewer sees the surgeon who narrates, not the one who grabs the scalpel.</p>
+
+<h3>Why execution beats knowledge</h3>
+<p>Here is what interviewers actually write in feedback: "strong structuring," "jumped in too fast," "hard to follow." Notice what is missing: almost nothing about whether you know what SSE or a percentage rollout is. Knowledge is your entry ticket. The grade comes from watching you work.</p>
+<p>Feature flags are the perfect topic for this, because the prompt sounds small &mdash; "it is just a config file, right?" &mdash; and the difference between junior and senior is almost entirely in the questions asked and the trade-offs narrated. Two frameworks carry the performance:</p>
+<ul>
+  <li><strong>5W&amp;H</strong> (Who, What, When, Where, Why, How) &mdash; the clarification engine for your first five minutes, before you draw a single box.</li>
+  <li><strong>STAR</strong> (Situation, Task, Action, Result) &mdash; the spine for every war story. Context in one breath, your specific responsibility, what <em>you</em> did technically, measurable result.</li>
+</ul>
+
+<div class="card callout">
+  <span class="tag">New word: Deceptively simple prompt</span>
+  <p>A <strong>deceptively simple prompt</strong> is one that sounds like a toy but hides hard distributed-systems problems. "Design a feature flag service" is the classic example: a junior hears "store some booleans," a senior hears "a globally distributed, low-latency, always-available config delivery system." Recognizing the hidden depth &mdash; and showing you recognize it &mdash; is itself a scored behavior.</p>
+</div>
+
+<h3>The 5W&amp;H clarification phase for "design a feature flag service"</h3>
+<p>The prompt arrives. Do not draw. Spend the first five minutes here. Know every question; ask the eight or so that matter most, in a natural voice.</p>
+
+<table>
+  <tr><th>W/H</th><th>Questions to ask for a feature flag service</th><th>Why it changes the design</th></tr>
+  <tr><td><strong>Who</strong></td><td>Who toggles flags &mdash; developers only, or also product managers and support staff? Who is targeted by flags &mdash; end users, accounts, devices? Do non-engineers need a safe UI with approvals?</td><td>Non-engineer operators mean audit logs, permissions, and guardrails become core features, not extras. Targeting accounts vs devices changes the evaluation key model entirely.</td></tr>
+  <tr><td><strong>What</strong></td><td>What does a flag control &mdash; boolean on/off, multivariate variants, config values like numbers and strings? What targeting rules: user attributes, percentage rollouts, both? What is at stake when a flag is wrong?</td><td>Booleans are simple; multivariate config with weighted rules is a small rules engine. If a wrong flag can leak data or break payments, instant rollback and versioned snapshots move from nice-to-have to central requirements.</td></tr>
+  <tr><td><strong>When</strong></td><td>When must a flag change take effect &mdash; instantly (kill switch for a bad deploy), or is a minute of delay fine? When are flags evaluated: at app startup, per request, continuously?</td><td>The kill-switch requirement is the single biggest architectural driver: it demands streaming or fast polling delivery, not a config file reloaded on deploy. Startup-only evaluation is a much simpler system.</td></tr>
+  <tr><td><strong>Where</strong></td><td>Where is evaluation done &mdash; inside client applications via SDK, server-side, or in a central evaluation service? Where in the world: one region or global edge? How many evaluations per second?</td><td>Client-side SDKs mean rules and targeting data ship to untrusted devices. Server-side keeps rules secret but adds a network dependency or an in-process SDK. Scale decides whether a central service is even possible &mdash; at millions of evaluations per second, evaluation must move into the application process.</td></tr>
+  <tr><td><strong>Why</strong></td><td>Why does the organization want flags &mdash; safer deploys (kill switches), experimentation (A/B tests), entitlements (paid tiers), or operational control? Which is primary?</td><td>Kill switches prioritize delivery speed and reliability. Experimentation prioritizes consistent assignment and analytics. Entitlements prioritize correctness and auditability. The same word "flag" means four different systems.</td></tr>
+  <tr><td><strong>How</strong></td><td>How consistent must evaluation be &mdash; must one user always get the same answer? How does the system behave when the flag service is down? How are flags cleaned up when no longer needed?</td><td>Consistency demands deterministic hashing, not random coin flips. The outage question forces the static-stability design: SDKs must boot from cached snapshots. The cleanup question is a sleeper &mdash; it reveals whether you understand flag debt, which experienced interviewers always probe.</td></tr>
+</table>
+
+<div class="card warn">
+  <span class="tag">Trap: treating evaluation latency as an afterthought</span>
+  <p>"How fast must flag evaluation be?" sounds dull, but it splits the design space. If evaluation must be sub-millisecond inside a hot request path, no network call to a flag service can ever be tolerated &mdash; rules must live in the application process via an SDK, and your real problem becomes <em>delivering</em> updates, not evaluating them. Most candidates design the wrong half of the system. Ask early and design the delivery problem; that is where the interesting engineering lives.</p>
+</div>
+
+<h3>The time-boxed answer structure</h3>
+<p>You have roughly 40-45 minutes. Here is the budget, including what to <strong>say out loud at each transition</strong>. The spoken sentences are not decoration &mdash; they are the performance.</p>
+
+<table>
+  <tr><th>Time</th><th>Phase</th><th>What you do</th><th>What you say out loud</th></tr>
+  <tr><td>0-5 min</td><td>Clarify</td><td>5W&amp;H questions; write down scale, evaluation placement, kill-switch requirement</td><td>"Before drawing anything: who operates the flags, where does evaluation happen, and how fast must a change propagate &mdash; is this a kill switch for bad deploys?" &rarr; close with: "Playing back what I heard: server-side SDK evaluation, 50 million evaluations per minute, kill switches propagate in seconds. Correct?"</td></tr>
+  <tr><td>5-15 min</td><td>High-level design</td><td>Draw the split: control plane (flag CRUD, audit) vs delivery path vs in-app SDK evaluation. Trace one flag change from toggle to effect</td><td>"The key structural insight: evaluation happens inside the application, so the hard problem is delivery. Three pieces &mdash; the control plane where humans toggle flags, the delivery pipeline that fans changes out, and the SDK holding a local copy. Then I will trace one kill-switch pull end to end."</td></tr>
+  <tr><td>15-25 min</td><td>Deep dives</td><td>Pick two or three: streaming vs polling delivery, deterministic targeting consistency, startup bootstrapping and static stability. Parts 2-7 pay off here</td><td>"Let me spend our time where the design actually fights back: how updates reach a hundred thousand SDKs in seconds without melting the servers, and how an app that boots while the flag service is down still evaluates correctly."</td></tr>
+  <tr><td>25-30+ min</td><td>Trade-offs &amp; failures</td><td>Consistency vs availability, reconnect storms, stale flags, flag debt</td><td>"Now the honest costs. Streaming gives speed but creates a reconnect-storm risk after any server restart &mdash; here is my mitigation. And the failure mode nobody puts on diagrams: flags that never get removed. Let me talk about the lifecycle, because that is where real systems rot."</td></tr>
+</table>
+
+<div class="card warn">
+  <span class="tag">Trap: the silent whiteboarder</span>
+  <p>Two minutes of silent drawing feels productive to you and sounds like a dead phone line to the interviewer. Narrate while you draw, even simple things: "I am putting the snapshot cache here because the SDK must boot when everything else is down." Silence is the number one way strong candidates collect weak reviews.</p>
+</div>
+
+<h3>Two STAR war stories for feature flags</h3>
+<p>When the interviewer probes "have you used flags in production?", pull a prepared story. Study the shape: context in one breath, your specific responsibility, concrete "I" actions, numbers in the result.</p>
+
+<h3>War story 1: the bad deploy saved by a kill switch</h3>
+<div class="card">
+  <p><strong>Situation.</strong> "At a fintech company, we shipped a rewrite of the transaction categorization engine, which touched how about 2 million users saw their spending history. We had wrapped the new engine in a feature flag defaulting to off, rolling out to 5% of users on a Tuesday morning."</p>
+  <p><strong>Task.</strong> "I had built the rollout plan and owned the flag configuration. Within an hour, support reported something odd: a small number of users saw duplicated transactions. My job was to decide fast whether this was the new engine, and if so stop it &mdash; the next rollout step, to 50%, was scheduled for that afternoon."</p>
+  <p><strong>Action.</strong> "I pulled error rates split by flag variant &mdash; exactly why we had tagged every request with its evaluation result in the logs. The data was unambiguous: 3% duplication on the new engine, zero on the old. The kill switch did its job: I flipped the flag off, and because our delivery was streaming rather than deploy-tied, every server stopped routing to the new engine in under ten seconds &mdash; no rollback deploy, no restart, no downtime. The duplicated transactions were display-layer only, so I wrote a one-off reconciliation script for the roughly 4,000 affected users rather than a risky migration. Then I spent two days finding the actual bug: a cursor-pagination edge case that re-fetched a page boundary. Because the blast radius had been capped at 5%, the fix shipped the next week behind the same flag and rolled out cleanly."</p>
+  <p><strong>Result.</strong> "Total exposure: two hours, capped at 5% of traffic, zero downtime. The comparison I use in retros: our previous categorization incident, before flag discipline, required a full rollback deploy taking forty-five minutes with a maintenance window. Afterward I wrote the rollout checklist requiring variant-tagged logging for every flagged launch, and it caught two more bad rollouts in the following year &mdash; both killed in minutes."</p>
+</div>
+
+<h3>War story 2: the stale-flag debt incident</h3>
+<div class="card">
+  <p><strong>Situation.</strong> "At a SaaS company, we had accumulated about 340 feature flags over four years, and nobody owned removing them. One afternoon a customer reported behavior matching no code path we could find: a checkout flow that should have been dead for two years was still executing for a slice of users."</p>
+  <p><strong>Task.</strong> "I took the investigation. The puzzle was real: the flag for that old flow no longer existed in the flag service &mdash; deleted during an admin UI cleanup a year earlier. Yet the code path was observably running."</p>
+  <p><strong>Action.</strong> "The root cause took a day to unravel, and it taught me more about flags than any book. Our SDKs were designed for static stability: when a flag is missing entirely, they fall back to the default in the code &mdash; which the original developer had set to 'on' during the launch rollout and never changed. So deleting the flag did not turn the feature off; it reverted every service to a hardcoded 'on' from two years ago. The fix had three parts. Immediately, I restored the flag set to 'off' to regain control. Then I changed our team convention: flag defaults in code must always be the safe value, and removal requires setting the flag explicitly off for two weeks first. The systemic piece: I built a report cross-referencing flags in the service with flags referenced in the codebase &mdash; fully rolled out but never cleaned, missing in code, missing in the service. We found 90 stale flags in the first pass."</p>
+  <p><strong>Result.</strong> "We burned down the debt over two quarters: 70 dead flags deleted, roughly 15,000 lines of dead code removed. 'Mysterious behavior' incidents dropped to zero in the following year, and the stale-flag report became a permanent dashboard in our monthly ops review. I also started saying a sentence in design reviews that stuck: 'a flag is a loan, and the interest compounds.'"</p>
+</div>
+
+<h3>Your own STAR template</h3>
+<p>Almost everyone has a flag-adjacent story: a risky launch, a rollback, a config mistake. Fill in one or two sentences per blank:</p>
+<div class="card">
+  <p><strong>Situation:</strong> "At ______, we were launching/changing ______, which affected about ______ users/requests."</p>
+  <p><strong>Task:</strong> "I was responsible for ______. The constraint or risk that made it hard was ______."</p>
+  <p><strong>Action:</strong> "I used/built ______ (the flag mechanism: rollout percentage, kill switch, variant logging, targeting rule). When ______ happened, I ______ (concrete steps, 'I' as the subject). The root cause turned out to be ______."</p>
+  <p><strong>Result:</strong> "The measurable outcome was ______ (exposure time, blast radius, downtime avoided, lines deleted). What permanently changed was ______."</p>
+</div>
+
+<div class="card warn">
+  <span class="tag">Trap: the royal "we"</span>
+  <p>"We rolled out, we fixed it, we decided" &mdash; the interviewer learns nothing about <em>you</em>. In the Action section, every sentence should have "I" as its subject. If a teammate did part of it, say so honestly and claim your specific slice. Interviewers are trained to probe exactly this: "what was <em>your</em> role in that?"</p>
+</div>
+
+<h3>Common follow-up probes, and how the frameworks shape the answers</h3>
+<p><strong>"How do you guarantee a user always gets the same variant?"</strong> The consistency probe. Answer as a mechanism, not a promise: deterministic hashing. "Evaluation must be a pure function of the user key and the flag version &mdash; hash the user ID with the flag key, map into 0-99, compare against the rollout percentage. Same input, same bucket, on any server, no coordination. When the percentage grows, users already in keep their bucket, so nobody flip-flops." Then the senior addition: "and I never use random assignment per request, because flipping mid-session breaks both the user experience and the experiment data."</p>
+<p><strong>"What happens at application startup when the flag service is unreachable?"</strong> The bootstrapping probe &mdash; static stability from Part 7. The layered answer: first, the SDK ships with safe compile-time defaults so the app can always boot. Second, it persists its last snapshot to local disk, so a restart uses the last known-good rules. Third, evaluation never blocks the request path on the network &mdash; the SDK evaluates locally and refreshes asynchronously. Close with the punchline: "the flag system is a control-plane dependency, and control-plane outages must never become data-plane outages."</p>
+<p><strong>"Flags sound like technical debt. How do you handle the lifecycle?"</strong> This probe is a gift &mdash; war story 2 territory. Structure it as prevention, detection, cleanup: prevention means every flag gets an owner and an expiry date at creation; detection means the cross-reference report between flag service and codebase; cleanup means deletion is two-step, off-first-then-remove, because of the default-value trap. If you have the stale-flag story, this is where you tell it.</p>
+<p><strong>"Client-side or server-side evaluation &mdash; which and why?"</strong> A pure trade-off narration. "Client-side gives instant evaluation offline and no server load, but ships your rules to devices you do not control &mdash; and you cannot revoke what is already out there. Server-side keeps rules secret and auditable but adds a runtime dependency. I default to server-side SDK evaluation &mdash; rules delivered to the server process, evaluated locally &mdash; no per-evaluation network hop, but rules stay on infrastructure I control. The exception is mobile, where there is no choice, and then I am careful about what targeting data I ship."</p>
+
+<h2>3. The 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Execution beats knowledge:</strong> the interview grades the colleague, not the encyclopedia. Narrate like the surgeon before the incision.</li>
+    <li><strong>5W&amp;H for flags:</strong> Who toggles and who is targeted, What flags control, When changes must propagate (kill-switch speed), Where evaluation happens and at what scale, Why flags exist, How consistent it must be and how the system survives its own outage.</li>
+    <li><strong>The key insight:</strong> evaluation must be local and sub-millisecond, so the real design problem is <em>delivery</em> of rule updates, not evaluation.</li>
+    <li><strong>Time budget:</strong> 5 clarify &rarr; 10 high-level (control plane, delivery, SDK) &rarr; 10 deep dives &rarr; 5+ trade-offs including flag debt, speaking a transition sentence at each step.</li>
+    <li><strong>STAR spine:</strong> one breath of context, your specific responsibility, concrete "I" actions, numbers in the result &mdash; never fabricate what you can frame honestly.</li>
+  </ul>
+  <div class="script">
+    Say this out loud: "Before I draw anything, two questions shape everything: where does evaluation happen &mdash; client, server, or in-app SDK &mdash; and how fast must a flag change propagate, because if this is a kill switch for bad deploys, delivery speed becomes the core design problem."
+  </div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. I have no production feature flag war story. What do I say when probed?</summary>
+  <div class="answer">
+    <p>Do not fabricate one. Fabricated stories collapse under the second follow-up &mdash; "what did the rollout percentages look like?" &mdash; and the credibility damage spreads to everything true you said before it.</p>
+    <p>The honest three-step pattern. First, own it: "I have not operated a flag service at scale." Second, pivot to the nearest true thing &mdash; almost everyone has one. Ever shipped a risky change gradually? Ever toggled config to disable a broken feature? That is flag logic: "We did not have a flag service, but when we migrated the billing flow, we did a manual version of exactly this &mdash; a config value and an allowlist." Third, show design-level judgment framed as what you <em>would</em> do: "The piece I would insist on is variant-tagged logging, because the point of a flag is lost if you cannot split metrics by variant." Honest adjacency plus real reasoning outscores polished fiction.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How long should clarification take before I start designing?</summary>
+  <div class="answer">
+    <p>Four to six minutes of a 45-minute interview. Below four, you have not surfaced the requirement that reshapes the architecture &mdash; for flags, the kill-switch propagation speed and evaluation placement. Above six, you are spending the time your deep dives need, and deep dives are where senior points are scored.</p>
+    <p>Two signs you are done: you can state the scale and propagation requirements in one breath, and the interviewer starts answering "your choice" to further questions. That is a polite instruction to move &mdash; obey it. Always close with an explicit playback: "Let me confirm what I heard" plus the numbers. The playback is itself a senior signal, mirroring how good engineers end requirement meetings.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What if the interviewer interrupts my planned structure?</summary>
+  <div class="answer">
+    <p>Follow them, always. An interruption is the interviewer telling you what they want to grade. Fighting it &mdash; "I will cover that later in trade-offs" &mdash; treats your plan as more important than your audience, which fails the colleague test.</p>
+    <p>The graceful pattern: answer fully, keep one mental bookmark on the interrupted thread, and at a natural pause offer the choice back &mdash; "want me to finish the delivery design, or keep going on consistency?" Either answer shows structure and adaptability. One refinement: if the interruption is answerable in one sentence, answer it in one sentence and bridge back &mdash; "short answer: deterministic hashing, and that is the foundation of the targeting design I was about to draw." Bridging is a skill; practice it out loud. Silent rehearsal does not transfer to the room; spoken rehearsal does.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Why is "design a feature flag service" a deceptively simple prompt?</p>
+  <ol>
+    <li>Because most interviewers do not understand feature flags well.</li>
+    <li>Because it sounds like storing booleans but is actually a low-latency, globally distributed config delivery system where delivery, not storage, is the hard problem.</li>
+    <li>Because boolean logic is mathematically complex.</li>
+    <li>Because there is no correct answer, so candidates cannot prepare.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. In the stale-flag war story, deleting the flag from the service turned the feature ON because:</p>
+  <ol>
+    <li>The flag service had a caching bug that reversed boolean values.</li>
+    <li>The SDKs were intentionally malicious-compliant.</li>
+    <li>The hardcoded in-code default from the original launch was "on", and a missing flag falls back to that default.</li>
+    <li>Percentage rollouts always default to 100% when the flag is missing.</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. What is the strongest way to answer "have you used feature flags in production?" when you have not?</p>
+  <ol>
+    <li>Describe a detailed fictional incident confidently, since interviewers cannot verify it.</li>
+    <li>Change the subject back to system design as quickly as possible.</li>
+    <li>Say you have not, then criticize companies that rely on flags as evidence you understand the trade-offs.</li>
+    <li>State honestly that you have not, pivot to the nearest true adjacent experience, and demonstrate design-level reasoning about what you would insist on.</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> The surface problem (store some booleans) is trivial, which is exactly the trap: candidates who accept it produce a junior design. The real system must deliver rule changes to tens of thousands of SDKs in seconds, survive its own outages, and evaluate in microseconds. Option A is false and arrogant. Option C confuses the rules engine with the system problem. Option D is defeatist and wrong &mdash; the prompt has clear senior-level structure, which is why it is asked.</p>
+    <p><strong>MCQ 2: C.</strong> The incident is a lesson in fallback chains: when a flag disappears, the SDK falls back to the default value written in the code, and the original developer had set that default to "on" during launch and never flipped it. Delete therefore did not mean off &mdash; it meant "whatever the code says." Option A invents a bug that was not in the story. Option B is nonsensical. Option D states a plausible-sounding rule that no real SDK follows &mdash; missing-flag behavior is the code default, not a percentage rule, which is exactly why the convention "defaults must be safe" matters.</p>
+    <p><strong>MCQ 3: D.</strong> Honesty plus adjacency plus reasoning preserves credibility while still demonstrating competence. Option A is the career-risk move: fabricated details collapse under follow-up probing, and interviewers are trained to probe exactly there. Option B signals evasion &mdash; neither experience nor reasoning. Option C is worse than silence: unprovoked criticism without experience reads as insecurity, and insults practices the interviewer's own company almost certainly uses.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 10 &mdash; the final part of this course. You now know the material AND how to perform it: go back to Part 1 and practice saying every recall script out loud in STAR shape.</p>
+
+</main>
+
+
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li,main pre{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play,main pre:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+.rm-toc{position:fixed;top:90px;right:18px;width:215px;z-index:9990;background:rgba(20,30,42,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,.15);border-radius:14px;padding:14px 14px 10px;max-height:calc(100vh - 200px);overflow-y:auto;font-size:13px;display:none}
+.rm-toc.rm-vis{display:block}
+.rm-toc::-webkit-scrollbar{width:4px}
+.rm-toc::-webkit-scrollbar-thumb{background:rgba(56,189,248,.25);border-radius:2px}
+.rm-toc-label{color:#64748b;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.rm-prog{height:4px;background:rgba(100,116,139,.25);border-radius:2px;overflow:hidden;margin-bottom:12px}
+.rm-prog i{display:block;height:100%;width:0%;background:#2dd4a8;border-radius:2px;transition:width .1s linear}
+.rm-toc-title{color:#e8eef4;font-size:15px;font-weight:700;margin-bottom:8px}
+.rm-toc a{display:block;color:#9fb0c2;text-decoration:none;padding:4px 8px;border-left:2px solid transparent;border-radius:0 6px 6px 0;line-height:1.35;transition:all .12s}
+.rm-toc a:hover{color:#e0f2fe;background:rgba(56,189,248,.08)}
+.rm-toc a.rm-l2{padding-left:20px;font-size:12px}
+.rm-toc a.rm-act{color:#2dd4a8;border-left-color:#2dd4a8;background:rgba(45,212,168,.08);font-weight:600}
+.rm-tocbtn{display:none;position:fixed;top:90px;right:16px;z-index:9991;width:38px;height:38px;align-items:center;justify-content:center;background:rgba(20,30,42,.85);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);padding:0}
+.rm-tocbtn svg{width:16px;height:16px;fill:#38bdf8}
+.rm-tocbtn:hover{border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.5)}
+@media (max-width:1290px){
+.rm-tocbtn{display:inline-flex}
+.rm-toc{display:block!important;transform:translateX(calc(100% + 30px));transition:transform .18s ease;right:10px;top:80px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.rm-toc.rm-open{transform:none}
+}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+bar.classList.add('rm-hidden');
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener rm-show';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+document.body.classList.add('rm-off');
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li, main pre'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('.rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  if(el.tagName==='PRE'){
+    var lines=clone.textContent.split('\n').filter(function(ln){
+      var t=ln.trim();
+      if(!t) return false;
+      var alnum=(t.match(/[a-z0-9]/gi)||[]).length;
+      return alnum>=3 && alnum/t.length>0.3;
+    });
+    return lines.join('. ')
+      .replace(/[=\-_+|<>`~#*\\\/\[\]{}()]{2,}/g,' ')
+      .replace(/\s+/g,' ').trim();
+  }
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var myEl=curEl, myToken=++speakToken;
+  var chunks=chunkText(t);
+  var ci=0, finished=false;
+  function finishElement(){
+    if(finished) return;
+    finished=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  function speakChunk(){
+    if(myToken!==speakToken||!playing) return;
+    if(ci>=chunks.length){ finishElement(); return; }
+    var u=new SpeechSynthesisUtterance(chunks[ci]);
+    var vname=voiceSel.value;
+    if(vname){
+      var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+      if(v) u.voice=v;
+    }
+    u.rate=parseFloat(rateSel.value)||1;
+    var done=false;
+    function next(){
+      if(done) return;
+      done=true;
+      if(myToken!==speakToken||!playing) return;
+      ci++;
+      speakChunk();
+    }
+    u.onend=next;
+    u.onerror=next;
+    u._rmNext=next;
+    lastUtterance=u;
+    speakStartedAt=Date.now();
+    synth.speak(u);
+  }
+  speakChunk();
+}
+function chunkText(t){
+  var pieces=t.match(/[^.!?;:\n]+[.!?;:]?\s*/g)||[t];
+  var out=[],cur='';
+  pieces.forEach(function(p){
+    if((cur+p).length<=180){ cur+=p; }
+    else{ if(cur.trim())out.push(cur); cur=p; }
+  });
+  if(cur.trim())out.push(cur);
+  var final=[];
+  out.forEach(function(p){
+    while(p.length>180){
+      var cut=p.lastIndexOf(' ',180);
+      if(cut<60)cut=180;
+      final.push(p.slice(0,cut));
+      p=p.slice(cut);
+    }
+    if(p.trim())final.push(p);
+  });
+  return final.length?final:[t];
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li, main pre');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* watchdog: recover from silent stalls and nudge long utterances */
+var lastUtterance=null, speakStartedAt=0, stallTicks=0;
+setInterval(function(){
+  if(!playing||paused){ stallTicks=0; return; }
+  if(synth.speaking){
+    stallTicks=0;
+    if(Date.now()-speakStartedAt>10000){
+      try{ synth.pause(); synth.resume(); speakStartedAt=Date.now(); }catch(e){}
+    }
+    return;
+  }
+  if(synth.pending) return;
+  stallTicks++;
+  if(stallTicks>=2 && lastUtterance && lastUtterance._rmNext){
+    var n=lastUtterance._rmNext;
+    lastUtterance=null;
+    stallTicks=0;
+    n();
+  }
+},2000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+
+/* ---------- on-this-page TOC + reading progress ---------- */
+(function buildToc(){
+  function init(){
+    var heads=Array.prototype.slice.call(document.querySelectorAll('main h2, main h3'));
+    if(heads.length<4) return;
+    var toc=document.createElement('nav');
+    toc.className='rm-toc rm-vis';
+    var html='<div class="rm-toc-label">Reading Progress</div><div class="rm-prog"><i></i></div>'
+      +'<div class="rm-toc-title">On This Page</div>';
+    var links=[];
+    heads.forEach(function(h,i){
+      if(!h.id) h.id='sec-'+i;
+      var lvl=h.tagName==='H3'?' rm-l2':'';
+      var txt=h.textContent.replace(/^¶\s*/,'').trim();
+      if(txt.length>38) txt=txt.slice(0,36)+'…';
+      html+='<a href="#'+h.id+'" data-h="'+h.id+'" class="'+lvl.trim()+'">'+txt+'</a>';
+    });
+    toc.innerHTML=html;
+    document.body.appendChild(toc);
+    /* expand/collapse toggle for smaller screens */
+    var tbtn=document.createElement('button');
+    tbtn.className='rm-tocbtn';
+    tbtn.title='On this page';
+    tbtn.innerHTML='<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>';
+    document.body.appendChild(tbtn);
+    tbtn.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      toc.classList.toggle('rm-open');
+    });
+    document.addEventListener('click',function(ev){
+      if(!toc.classList.contains('rm-open')) return;
+      if(ev.target.closest('.rm-toc, .rm-tocbtn')) return;
+      toc.classList.remove('rm-open');
+    });
+    links=Array.prototype.slice.call(toc.querySelectorAll('a'));
+    links.forEach(function(a){
+      a.addEventListener('click',function(ev){
+        ev.preventDefault();
+        var t=document.getElementById(a.getAttribute('data-h'));
+        if(t){
+          var y=t.getBoundingClientRect().top+window.pageYOffset-20;
+          window.scrollTo({top:y,behavior:'smooth'});
+          toc.classList.remove('rm-open');
+        }
+      });
+    });
+    var bar=toc.querySelector('.rm-prog i');
+    var ticking=false;
+    function onScroll(){
+      if(ticking) return;
+      ticking=true;
+      requestAnimationFrame(function(){
+        ticking=false;
+        var st=window.pageYOffset||document.documentElement.scrollTop;
+        var max=document.documentElement.scrollHeight-window.innerHeight;
+        bar.style.width=(max>0?Math.min(100,st/max*100):0)+'%';
+        var act=null;
+        heads.forEach(function(h){
+          if(h.getBoundingClientRect().top<=90) act=h.id;
+        });
+        if(!act&&heads.length)act=heads[0].id;
+        links.forEach(function(a){
+          a.classList.toggle('rm-act',a.getAttribute('data-h')===act);
+        });
+      });
+    }
+    window.addEventListener('scroll',onScroll,{passive:true});
+    onScroll();
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init);
+  }else{
+    init();
+  }
+})();
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Part 10: Interview Execution - STAR and 5W and H</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Job Scheduler &amp; Workflow Orchestrator &mdash; Part 10</h1>
+<p class="sub">Interview Execution: how to run this interview like a senior &mdash; clarifying with the five Ws and How, and answering probes in STAR shape. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: jobs, workflows, and why one machine's alarm clock fails</li>
+  <li>Part 2 &mdash; Delayed Execution: how to fire millions of timers at the right second</li>
+  <li>Part 3 &mdash; Leases and Heartbeats: recovering work when a worker dies mid-job</li>
+  <li>Part 4 &mdash; Idempotency: making a job safe to run twice</li>
+  <li>Part 5 &mdash; Durable Workflows: multi-step processes that survive any crash</li>
+  <li>Part 6 &mdash; Partition Scaling: spreading millions of jobs across many machines</li>
+  <li>Part 7 &mdash; Timeouts, Retries, and Sagas: the reliability details</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: Temporal, Step Functions, and how teams run them</li>
+  <li class="now">Part 10 &mdash; Interview Execution: STAR + 5W&amp;H in Action</li>
+</ul>
+<h2>2. The 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the cooking exam</h3>
+<p>Imagine two excellent cooks entering the same practical exam. Both know knife skills, sauces, timing, and food safety. The first cook hears "make dinner" and immediately starts chopping. Ten minutes later there are onions everywhere, a sauce with no main dish, three pans competing for one burner, and no idea what the examiner actually wanted. The second cook pauses for one minute. "How many people? Any allergies? How much time? Is this a tasting menu or family style? Can I use the oven?" Then she cooks in stages, narrates the timing, and reserves the last five minutes for plating and checking seasoning.</p>
+<p>The difference is not culinary knowledge. It is execution under observation.</p>
+<p>A workflow-orchestrator interview is the same exam. You already know the ingredients: durable timers, leases, heartbeats, idempotency, workflow histories, replay, partitions, retries, sagas, and compensation. The interviewer wants to see whether you can turn those ingredients into a coherent meal while the clock is running.</p>
+<p>Two frameworks keep you calm. <strong>5W&amp;H</strong> organizes your clarification questions before you draw. <strong>STAR</strong> organizes the production stories you tell when they ask, "Have you actually dealt with this?"</p>
+
+<div class="card callout">
+  <span class="tag">New word: 5W&amp;H</span>
+  <p><strong>5W&amp;H</strong> means Who, What, When, Where, Why, and How. In the first minutes of a design interview, it is your requirements engine: a disciplined way to discover scale, guarantees, and failure semantics before architecture.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: STAR</span>
+  <p><strong>STAR</strong> means Situation, Task, Action, Result. It turns a messy incident memory into a senior answer: context in one breath, your responsibility, the concrete technical actions you personally took, and the measurable result.</p>
+</div>
+
+<h3>Why execution beats knowledge</h3>
+<p>Here is the trap. Workflow systems have a beautiful vocabulary. A candidate can say "Temporal, durable execution, heartbeat, saga, exactly-once" and sound impressive for fifteen seconds. Then the interviewer asks, "What happens if a worker crashes after charging the card but before recording completion?" The vocabulary collapses into hand-waving.</p>
+<p>The interviewer is not trying to hire the person who memorized the most nouns. They are trying to hire the colleague who can run the incident. That colleague asks what kind of jobs exist before choosing machinery. They know the difference between a timer service and a multi-step workflow. They say out loud when they are simplifying. They treat failure cases as the design, not as awkward footnotes.</p>
+<p>Execution shows up in small behaviors: clarify whether jobs are one-shot, multi-step, human-waiting, or all three; choose explicit numbers when the interviewer will not; draw the durable store as memory because workers are replaceable; walk a crash through a side effect without flinching; close with tradeoffs instead of letting the clock expire. Knowledge is the pantry. Execution is cooking while someone watches.</p>
+
+<h3>The 5W&amp;H clarification phase for a scheduler and workflow orchestrator</h3>
+<p>The prompt sounds broad: <strong>"Design a distributed job scheduler and durable workflow orchestrator."</strong> The danger is that the phrase covers several different beasts. Sending one email tomorrow is not the same as coordinating a payment, inventory reservation, warehouse response, shipping booking, and refund compensation over three days.</p>
+<p>Your first five minutes should separate those beasts. Do not ask random questions. Use the question words as a map.</p>
+
+<table>
+  <tr><th>Question word</th><th>What it means here</th><th>Exact questions to ask</th></tr>
+  <tr><td><strong>Who</strong></td><td>Who submits and who executes?</td><td>1. Who submits work: internal microservices, external customers through an API, or both?<br>2. Are workers homogeneous, or do different teams and job types require isolated worker pools?<br>3. Do external systems or humans participate in workflows by sending signals or approvals?</td></tr>
+  <tr><td><strong>What</strong></td><td>What kind of work and side effects?</td><td>4. What job types dominate: CPU-heavy, IO-heavy, or short control-plane tasks?<br>5. Are jobs single-shot tasks, or multi-step durable workflows with state that must survive crashes?<br>6. What side effects exist &mdash; payments, inventory reservations, emails, machine provisioning &mdash; and are those operations naturally idempotent?<br>7. Are cancellation, pause, resume, and manual intervention required?</td></tr>
+  <tr><td><strong>When</strong></td><td>When must work fire?</td><td>8. What scale of timers should we expect: thousands, millions, or hundreds of millions waiting at once?<br>9. How precise is the fire time: exactly at the second, within seconds, or within minutes?<br>10. What latency is acceptable after a delayed job becomes due, at both normal load and peak load?</td></tr>
+  <tr><td><strong>Where</strong></td><td>Where do ordering and placement boundaries live?</td><td>11. Where does ordering matter: globally, per tenant, per account, per order, or not at all?<br>12. Are jobs regional, and do data-residency or disaster-recovery requirements constrain where state and workers live?</td></tr>
+  <tr><td><strong>Why</strong></td><td>Why does the business need durability?</td><td>13. Why is durable recovery required: because jobs are expensive, legally important, customer-visible, or tied to money movement?<br>14. Why not use a simple cron plus queue system: is the real need long-running state, visibility, retries, signals, or compensation?</td></tr>
+  <tr><td><strong>How</strong></td><td>How big, bursty, and failure-prone is it?</td><td>15. How many jobs start per second, how many run concurrently, and what is the duration distribution from milliseconds to days?<br>16. How should failure semantics work: retry forever, bounded retries, dead-lettering, compensation, or human review?</td></tr>
+</table>
+
+<p>That is sixteen questions, but you do not fire all sixteen. A good opening might use six: job types, workflow versus single-shot, scale, timer precision, ordering scope, and side-effect idempotency. If the answer is "mostly IO jobs, ten million active timers, per-order ordering, payments involved, some waits of weeks", you already know the shape: durable state, partitioned dispatch, leased workers, idempotent activities, workflow histories, and compensation.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: treating every job as the same job</span>
+  <p>A ten-millisecond cache-cleanup task, a video encode, a payment charge, and a manager approval that waits for a human are different animals. If you design one execution path for all of them without noticing the difference, the interviewer will assume you have never operated the real thing.</p>
+</div>
+
+<h3>The time-boxed answer structure</h3>
+<p>Think of the design round as four rehearsed movements. The exact minutes can flex, but the shape should not disappear.</p>
+
+<h3>Movement one: clarify, about five minutes</h3>
+<p>Open by telling the interviewer what you are doing and why:</p>
+<div class="script">"I will spend a few minutes separating single-shot scheduling from durable multi-step workflows, because timer scale, side effects, ordering, and recovery semantics lead to different designs. Then I will draw the end-to-end architecture and spend most of the time on crash recovery and tradeoffs."</div>
+<p>Write the numbers down. If the interviewer says "choose reasonable scale", do not panic. Say, "I will design for 5,000 new jobs per second, ten million outstanding timers, workers across three regions, job durations from milliseconds to days, and strong durability for workflow state."</p>
+
+<h3>Movement two: high-level design, about ten minutes</h3>
+<p>Change altitude clearly:</p>
+<div class="script">"Those constraints are enough for a first pass. I will draw the simplest durable architecture, and I will treat the persistent store as the source of truth while workers remain replaceable."</div>
+<p>Draw the broad machine: intake API, durable job and workflow store, timer index or partitions, dispatcher, ready queues, pull-based workers, leases and heartbeats, completion records, workflow history, retry and compensation logic, control plane, and observability. Do not dive into deterministic replay before the interviewer sees the basic skeleton.</p>
+
+<h3>Movement three: deep dives, about ten minutes</h3>
+<p>Signal the transition:</p>
+<div class="script">"The happy path is visible now. The design lives or dies in the failure paths, so I will walk a delayed job, a workflow step, a worker crash after a side effect, and a zombie worker one at a time."</div>
+<p>This is where you earn trust. Walk the lease expiration. Walk the heartbeat. Walk the atomic claim. Walk the idempotency key at the payment provider. Explain that a workflow is not just a row that says "step 3"; it is a durable history from which the system can reconstruct what has happened and what remains.</p>
+
+<h3>Movement four: tradeoffs and failures, about five minutes</h3>
+<p>Do not let the ending happen to you. Create it:</p>
+<div class="script">"I will use the last few minutes to make the tradeoffs explicit: lease length versus recovery speed, strict ordering versus parallelism, push versus pull dispatch, durable workflow power versus operational complexity, and exactly-once effects versus practical idempotency."</div>
+<p>This final movement is the difference between a drawing and a design. Short leases detect death quickly but produce false takeover during garbage-collection pauses. Strict ordering simplifies reasoning but destroys parallel throughput. Pull dispatch self-load-balances but adds worker polling complexity. Sagas protect business correctness but require carefully ordered compensation.</p>
+
+<h3>STAR war story one: the worker that crashed after charging the card</h3>
+<p><strong>Situation:</strong> At a subscription company I worked on a billing workflow that charged a card, created an invoice, granted entitlement, and sent a receipt. One afternoon a worker crashed after the payment provider confirmed a charge but before recording activity completion, so the lease expired and a replacement worker prepared to charge the customer again.</p>
+<p><strong>Task:</strong> I owned the billing workflow recovery path, so my responsibility was to prevent duplicate customer charges while still allowing the workflow to finish automatically.</p>
+<p><strong>Action:</strong> I first reconstructed the exact order of events from provider logs, workflow history, and worker lease records. The central fix was a stable idempotency key derived from the workflow ID and activity attempt, so a retried charge returned the original provider result instead of creating another charge. I also added reconciliation for ambiguous cases and changed the runbook so operators never manually retried a workflow before checking the provider ledger.</p>
+<p><strong>Result:</strong> We found fourteen ambiguous executions during the incident review and confirmed only one duplicate attempt, which was refunded before the customer noticed. In the following quarter duplicate-charge alerts dropped from about one per week to zero, and recovery time fell from hours of manual inspection to under ten minutes.</p>
+<p>Notice the spine: dangerous moment, ownership, mechanism, numbers.</p>
+
+<h3>STAR war story two: the zombie worker split-brain incident</h3>
+<p><strong>Situation:</strong> In a distributed batch system, a worker processing a large pricing job paused for ninety seconds because of a stop-the-world garbage-collection pause and network congestion. Its thirty-second lease expired, the scheduler reassigned the job, and the original worker woke up still believing it owned the work while the replacement was already active.</p>
+<p><strong>Task:</strong> I was responsible for job correctness, and I had to stop two workers from concurrently committing output while preserving fast recovery from genuine crashes.</p>
+<p><strong>Action:</strong> I treated the issue as split brain rather than as a simple retry bug. First I added fencing tokens: every lease claim received a monotonically increasing token, and the result store rejected writes from older tokens even if the old worker still felt healthy. I also changed commit logic so output was staged and committed atomically only after a final ownership check, then tuned lease length using observed p99 pause data.</p>
+<p><strong>Result:</strong> The next simulated pause test produced two active workers for a few seconds but only one accepted commit, so correctness held even before detection was perfect. Duplicate output incidents dropped to zero over the next six months, recovery from true crashes still happened within about forty-five seconds, and the team learned that leases reduce concurrency while fencing enforces correctness.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Fencing token</span>
+  <p>A <strong>fencing token</strong> is a monotonically increasing ownership number issued when work is claimed. The downstream store accepts writes only from the newest token, so an old zombie worker cannot commit after losing ownership. A lease suspects; a fence enforces.</p>
+</div>
+
+<h3>Your STAR template: fill it with your own history</h3>
+<p>Before the interview, write two real stories in this shape. Keep them short enough that you can survive interruption.</p>
+<div class="card">
+  <p><strong>Situation:</strong> "In <em>[system/company]</em>, we processed <em>[jobs/workflows/volume]</em>. During <em>[incident or change]</em>, <em>[worker/timer/failure]</em> caused <em>[measurable wrong behavior]</em>."</p>
+  <p><strong>Task:</strong> "I owned <em>[specific correctness/reliability area]</em>, so I needed to <em>[prevent/recover/restore]</em> without <em>[losing work/duplicating money movement/stopping all throughput]</em>."</p>
+  <p><strong>Action:</strong> "I first established facts from <em>[logs/history/lease records/metrics]</em>. Then I changed <em>[lease/idempotency/fencing/replay/compensation mechanism]</em>, protected the side effect through <em>[key/token/atomic commit]</em>, and verified recovery using <em>[test/replay/shadow run]</em>."</p>
+  <p><strong>Result:</strong> "Within <em>[time]</em>, <em>[metric]</em> improved from <em>[before]</em> to <em>[after]</em>. The lasting fix was <em>[mechanism/runbook/test]</em>, and later incidents showed <em>[smaller measurable impact]</em>."</p>
+</div>
+<p>If you have not operated Temporal or a custom scheduler, do not pretend. Use a true background-job, queue-consumer, cron, payment, or batch incident and say exactly what it was.</p>
+
+<h3>Common follow-up probes, and how the frameworks shape the answers</h3>
+<p><strong>"Explain the zombie worker problem."</strong> Start with the time gap. Failure detection cannot distinguish slow from dead, so a lease may expire while the original worker is merely paused. The replacement starts, and now two workers believe they own the same job. Leases reduce the probability; fencing tokens and conditional writes prevent the dangerous commit. That one sentence &mdash; lease reduces, fencing enforces &mdash; sounds like production experience.</p>
+<p><strong>"Why must workflow replay be deterministic?"</strong> Durable execution reconstructs state by replaying history. If workflow code calls random values, wall-clock time, or changing external APIs directly, replay can choose a different path and corrupt the meaning of history. Deterministic workflow code plus side-effecting activities is the usual boundary.</p>
+<p><strong>"How do you order saga compensation?"</strong> Compensation runs in reverse order of completed forward steps. If you charged payment, reserved inventory, and booked shipment, you cancel shipment, release inventory, then refund payment. But never make it a slogan: some steps are not reversible, some need customer approval, and compensation itself can fail, so durable state must record compensation progress too.</p>
+<p><strong>"Why not exactly-once execution?"</strong> You can make state transitions effectively once inside one database, but external effects cross trust boundaries. The worker might execute the effect and crash before recording completion. The correct answer is at-least-once execution attempts, idempotent side effects, durable correlation identifiers, and reconciliation for ambiguity.</p>
+<p><strong>"Have you dealt with this in production?"</strong> This is a STAR door opening. Do not give another architecture lecture. Give the incident spine: what broke, what you owned, what mechanism you changed, what improved.</p>
+
+<h2>3. The 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Execution is the exam:</strong> clarify, structure, narrate, and close; do not merely recite scheduler vocabulary.</li>
+    <li><strong>5W&amp;H for workflows:</strong> who submits, what job types and side effects, when timers fire, where ordering or regions matter, why durability is needed, and how scale plus failure semantics shape the design.</li>
+    <li><strong>The clock:</strong> about five minutes clarify, ten minutes high-level design, ten minutes crash-path deep dives, five minutes tradeoffs.</li>
+    <li><strong>STAR spine:</strong> measurable situation, your ownership, concrete mechanism-level actions, numeric result.</li>
+    <li><strong>Topic probes:</strong> zombie workers, leases versus fencing, deterministic replay, idempotent payment activities, and reverse-order saga compensation.</li>
+  </ul>
+  <div class="script">Say this out loud: "Before drawing, I will clarify whether this is single-shot scheduling, durable multi-step orchestration, or both, plus timer scale, job duration, ordering scope, side effects, and failure semantics. I will treat the durable store and history as the memory, use leased pull-based workers for execution, and make external effects safe through idempotency, fencing, retries, and compensation."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. What if I have no production war story about workflows?</summary>
+  <div class="answer">
+    <p>Do not fabricate one. A false story collapses quickly when the interviewer asks how the lease was implemented, which metric moved, or who approved the rollback.</p>
+    <p>Use honest reframing. Perhaps you have operated cron jobs, queue consumers, background workers, payment retries, or batch pipelines even if you never owned a full orchestrator. Say, "I have not run a durable workflow platform in production, but I owned a retrying worker fleet where the same crash-after-side-effect problem appeared." Then answer in STAR form using your real scope.</p>
+    <p>If you truly have nothing close, say so and switch explicitly to design-level reasoning: "I do not have that production experience, but here is how I would reason through it." Use measurement, ownership boundaries, idempotency, fencing, and verification. An honest hypothetical is weaker than a real story, but far stronger than a detected lie.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How long should clarification take in this interview?</summary>
+  <div class="answer">
+    <p>About five minutes in a forty-five minute round, with seven as the uncomfortable upper bound. Shorter rounds get three or four minutes.</p>
+    <p>The moment you know the job mix, durability need, scale, timer precision, ordering scope, and side-effect semantics, you have enough for a first pass. Say that out loud: "I have enough to draw the core architecture, and I will mark remaining assumptions as I go."</p>
+    <p>Do not keep asking because silence feels safe. Endless clarification can become a way to avoid commitment. Senior engineers ask enough to choose a direction, then expose assumptions while moving.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What if the interviewer interrupts while I am explaining the architecture?</summary>
+  <div class="answer">
+    <p>Answer the interruption directly. If they ask, "What happens when the worker dies?" they are inviting you into the important part, not attacking your plan.</p>
+    <p>Give the failure answer with structure: observe, ownership, recovery, duplicate protection, and correctness boundary. Then reconnect: "That covers lease expiry and fencing; should I continue with workflow replay, or return to the high-level timer path?"</p>
+    <p>The worst response is irritation or rigidly saying, "I will get to that later." The second worst is chasing the interruption so hard that you never finish a coherent thought. Adapt, answer, bridge back.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. Which clarification question most strongly separates a simple job scheduler from a durable workflow orchestrator?</p>
+  <ol>
+    <li>"Which programming language will the workers use?"</li>
+    <li>"Will jobs run in the cloud or on premises?"</li>
+    <li>"Are executions single-shot tasks, or multi-step processes whose state must survive crashes and waits?"</li>
+    <li>"Do you prefer cron syntax or a user interface?"</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. In a STAR story about a worker crashing after charging a payment, which is the strongest <strong>Result</strong>?</p>
+  <ol>
+    <li>"Duplicate charge alerts dropped from about one per week to zero, and recovery time fell from hours of manual inspection to under ten minutes."</li>
+    <li>"Everyone felt much better about the system after the incident ended."</li>
+    <li>"The workflow eventually completed because another worker picked it up."</li>
+    <li>"We documented that workers should try not to crash in the future."</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. A paused worker loses its lease, wakes up, and continues writing output while a replacement worker is active. What is the best correctness answer?</p>
+  <ol>
+    <li>"Use a longer lease, because sufficiently long leases make split brain impossible."</li>
+    <li>"Use heartbeats only, because heartbeats prove the worker is correct."</li>
+    <li>"Use exactly-once execution, so the duplicate work cannot happen."</li>
+    <li>"Use fencing tokens and conditional commits so the store rejects writes from the older owner even while both workers are briefly active."</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; C.</strong> C attacks the central architectural boundary: durable multi-step state versus simple task execution. A matters operationally but rarely changes the core correctness model. B affects deployment, not whether timers, histories, replay, and compensation are needed. D is user-interface detail unless scheduling semantics themselves are the product.</p>
+    <p><strong>MCQ 2 &rarr; A.</strong> A is measurable and connects the engineering change to operational outcomes. B is emotion without evidence. C is only the system behaving as expected and does not explain your contribution. D is not a result at all; it is wishful thinking and does not address the distributed-systems cause.</p>
+    <p><strong>MCQ 3 &rarr; D.</strong> D recognizes that leases are probabilistic ownership, while fencing enforces correctness at the commit boundary. A can reduce false takeover but cannot eliminate pauses or network ambiguity. B detects liveness but says nothing about stale writes. C names an impossible guarantee for external effects; the practical answer is idempotency plus fencing and reconciliation.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 10 &mdash; the final part of this course. You now know the material AND how to perform it: go back to Part 1 and practice saying every recall script out loud in STAR shape.</p>
+
+</main>
+
+
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li,main pre{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play,main pre:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+.rm-toc{position:fixed;top:90px;right:18px;width:215px;z-index:9990;background:rgba(20,30,42,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,.15);border-radius:14px;padding:14px 14px 10px;max-height:calc(100vh - 200px);overflow-y:auto;font-size:13px;display:none}
+.rm-toc.rm-vis{display:block}
+.rm-toc::-webkit-scrollbar{width:4px}
+.rm-toc::-webkit-scrollbar-thumb{background:rgba(56,189,248,.25);border-radius:2px}
+.rm-toc-label{color:#64748b;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.rm-prog{height:4px;background:rgba(100,116,139,.25);border-radius:2px;overflow:hidden;margin-bottom:12px}
+.rm-prog i{display:block;height:100%;width:0%;background:#2dd4a8;border-radius:2px;transition:width .1s linear}
+.rm-toc-title{color:#e8eef4;font-size:15px;font-weight:700;margin-bottom:8px}
+.rm-toc a{display:block;color:#9fb0c2;text-decoration:none;padding:4px 8px;border-left:2px solid transparent;border-radius:0 6px 6px 0;line-height:1.35;transition:all .12s}
+.rm-toc a:hover{color:#e0f2fe;background:rgba(56,189,248,.08)}
+.rm-toc a.rm-l2{padding-left:20px;font-size:12px}
+.rm-toc a.rm-act{color:#2dd4a8;border-left-color:#2dd4a8;background:rgba(45,212,168,.08);font-weight:600}
+.rm-tocbtn{display:none;position:fixed;top:90px;right:16px;z-index:9991;width:38px;height:38px;align-items:center;justify-content:center;background:rgba(20,30,42,.85);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);padding:0}
+.rm-tocbtn svg{width:16px;height:16px;fill:#38bdf8}
+.rm-tocbtn:hover{border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.5)}
+@media (max-width:1290px){
+.rm-tocbtn{display:inline-flex}
+.rm-toc{display:block!important;transform:translateX(calc(100% + 30px));transition:transform .18s ease;right:10px;top:80px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.rm-toc.rm-open{transform:none}
+}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+bar.classList.add('rm-hidden');
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener rm-show';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+document.body.classList.add('rm-off');
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li, main pre'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('.rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  if(el.tagName==='PRE'){
+    var lines=clone.textContent.split('\n').filter(function(ln){
+      var t=ln.trim();
+      if(!t) return false;
+      var alnum=(t.match(/[a-z0-9]/gi)||[]).length;
+      return alnum>=3 && alnum/t.length>0.3;
+    });
+    return lines.join('. ')
+      .replace(/[=\-_+|<>`~#*\\\/\[\]{}()]{2,}/g,' ')
+      .replace(/\s+/g,' ').trim();
+  }
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var myEl=curEl, myToken=++speakToken;
+  var chunks=chunkText(t);
+  var ci=0, finished=false;
+  function finishElement(){
+    if(finished) return;
+    finished=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  function speakChunk(){
+    if(myToken!==speakToken||!playing) return;
+    if(ci>=chunks.length){ finishElement(); return; }
+    var u=new SpeechSynthesisUtterance(chunks[ci]);
+    var vname=voiceSel.value;
+    if(vname){
+      var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+      if(v) u.voice=v;
+    }
+    u.rate=parseFloat(rateSel.value)||1;
+    var done=false;
+    function next(){
+      if(done) return;
+      done=true;
+      if(myToken!==speakToken||!playing) return;
+      ci++;
+      speakChunk();
+    }
+    u.onend=next;
+    u.onerror=next;
+    u._rmNext=next;
+    lastUtterance=u;
+    speakStartedAt=Date.now();
+    synth.speak(u);
+  }
+  speakChunk();
+}
+function chunkText(t){
+  var pieces=t.match(/[^.!?;:\n]+[.!?;:]?\s*/g)||[t];
+  var out=[],cur='';
+  pieces.forEach(function(p){
+    if((cur+p).length<=180){ cur+=p; }
+    else{ if(cur.trim())out.push(cur); cur=p; }
+  });
+  if(cur.trim())out.push(cur);
+  var final=[];
+  out.forEach(function(p){
+    while(p.length>180){
+      var cut=p.lastIndexOf(' ',180);
+      if(cut<60)cut=180;
+      final.push(p.slice(0,cut));
+      p=p.slice(cut);
+    }
+    if(p.trim())final.push(p);
+  });
+  return final.length?final:[t];
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li, main pre');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* watchdog: recover from silent stalls and nudge long utterances */
+var lastUtterance=null, speakStartedAt=0, stallTicks=0;
+setInterval(function(){
+  if(!playing||paused){ stallTicks=0; return; }
+  if(synth.speaking){
+    stallTicks=0;
+    if(Date.now()-speakStartedAt>10000){
+      try{ synth.pause(); synth.resume(); speakStartedAt=Date.now(); }catch(e){}
+    }
+    return;
+  }
+  if(synth.pending) return;
+  stallTicks++;
+  if(stallTicks>=2 && lastUtterance && lastUtterance._rmNext){
+    var n=lastUtterance._rmNext;
+    lastUtterance=null;
+    stallTicks=0;
+    n();
+  }
+},2000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+
+/* ---------- on-this-page TOC + reading progress ---------- */
+(function buildToc(){
+  function init(){
+    var heads=Array.prototype.slice.call(document.querySelectorAll('main h2, main h3'));
+    if(heads.length<4) return;
+    var toc=document.createElement('nav');
+    toc.className='rm-toc rm-vis';
+    var html='<div class="rm-toc-label">Reading Progress</div><div class="rm-prog"><i></i></div>'
+      +'<div class="rm-toc-title">On This Page</div>';
+    var links=[];
+    heads.forEach(function(h,i){
+      if(!h.id) h.id='sec-'+i;
+      var lvl=h.tagName==='H3'?' rm-l2':'';
+      var txt=h.textContent.replace(/^¶\s*/,'').trim();
+      if(txt.length>38) txt=txt.slice(0,36)+'…';
+      html+='<a href="#'+h.id+'" data-h="'+h.id+'" class="'+lvl.trim()+'">'+txt+'</a>';
+    });
+    toc.innerHTML=html;
+    document.body.appendChild(toc);
+    /* expand/collapse toggle for smaller screens */
+    var tbtn=document.createElement('button');
+    tbtn.className='rm-tocbtn';
+    tbtn.title='On this page';
+    tbtn.innerHTML='<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>';
+    document.body.appendChild(tbtn);
+    tbtn.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      toc.classList.toggle('rm-open');
+    });
+    document.addEventListener('click',function(ev){
+      if(!toc.classList.contains('rm-open')) return;
+      if(ev.target.closest('.rm-toc, .rm-tocbtn')) return;
+      toc.classList.remove('rm-open');
+    });
+    links=Array.prototype.slice.call(toc.querySelectorAll('a'));
+    links.forEach(function(a){
+      a.addEventListener('click',function(ev){
+        ev.preventDefault();
+        var t=document.getElementById(a.getAttribute('data-h'));
+        if(t){
+          var y=t.getBoundingClientRect().top+window.pageYOffset-20;
+          window.scrollTo({top:y,behavior:'smooth'});
+          toc.classList.remove('rm-open');
+        }
+      });
+    });
+    var bar=toc.querySelector('.rm-prog i');
+    var ticking=false;
+    function onScroll(){
+      if(ticking) return;
+      ticking=true;
+      requestAnimationFrame(function(){
+        ticking=false;
+        var st=window.pageYOffset||document.documentElement.scrollTop;
+        var max=document.documentElement.scrollHeight-window.innerHeight;
+        bar.style.width=(max>0?Math.min(100,st/max*100):0)+'%';
+        var act=null;
+        heads.forEach(function(h){
+          if(h.getBoundingClientRect().top<=90) act=h.id;
+        });
+        if(!act&&heads.length)act=heads[0].id;
+        links.forEach(function(a){
+          a.classList.toggle('rm-act',a.getAttribute('data-h')===act);
+        });
+      });
+    }
+    window.addEventListener('scroll',onScroll,{passive:true});
+    onScroll();
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init);
+  }else{
+    init();
+  }
+})();
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

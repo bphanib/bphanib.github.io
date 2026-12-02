@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Part 17: Interview Execution - STAR and 5W and H</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Agentic AI &amp; RAG Systems &mdash; Part 17</h1>
+<p class="sub">Interview Execution: how to run this interview like a senior &mdash; clarifying with the five Ws and How, and answering probes in STAR shape. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Tokens, Context Windows, and Cost</li>
+  <li>Part 2 &mdash; Vector Databases and ANN Search: embeddings, HNSW, similarity metrics</li>
+  <li>Part 3 &mdash; Chunking Strategies: fixed, recursive, structural, and semantic splitting</li>
+  <li>Part 4 &mdash; HyDE and Query Transformation: fake answers that find real ones</li>
+  <li>Part 5 &mdash; Multilingual and Cross-Language RAG</li>
+  <li>Part 6 &mdash; Multimodal RAG and ColPali: tables, scans, charts, and visual retrieval</li>
+  <li>Part 7 &mdash; GraphRAG and Vectorless Retrieval: multi-hop reasoning without vectors</li>
+  <li>Part 8 &mdash; Scaling RAG: 10 million documents, 2-second answers, small storage bills</li>
+  <li>Part 9 &mdash; Debugging RAG: wrong answers and slow answers</li>
+  <li>Part 10 &mdash; RAG Evaluation and the Demo-to-Production Gap</li>
+  <li>Part 11 &mdash; Workflows vs Agents and Multi-Agent Design</li>
+  <li>Part 12 &mdash; Agentic RAG and Agent Memory</li>
+  <li>Part 13 &mdash; The AI Harness: Design Principles, MCP, Skills, and A2A</li>
+  <li>Part 14 &mdash; Multi-Agent Conflict Resolution</li>
+  <li>Part 15 &mdash; Security: Prompt Injection, Guardrails, and Multi-Tenant Isolation</li>
+  <li>Part 16 &mdash; Governance, Observability, Deployment, and Frameworks</li>
+  <li class="now">Part 17 &mdash; Interview Execution: STAR + 5W&amp;H in Action</li>
+</ul>
+<h2>2. The 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two chess players, same openings</h3>
+<p>Imagine two chess players who have memorized the exact same opening book. The first plays confidently, in order, narrating the plan. The second knows all the same moves but plays them in a jittery random order, hesitates two minutes before the obvious first move, and blurts a random fact about the Sicilian Defense when asked why they castled. Same knowledge &mdash; completely different outcomes. The first looks like someone you would want on your team; the second looks like someone who read a book last night.</p>
+<p>That is exactly what happens in AI system design interviews. By now you know chunking strategies, HNSW indexes, HyDE, reranking, evaluation harnesses, and why agents are usually overkill. So does every other prepared candidate. What separates you is <strong>execution</strong>: the questions you ask before drawing a single box, the order in which you build the pipeline, and the shape of the stories you tell when they probe for production scars.</p>
+
+<div class="card callout">
+  <span class="tag">New word: STAR</span>
+  <p><strong>STAR</strong> is a shape for answering behavioral probes: <strong>Situation</strong> (the context, in one breath), <strong>Task</strong> (your specific responsibility), <strong>Action</strong> (what you personally did, concrete and technical), <strong>Result</strong> (a measurable outcome). Think of it as the difference between a rambling voicemail and a well-organized incident report.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: 5W&amp;H</span>
+  <p><strong>5W&amp;H</strong> stands for Who, What, When, Where, Why, and How &mdash; a requirements-clarification engine: before you draw a single box, you ask structured questions along these six dimensions. Interviewers grade your questions before they grade your design.</p>
+</div>
+
+<h3>Why execution beats knowledge</h3>
+<p>Here is a secret about how interviewers actually score you. They are not building an encyclopedia of RAG trivia. They are asking one question: <em>would I trust this person to ship an AI feature my customers depend on?</em></p>
+<p>The encyclopedia candidate recites facts about embedding dimensions. The colleague candidate behaves like a colleague: they ask who is querying and what the corpus looks like before choosing a chunking strategy, they insist on evaluation before tuning anything, and when they do not know something they say so and reason forward anyway. Both candidates may know identical material. Only one performs it in a shape the interviewer can grade.</p>
+<p>This matters doubly for RAG because &ldquo;design a RAG chatbot over company documents&rdquo; is a prompt with enormous hidden variance. A system for fifty thousand employees searching HR policies in one language is a completely different build from one serving external customers across twelve languages over a corpus that changes hourly. The candidate who designs before clarifying has designed a random one of these. The interviewer knows that. Do they know you know that?</p>
+
+<h3>The 5W&amp;H clarification phase, tuned for RAG</h3>
+<p>Junior candidates hear &ldquo;design a RAG chatbot&rdquo; and immediately draw the classic diagram: chunk, embed, vector store, retrieve, generate. Senior candidates spend the first five minutes mapping the problem, because every box changes shape depending on the answers. Here is how the six dimensions map to RAG-specific questions.</p>
+<p><strong>Who</strong> is asking questions?</p>
+<ul>
+  <li>&ldquo;Who queries this system &mdash; employees internally, or external customers?&rdquo; (Employees tolerate rough edges; customers need guardrails, and the blast radius of a wrong answer is far bigger.)</li>
+  <li>&ldquo;What languages do they ask in &mdash; English only, or multilingual with cross-language retrieval?&rdquo; (This decides embedding model choice.)</li>
+  <li>&ldquo;What is their skill level &mdash; experts who verify, or novices who trust whatever comes back?&rdquo; (Novices trusting fluent answers is the hallucination worst case.)</li>
+</ul>
+<p><strong>What</strong> is the corpus?</p>
+<ul>
+  <li>&ldquo;What are we indexing &mdash; how many documents, total size, what formats: clean markdown, messy PDFs, scanned images, tables?&rdquo; (Scans and tables push you toward multimodal or visual retrieval; clean text does not.)</li>
+  <li>&ldquo;What is the document structure &mdash; short FAQ entries, or hundred-page policy manuals with sections and cross-references?&rdquo; (This decides chunking strategy more than anything else.)</li>
+  <li>&ldquo;What does a good answer look like &mdash; a pointed fact, a synthesized summary with citations, a step-by-step procedure?&rdquo;</li>
+</ul>
+<p><strong>When</strong> does freshness matter?</p>
+<ul>
+  <li>&ldquo;When do documents change &mdash; a static archive, or policies that update weekly or hourly?&rdquo; (Freshness drives the whole ingestion architecture: batch re-embedding versus incremental updates.)</li>
+  <li>&ldquo;When a policy changes, how fast must answers reflect it &mdash; is a day of staleness acceptable, or is serving yesterday&rsquo;s policy a compliance incident?&rdquo;</li>
+</ul>
+<p><strong>Where</strong> are the boundaries?</p>
+<ul>
+  <li>&ldquo;Where do compliance and tenancy boundaries sit &mdash; can any employee retrieve any document, or must retrieval respect per-user permissions?&rdquo; (This changes retrieval design fundamentally.)</li>
+  <li>&ldquo;Where can data go &mdash; may we send documents to a hosted LLM API, or must everything stay in our own cloud?&rdquo; (This decides model hosting before anything else.)</li>
+</ul>
+<p><strong>Why</strong> RAG at all?</p>
+<ul>
+  <li>&ldquo;Why RAG rather than fine-tuning &mdash; is the goal injecting current, citable facts, which is RAG&rsquo;s home turf, or changing the model&rsquo;s behavior, which is what fine-tuning actually does?&rdquo; Asking this out loud signals you know the difference instinctively.</li>
+  <li>&ldquo;Why are we building this &mdash; what failure are we preventing or what cost are we cutting?&rdquo;</li>
+</ul>
+<p><strong>How</strong> will success be measured?</p>
+<ul>
+  <li>&ldquo;How do we measure a good answer &mdash; evaluation set, user feedback, human review sampling?&rdquo; (If the answer is &ldquo;we will eyeball it,&rdquo; proposing an evaluation harness early is itself a senior move.)</li>
+  <li>&ldquo;How much latency is acceptable &mdash; two seconds, ten? And what scale: a hundred queries a day or ten thousand?&rdquo;</li>
+  <li>&ldquo;How wrong is too wrong &mdash; what is the cost of a confident incorrect answer in this domain?&rdquo; (HR policy versus medical or financial guidance are different universes.)</li>
+</ul>
+<p>Seventeen questions, no boxes drawn. But when you finally say &ldquo;given the hundred-page policy manuals and weekly updates, I would use structure-aware chunking with incremental re-embedding on change events,&rdquo; every choice is traceable to an answer the interviewer gave you. That traceability is what they are grading.</p>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Never open by drawing the canonical chunk-embed-retrieve-generate diagram. Every bootcamp graduate draws it in the first thirty seconds. It signals you know the shape of RAG but not the <em>variance</em> of the problem space &mdash; and designing for variance is the whole job.</p>
+</div>
+
+<h3>The time-boxed answer structure</h3>
+<p>A typical design interview gives you about 30 to 45 minutes. Here is how to spend it, with the exact transition lines to say out loud &mdash; yes, actually say these; narrating your own structure is what makes you sound senior.</p>
+<ul>
+  <li><strong>Minutes 0-5: clarify.</strong> Run the 5W&amp;H questions. Say: <em>&ldquo;Before I design anything, let me understand the users and the corpus &mdash; internal HR search is a completely different build from customer-facing multilingual, and the right answer depends on which world we are in.&rdquo;</em> Write the answers down visibly.</li>
+  <li><strong>Minutes 5-15: high-level design.</strong> Say: <em>&ldquo;OK, so: external customers, fifty thousand PDFs with heavy tables, weekly updates, tenancy matters. Let me sketch the two pipelines &mdash; ingestion and query-time &mdash; then we can drill into whichever piece you like.&rdquo;</em> Ingestion: parsing, structure-aware chunking, embedding, index. Query-time: query transformation, retrieval, reranking, generation with citations, guardrails.</li>
+  <li><strong>Minutes 15-25: deep dives.</strong> Say: <em>&ldquo;Let me go deep on the two places RAG systems actually fail in production: retrieval quality and evaluation.&rdquo;</em> Walk chunking trade-offs for their specific corpus, why reranking exists, how you would trace a wrong answer backward stage by stage, and what the evaluation harness looks like.</li>
+  <li><strong>Minutes 25-30: trade-offs and failures.</strong> Say: <em>&ldquo;Let me close with what can go wrong and what I am deliberately not building.&rdquo;</em> Hallucination layers, staleness windows, re-embedding cost at scale, and why you are not reaching for agents here. Ending on restraint signals seniority more than any component you could add.</li>
+</ul>
+
+<h3>Two STAR war stories, fully written out</h3>
+<p>At some point the interviewer drops the behavioral probe: <em>&ldquo;Have you actually run one of these in production?&rdquo;</em> Junior answers ramble and never land. Senior answers have a spine: one breath of context, your specific responsibility, what you personally did, and a number at the end.</p>
+
+<div class="card">
+  <p><strong>War story 1: the confident wrong answer traced to a chunking bug.</strong></p>
+  <p><strong>Situation:</strong> &ldquo;We had a RAG assistant answering employee questions over about eight thousand internal policy documents, and three months after launch a manager escalated: the bot had confidently told an employee parental leave was twelve weeks when the policy, updated two months earlier, said sixteen.&rdquo;</p>
+  <p><strong>Task:</strong> &ldquo;As the engineer who owned the retrieval pipeline, I was assigned the incident, and the bar was not just fixing this one answer &mdash; it was explaining how the system could be confidently wrong so we could catch the whole class of failure.&rdquo;</p>
+  <p><strong>Action:</strong> &ldquo;I traced the query backward through the pipeline stage by stage. Generation was fine &mdash; it had faithfully summarized the chunks it was given. Retrieval was fine too &mdash; it had fetched chunks from the correct, current document. The bug was in chunking: our fixed-size 512-token splitter had sliced the leave policy mid-paragraph, separating the sentence stating sixteen weeks from its conditions, and the retrieved chunk carried a stale cross-reference to the old policy. I rebuilt chunking for policy documents to split on section structure, added document version and effective date into each chunk&rsquo;s metadata, and wrote a regression test replaying the original failing query.&rdquo;</p>
+  <p><strong>Result:</strong> &ldquo;The failing query answered correctly, and when we replayed our top two hundred historical questions, accuracy on policy questions went from about 84 to 96 percent on human review. The incident write-up also became our standard debugging procedure: trace generation, then retrieval, then chunking, in that order, because wrong answers are almost always born upstream of the model.&rdquo;</p>
+</div>
+
+<div class="card">
+  <p><strong>War story 2: the demo-to-production failure and the evaluation harness.</strong></p>
+  <p><strong>Situation:</strong> &ldquo;We demoed a RAG prototype over customer support documentation and it looked magical &mdash; but in the first week of the real pilot, roughly a third of answers were useless: vague, off-topic, or stitched together from the wrong product&rsquo;s docs.&rdquo;</p>
+  <p><strong>Task:</strong> &ldquo;I had built the demo, so I owned the gap. The demo had been tuned against twenty hand-picked questions, and my job was to close it honestly &mdash; measuring reality rather than re-tuning against another twenty lucky questions.&rdquo;</p>
+  <p><strong>Action:</strong> &ldquo;I built an evaluation harness before changing anything else: we sampled three hundred real pilot questions, had support leads label ideal answers, and scored the pipeline stage by stage &mdash; retrieval recall first, then answer faithfulness. The data showed retrieval was the dominant failure, specifically that multi-product questions pulled chunks from the wrong product line. I added product metadata filtering at retrieval time and a cross-encoder reranker over the top fifty chunks. Every subsequent change went through the harness, so regressions showed up the same day instead of in the next escalation.&rdquo;</p>
+  <p><strong>Result:</strong> &ldquo;Answer usefulness on the labeled set went from 64 percent to 91 percent over six weeks, support ticket deflection reached 22 percent the following quarter, and the harness itself became the deliverable leadership cared about, because it turned an unknowable AI quality argument into a dashboard with a trend line.&rdquo;</p>
+</div>
+
+<h3>The template with blanks: your turn</h3>
+<p>These stories work because they follow the spine. Now build yours: fill in the blanks with something real from your own experience &mdash; even a hackathon project or a pilot you witnessed counts, as long as it is true.</p>
+<pre>
+Situation:  "At ______, we had a RAG/AI system doing ______ for
+             ______ users, when ______ went wrong in a way that
+             mattered because ______."
+
+Task:       "I owned ______, and the bar was not just fixing the
+             symptom but ______."
+
+Action:     "I traced / measured / rebuilt ______. The root cause
+             turned out to be in ______ (chunking / retrieval /
+             evaluation / freshness), not the model. I fixed it by
+             ______ and added ______ so it could not silently return."
+
+Result:     "The metric ______ went from ______ to ______. The
+             organizational effect was ______."
+</pre>
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Notice what is <em>not</em> in these stories: vague verbs like &ldquo;helped&rdquo; and &ldquo;worked on,&rdquo; and any story where the fix is the model rather than the pipeline. In RAG incidents the model is almost never the root cause &mdash; interviewers know this, and a story blaming the LLM reads as one you did not actually debug.</p>
+</div>
+
+<h3>Common follow-up probes, shaped by the frameworks</h3>
+<p><strong>&ldquo;How do you mitigate hallucination?&rdquo;</strong> Do not say &ldquo;better prompting.&rdquo; Walk the layered defense in order: retrieval quality first (you cannot hallucinate less with bad context), then grounding (answer only from retrieved chunks, cite them), then verification (citation checking, faithfulness scoring), then UX honesty (show sources, say &ldquo;I do not know&rdquo; when retrieval confidence is low). End with: &ldquo;and you measure it &mdash; hallucination rate on a labeled eval set &mdash; because otherwise you are superstition-tuning.&rdquo;</p>
+<p><strong>&ldquo;What evaluation metrics would you track?&rdquo;</strong> Structure it as retrieval versus generation, because the two fail independently. Retrieval: recall at k on a labeled set &mdash; are the right chunks even in the pipeline. Generation: faithfulness, answer relevance, and ultimately user-level signals like thumbs-down rate and deflection. The probe is checking whether you know that a beautiful answer built on the wrong chunks is still a retrieval failure.</p>
+<p><strong>&ldquo;Why not just use an agent for this?&rdquo;</strong> This is the restraint probe, and the correct instinct is suspicion of unnecessary complexity: &ldquo;For straightforward question answering, a fixed pipeline is cheaper, faster, debuggable, and testable. Agents earn their complexity when the system must choose among tools, take multi-step actions, or handle tasks where the plan cannot be written down in advance. I would start with the boring pipeline, instrument it, and reach for agentic behavior only where eval data shows the fixed pipeline structurally cannot succeed &mdash; like multi-hop questions needing iterative retrieval.&rdquo; Notice: you did not say agents are bad. You said complexity must be purchased with evidence.</p>
+
+<h2>3. The 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Execution beats knowledge:</strong> the interviewer hires the colleague, not the encyclopedia &mdash; clarify before you draw, narrate your structure, quantify your results.</li>
+    <li><strong>5W&amp;H for RAG:</strong> who queries and in what languages, what the corpus is made of, when freshness matters, where tenancy and compliance boundaries sit, why RAG versus fine-tuning, how success is measured.</li>
+    <li><strong>Two pipelines:</strong> ingestion (parse, chunk, embed, index) and query-time (transform, retrieve, rerank, generate, guard) &mdash; and the failures live in the joints between stages.</li>
+    <li><strong>STAR spine:</strong> trace wrong answers backward stage by stage; root cause is almost always upstream of the model &mdash; chunking bug, retrieval miss, stale index.</li>
+    <li><strong>Evaluation before tuning:</strong> the demo-to-production gap is closed with a labeled harness, not with better vibes.</li>
+  </ul>
+  <div class="script">Say this out loud: "Before I design the RAG pipeline, let me understand who is querying and what the corpus actually looks like &mdash; language, document formats, how fresh answers must be, and whether retrieval has to respect per-user permissions. Those answers change every box in the diagram, so I would rather draw the right system once than the generic one twice."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. What if I have no production RAG war story &mdash; I have never shipped one of these?</summary>
+  <div class="answer">
+    <p>Never fabricate one. Experienced interviewers drill one level deeper than your script &mdash; &ldquo;what embedding model, what chunk size, how did you measure?&rdquo; &mdash; the story collapses, and now you are the candidate who lies, fatal in a way that being junior never is.</p>
+    <p>Use honest design-level framing instead: <em>&ldquo;I have not operated a production RAG system, but here is how I would debug a wrong answer and why&rdquo;</em> &mdash; then walk the stage-by-stage trace. Then, if it is true, bridge to the nearest real thing: <em>&ldquo;the closest experience I have is a small prototype over our team wiki, where I personally hit the chunk-boundary problem on documents with tables.&rdquo;</em> A small true story beats a large invented one every time.</p>
+    <p>Honesty plus correct reasoning reads as senior &mdash; a well-reasoned &ldquo;here is how I would build the evaluation harness before tuning anything&rdquo; signals more maturity than most real war stories do.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How long should the clarification phase really take? I worry about burning my design time on questions.</summary>
+  <div class="answer">
+    <p>For a full design prompt like the RAG chatbot, up to five minutes is appropriate and expected &mdash; this prompt has more hidden variance than almost any other, so clarification pays for itself here more than anywhere.</p>
+    <p>The signal you are over-clarifying: your questions stop changing what you would design. Asking whether users are internal or external changes your answer; asking the exact embedding dimension does not. A good self-check is saying out loud, <em>&ldquo;I think I have enough to start &mdash; the big constraints are corpus formats and freshness &mdash; and I will keep clarifying as we go.&rdquo;</em> That turns clarification from a phase you can over-run into a continuous habit.</p>
+    <p>And remember the asymmetry: missing clarification is penalized heavily, slightly-overlong barely at all. When in doubt, ask one more question about the corpus.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What do I do when the interviewer interrupts me mid-answer?</summary>
+  <div class="answer">
+    <p>Stop talking immediately and follow the interruption. It is almost never a sign you are failing &mdash; it is the interviewer steering you toward what they want to grade, often because you already passed the part you were on. Fighting the interruption to finish your script is one of the most common ways strong candidates sink themselves.</p>
+    <p>The senior move is to bank your unfinished thought in one breath: <em>&ldquo;Happy to go there &mdash; the one thing I will want to come back to is how I would evaluate retrieval quality, but your question first.&rdquo;</em> Then fully engage with the new direction, in STAR or 5W&amp;H shape rather than free-associating.</p>
+    <p>At the end, if time remains, ask: <em>&ldquo;Want me to close the loop on the evaluation piece I mentioned?&rdquo;</em> Either way you look like someone who tracks threads in a real working session &mdash; because that is exactly what you are demonstrating.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The interviewer says &ldquo;design a RAG chatbot over company documents.&rdquo; What is the strongest opening move?</p>
+  <ol>
+    <li>Draw the canonical pipeline: chunking, embedding, vector store, retrieval, generation</li>
+    <li>Propose an agentic architecture so the system can flexibly handle any question type</li>
+    <li>Ask who is querying, what formats the corpus is in, how fresh answers must be, and whether retrieval must respect per-user permissions</li>
+    <li>Ask which LLM provider the company prefers, since that determines the rest of the design</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Users report a confident but wrong answer about a recently updated policy. Where should you look first, and why?</p>
+  <ol>
+    <li>The LLM, because confident wrong answers are a hallucination problem and the fix is better prompting</li>
+    <li>Backward through the pipeline &mdash; generation, then retrieval, then chunking &mdash; because wrong answers are usually born upstream of the model</li>
+    <li>The embedding model, because most wrong answers are caused by poor embedding quality</li>
+    <li>The user&rsquo;s phrasing, because most retrieval failures are really malformed queries</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. In a STAR war story about closing the demo-to-production gap, which sentence belongs in the Action section?</p>
+  <ol>
+    <li>&ldquo;Answer usefulness on the labeled set went from 64 percent to 91 percent over six weeks&rdquo;</li>
+    <li>&ldquo;My job was to close the gap honestly rather than re-tune against another twenty lucky questions&rdquo;</li>
+    <li>&ldquo;Roughly a third of answers in the real pilot were useless&rdquo;</li>
+    <li>&ldquo;I sampled three hundred real pilot questions, had support leads label ideal answers, and scored the pipeline stage by stage before changing anything&rdquo;</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: C.</strong> The prompt hides enormous variance &mdash; internal versus external users, clean markdown versus scanned PDFs, static versus hourly corpora &mdash; and every box in the pipeline changes shape depending on the answers, so clarifying first is the senior move. Option A is the bootcamp tell: the generic diagram signals shape without variance. Option B reaches for maximum complexity before understanding even basic requirements. Option D optimizes a mostly interchangeable detail while ignoring the questions that determine the architecture.</p>
+    <p><strong>MCQ 2: B.</strong> The disciplined trace goes backward stage by stage: generation faithfully summarizes whatever it is given, retrieval fetches whatever chunking produced, so the root cause is usually upstream &mdash; a stale chunk, a bad split, a retrieval miss. Option A jumps to the model, the most popular and least often correct guess; prompting cannot fix wrong context. Option C picks one possible upstream cause without evidence, skipping the diagnostic process. Option D blames the user, occasionally true but never the first hypothesis a senior debugger tests.</p>
+    <p><strong>MCQ 3: D.</strong> The Action section is what you personally did, with concrete first-person verbs &mdash; sampling real questions, getting them labeled, scoring the pipeline before tuning. Option A is Result material: the measurable outcome. Option B is Task material: your responsibility and the bar. Option C is Situation material: the context that made the work matter. Keeping each sentence in its own section is exactly what makes STAR answers land instead of rambling.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 17 &mdash; the final part of this course. You now know the material AND how to perform it: go back to Part 1 and practice saying every recall script out loud in STAR shape.</p>
+
+</main>
+
+
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li,main pre{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play,main pre:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+.rm-toc{position:fixed;top:90px;right:18px;width:215px;z-index:9990;background:rgba(20,30,42,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,.15);border-radius:14px;padding:14px 14px 10px;max-height:calc(100vh - 200px);overflow-y:auto;font-size:13px;display:none}
+.rm-toc.rm-vis{display:block}
+.rm-toc::-webkit-scrollbar{width:4px}
+.rm-toc::-webkit-scrollbar-thumb{background:rgba(56,189,248,.25);border-radius:2px}
+.rm-toc-label{color:#64748b;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.rm-prog{height:4px;background:rgba(100,116,139,.25);border-radius:2px;overflow:hidden;margin-bottom:12px}
+.rm-prog i{display:block;height:100%;width:0%;background:#2dd4a8;border-radius:2px;transition:width .1s linear}
+.rm-toc-title{color:#e8eef4;font-size:15px;font-weight:700;margin-bottom:8px}
+.rm-toc a{display:block;color:#9fb0c2;text-decoration:none;padding:4px 8px;border-left:2px solid transparent;border-radius:0 6px 6px 0;line-height:1.35;transition:all .12s}
+.rm-toc a:hover{color:#e0f2fe;background:rgba(56,189,248,.08)}
+.rm-toc a.rm-l2{padding-left:20px;font-size:12px}
+.rm-toc a.rm-act{color:#2dd4a8;border-left-color:#2dd4a8;background:rgba(45,212,168,.08);font-weight:600}
+.rm-tocbtn{display:none;position:fixed;top:90px;right:16px;z-index:9991;width:38px;height:38px;align-items:center;justify-content:center;background:rgba(20,30,42,.85);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);padding:0}
+.rm-tocbtn svg{width:16px;height:16px;fill:#38bdf8}
+.rm-tocbtn:hover{border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.5)}
+@media (max-width:1290px){
+.rm-tocbtn{display:inline-flex}
+.rm-toc{display:block!important;transform:translateX(calc(100% + 30px));transition:transform .18s ease;right:10px;top:80px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.rm-toc.rm-open{transform:none}
+}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+bar.classList.add('rm-hidden');
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener rm-show';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+document.body.classList.add('rm-off');
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li, main pre'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('.rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  if(el.tagName==='PRE'){
+    var lines=clone.textContent.split('\n').filter(function(ln){
+      var t=ln.trim();
+      if(!t) return false;
+      var alnum=(t.match(/[a-z0-9]/gi)||[]).length;
+      return alnum>=3 && alnum/t.length>0.3;
+    });
+    return lines.join('. ')
+      .replace(/[=\-_+|<>`~#*\\\/\[\]{}()]{2,}/g,' ')
+      .replace(/\s+/g,' ').trim();
+  }
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var myEl=curEl, myToken=++speakToken;
+  var chunks=chunkText(t);
+  var ci=0, finished=false;
+  function finishElement(){
+    if(finished) return;
+    finished=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  function speakChunk(){
+    if(myToken!==speakToken||!playing) return;
+    if(ci>=chunks.length){ finishElement(); return; }
+    var u=new SpeechSynthesisUtterance(chunks[ci]);
+    var vname=voiceSel.value;
+    if(vname){
+      var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+      if(v) u.voice=v;
+    }
+    u.rate=parseFloat(rateSel.value)||1;
+    var done=false;
+    function next(){
+      if(done) return;
+      done=true;
+      if(myToken!==speakToken||!playing) return;
+      ci++;
+      speakChunk();
+    }
+    u.onend=next;
+    u.onerror=next;
+    u._rmNext=next;
+    lastUtterance=u;
+    speakStartedAt=Date.now();
+    synth.speak(u);
+  }
+  speakChunk();
+}
+function chunkText(t){
+  var pieces=t.match(/[^.!?;:\n]+[.!?;:]?\s*/g)||[t];
+  var out=[],cur='';
+  pieces.forEach(function(p){
+    if((cur+p).length<=180){ cur+=p; }
+    else{ if(cur.trim())out.push(cur); cur=p; }
+  });
+  if(cur.trim())out.push(cur);
+  var final=[];
+  out.forEach(function(p){
+    while(p.length>180){
+      var cut=p.lastIndexOf(' ',180);
+      if(cut<60)cut=180;
+      final.push(p.slice(0,cut));
+      p=p.slice(cut);
+    }
+    if(p.trim())final.push(p);
+  });
+  return final.length?final:[t];
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li, main pre');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* watchdog: recover from silent stalls and nudge long utterances */
+var lastUtterance=null, speakStartedAt=0, stallTicks=0;
+setInterval(function(){
+  if(!playing||paused){ stallTicks=0; return; }
+  if(synth.speaking){
+    stallTicks=0;
+    if(Date.now()-speakStartedAt>10000){
+      try{ synth.pause(); synth.resume(); speakStartedAt=Date.now(); }catch(e){}
+    }
+    return;
+  }
+  if(synth.pending) return;
+  stallTicks++;
+  if(stallTicks>=2 && lastUtterance && lastUtterance._rmNext){
+    var n=lastUtterance._rmNext;
+    lastUtterance=null;
+    stallTicks=0;
+    n();
+  }
+},2000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+
+/* ---------- on-this-page TOC + reading progress ---------- */
+(function buildToc(){
+  function init(){
+    var heads=Array.prototype.slice.call(document.querySelectorAll('main h2, main h3'));
+    if(heads.length<4) return;
+    var toc=document.createElement('nav');
+    toc.className='rm-toc rm-vis';
+    var html='<div class="rm-toc-label">Reading Progress</div><div class="rm-prog"><i></i></div>'
+      +'<div class="rm-toc-title">On This Page</div>';
+    var links=[];
+    heads.forEach(function(h,i){
+      if(!h.id) h.id='sec-'+i;
+      var lvl=h.tagName==='H3'?' rm-l2':'';
+      var txt=h.textContent.replace(/^¶\s*/,'').trim();
+      if(txt.length>38) txt=txt.slice(0,36)+'…';
+      html+='<a href="#'+h.id+'" data-h="'+h.id+'" class="'+lvl.trim()+'">'+txt+'</a>';
+    });
+    toc.innerHTML=html;
+    document.body.appendChild(toc);
+    /* expand/collapse toggle for smaller screens */
+    var tbtn=document.createElement('button');
+    tbtn.className='rm-tocbtn';
+    tbtn.title='On this page';
+    tbtn.innerHTML='<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>';
+    document.body.appendChild(tbtn);
+    tbtn.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      toc.classList.toggle('rm-open');
+    });
+    document.addEventListener('click',function(ev){
+      if(!toc.classList.contains('rm-open')) return;
+      if(ev.target.closest('.rm-toc, .rm-tocbtn')) return;
+      toc.classList.remove('rm-open');
+    });
+    links=Array.prototype.slice.call(toc.querySelectorAll('a'));
+    links.forEach(function(a){
+      a.addEventListener('click',function(ev){
+        ev.preventDefault();
+        var t=document.getElementById(a.getAttribute('data-h'));
+        if(t){
+          var y=t.getBoundingClientRect().top+window.pageYOffset-20;
+          window.scrollTo({top:y,behavior:'smooth'});
+          toc.classList.remove('rm-open');
+        }
+      });
+    });
+    var bar=toc.querySelector('.rm-prog i');
+    var ticking=false;
+    function onScroll(){
+      if(ticking) return;
+      ticking=true;
+      requestAnimationFrame(function(){
+        ticking=false;
+        var st=window.pageYOffset||document.documentElement.scrollTop;
+        var max=document.documentElement.scrollHeight-window.innerHeight;
+        bar.style.width=(max>0?Math.min(100,st/max*100):0)+'%';
+        var act=null;
+        heads.forEach(function(h){
+          if(h.getBoundingClientRect().top<=90) act=h.id;
+        });
+        if(!act&&heads.length)act=heads[0].id;
+        links.forEach(function(a){
+          a.classList.toggle('rm-act',a.getAttribute('data-h')===act);
+        });
+      });
+    }
+    window.addEventListener('scroll',onScroll,{passive:true});
+    onScroll();
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init);
+  }else{
+    init();
+  }
+})();
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

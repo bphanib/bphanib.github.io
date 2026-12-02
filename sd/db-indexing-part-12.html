@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Part 12: Interview Execution - STAR and 5W and H</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Database Indexing &mdash; Part 12</h1>
+<p class="sub">Interview Execution: how to run this interview like a senior &mdash; clarifying with the five Ws and How, and answering probes in STAR shape. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: indexes, the read-write trade-off, and why writes are the hard case</li>
+  <li>Part 2 &mdash; B-Trees Inside Out: pages, fan-out, and the page split problem</li>
+  <li>Part 3 &mdash; LSM-Trees: memtables, SSTables, and compaction</li>
+  <li>Part 4 &mdash; Write Amplification: the hidden tax, measured honestly</li>
+  <li>Part 5 &mdash; Hash Indexes and Append-Only Logs: sparse offsets and their limits</li>
+  <li>Part 6 &mdash; Fractal Trees and B&epsilon;-Trees: the middle ground</li>
+  <li>Part 7 &mdash; The PostgreSQL Zoo: BRIN, GIN, GiST, and SP-GiST</li>
+  <li>Part 8 &mdash; Handling Queries: the planner, selectivity, and when indexes get ignored</li>
+  <li>Part 9 &mdash; Zero-Downtime Indexing: CREATE INDEX CONCURRENTLY on huge tables</li>
+  <li>Part 10 &mdash; Data Modeling and Locking: index discipline for write-heavy systems</li>
+  <li>Part 11 &mdash; Putting It Together: ACID reality, limitations, and production practice</li>
+  <li class="now">Part 12 &mdash; Interview Execution: STAR + 5W&amp;H in Action</li>
+</ul>
+<h2>2. The 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two chess players, same openings</h3>
+<p>Imagine two chess players who have memorized the exact same opening book. The first plays confidently, in order, narrating the plan. The second knows all the same moves but plays them in a jittery random order, hesitates two minutes before the obvious first move, and blurts a random fact about the Sicilian Defense when asked why they castled. Same knowledge &mdash; completely different outcomes. The first looks like someone you would want on your team; the second looks like someone who read a book last night.</p>
+<p>That is exactly what happens in system design interviews. By now you know what a B-tree page split is, why UUID primary keys fragment clustered indexes, and what CREATE INDEX CONCURRENTLY does. So does every other prepared candidate. What separates you is <strong>execution</strong>: the order in which you say things, the questions you ask before answering, and the shape of the stories you tell when they probe for production experience.</p>
+
+<div class="card callout">
+  <span class="tag">New word: STAR</span>
+  <p><strong>STAR</strong> is a shape for answering behavioral probes: <strong>Situation</strong> (the context, in one breath), <strong>Task</strong> (your specific responsibility), <strong>Action</strong> (what you personally did, concrete and technical), <strong>Result</strong> (a measurable outcome). Think of it as the difference between a rambling voicemail and a well-organized incident report.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: 5W&amp;H</span>
+  <p><strong>5W&amp;H</strong> stands for Who, What, When, Where, Why, and How &mdash; a requirements-clarification engine: before you draw a single box, you ask structured questions along these six dimensions. Interviewers grade your questions before they grade your design.</p>
+</div>
+
+<h3>Why execution beats knowledge</h3>
+<p>Here is a secret about how interviewers actually score you. They are not building an encyclopedia of database internals. They are asking one question: <em>would I want this person on my team during a production incident at 3 AM?</em></p>
+<p>The encyclopedia candidate recites facts. The colleague candidate behaves like a colleague: they ask what the workload looks like before recommending an index, they state assumptions out loud, they quantify results, and when they do not know something they say so and reason forward anyway. Both candidates may know identical material. Only one performs it in a shape the interviewer can grade.</p>
+<p>Indexing makes this sharper than most topics, because indexing is rarely a standalone prompt. Nobody says &ldquo;design an index.&rdquo; It arrives as a <strong>deep-dive probe</strong> buried inside a larger design: you are sketching a URL shortener or an order system, and the interviewer leans in: &ldquo;this query you just wrote is slow &mdash; walk me through what you would do.&rdquo; The probe is a test of execution, not knowledge.</p>
+
+<h3>The 5W&amp;H clarification phase, tuned for indexing probes</h3>
+<p>When the interviewer says &ldquo;this query is slow,&rdquo; your first job is not to answer. It is to ask. Junior candidates jump straight to &ldquo;I would add an index on user_id.&rdquo; Senior candidates spend two minutes mapping the workload, because the right index depends entirely on the shape of the data and queries. Here is how the six dimensions map to indexing-specific questions.</p>
+<p><strong>Who</strong> is generating the load?</p>
+<ul>
+  <li>&ldquo;Who is issuing these queries &mdash; end users in the request path, or internal analytics and batch jobs?&rdquo; (User-facing means latency budget in milliseconds; analytics means throughput matters more.)</li>
+  <li>&ldquo;Is this table read by one service or shared by many teams?&rdquo; (Shared tables mean you cannot change access patterns unilaterally.)</li>
+</ul>
+<p><strong>What</strong> does the workload and data actually look like?</p>
+<ul>
+  <li>&ldquo;What is the read-to-write ratio &mdash; roughly 100:1, or closer to 50:50?&rdquo; (This decides how much index maintenance tax you can afford.)</li>
+  <li>&ldquo;What are the exact query shapes &mdash; equality lookups, range scans, ORDER BY with pagination, prefix searches?&rdquo;</li>
+  <li>&ldquo;What is the cardinality of the columns we would index? Is status a 3-value column or a 300-value one?&rdquo; (Low cardinality makes a plain B-tree nearly useless.)</li>
+  <li>&ldquo;How large is the table today, and how fast is it growing &mdash; 200 million rows adding a million a day?&rdquo;</li>
+  <li>&ldquo;What does a row look like &mdash; narrow or wide, any large TEXT or JSONB columns?&rdquo;</li>
+</ul>
+<p><strong>When</strong> does timing matter?</p>
+<ul>
+  <li>&ldquo;When does the write load peak &mdash; is there a nightly batch insert window, or is write traffic uniform?&rdquo; (Batch windows are where write amplification bites.)</li>
+  <li>&ldquo;Is this a new table or an existing production table where the index has to be added without downtime?&rdquo; (This is the CREATE INDEX CONCURRENTLY question.)</li>
+</ul>
+<p><strong>Where</strong> does the data physically live?</p>
+<ul>
+  <li>&ldquo;Where is the hot data relative to memory &mdash; does the working set fit in the buffer pool, or are we hitting disk?&rdquo;</li>
+  <li>&ldquo;What storage engine and hardware are we on &mdash; PostgreSQL on SSDs, or a write-heavy LSM store like Cassandra or RocksDB?&rdquo; (B-tree versus LSM is partly a hardware-and-engine question.)</li>
+</ul>
+<p><strong>Why</strong> is it slow &mdash; and why does it matter?</p>
+<ul>
+  <li>&ldquo;Why do we believe the index is the problem &mdash; has anyone run EXPLAIN and seen a sequential scan, or are we guessing?&rdquo;</li>
+  <li>&ldquo;Why does this query matter to the business &mdash; what latency do we actually need, 10ms or is 200ms acceptable?&rdquo; (Do not optimize past the requirement.)</li>
+</ul>
+<p><strong>How</strong> will success be measured and operated?</p>
+<ul>
+  <li>&ldquo;How will we verify the fix &mdash; p99 latency on the query, or the planner choosing the index in EXPLAIN?&rdquo;</li>
+  <li>&ldquo;How write-heavy is insert volume per second &mdash; can the write path absorb maintaining two more indexes per row?&rdquo;</li>
+  <li>&ldquo;How will we roll this out &mdash; is there a maintenance window, or must it be fully online?&rdquo;</li>
+</ul>
+<p>Notice what just happened. Fifteen questions, and you have not drawn a single box or named a single index type. But when you finally say &ldquo;given the 95:5 read ratio and range scans on created_at, I would add a composite B-tree on (tenant_id, created_at),&rdquo; the interviewer hears a decision that is <em>earned</em>. That is the entire game.</p>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Never open with &ldquo;just add an index.&rdquo; Indexes are not free &mdash; every index is disk space plus maintenance work on every insert, update, and delete, forever. A candidate who treats indexes as free candy has never owned a write-heavy table in production. The interviewer is listening for the trade-off reflex: reads get faster, writes pay the tax.</p>
+</div>
+
+<h3>The time-boxed answer structure</h3>
+<p>A typical design interview gives you about 30 minutes. Here is how to spend it, with the exact transition lines to say out loud &mdash; yes, actually say these; narrating your own structure is what makes you sound senior.</p>
+<ul>
+  <li><strong>Minutes 0-5: clarify.</strong> Run the 5W&amp;H questions above. Say out loud: <em>&ldquo;Before I design anything, let me ask a few questions about the workload &mdash; the right answer depends entirely on the read-write ratio and the query shapes.&rdquo;</em> Then listen, and write the answers down visibly. Interviewers grade what you do with the answers, not just that you asked.</li>
+  <li><strong>Minutes 5-15: high-level design.</strong> Say: <em>&ldquo;OK, so we have a write-heavy table, roughly 50:50, 200 million rows, mostly equality lookups by user_id and range scans by time. Let me sketch the schema and indexing strategy, then we can go deep on whichever piece you like.&rdquo;</em> Lay out the primary key choice, the two or three indexes you would create and why, and explicitly name the indexes you would <em>not</em> create.</li>
+  <li><strong>Minutes 15-25: deep dives.</strong> Say: <em>&ldquo;Let me walk through what happens inside the B-tree when this insert lands, because that is where the write cost actually lives.&rdquo;</em> Go deep on page splits, fan-out, why a random UUID primary key scatters inserts across the tree, or how CONCURRENTLY builds in two passes without blocking writes.</li>
+  <li><strong>Minutes 25-30: trade-offs and failures.</strong> Say: <em>&ldquo;Let me close with what can go wrong and what I am giving up.&rdquo;</em> Discuss write amplification, planner misestimates, index bloat, and what you would monitor. Ending on failure modes signals you have operated systems, not just drawn them.</li>
+</ul>
+<p>The magic is not the exact minutes &mdash; it is that you are visibly managing the clock, the way a senior engineer manages a meeting.</p>
+
+<h3>Two STAR war stories, fully written out</h3>
+<p>At some point the interviewer drops the behavioral probe: <em>&ldquo;Have you actually dealt with this in production?&rdquo;</em> This is where STAR earns its keep. Junior answers ramble and never land. Senior answers have a spine: one breath of context, your specific responsibility, what you personally did, and a number at the end.</p>
+
+<div class="card">
+  <p><strong>War story 1: the zero-downtime index add on a 200-million-row table.</strong></p>
+  <p><strong>Situation:</strong> &ldquo;At my last company we had a PostgreSQL orders table with about 200 million rows, growing by a million rows a day, and the support team&rsquo;s most-used query &mdash; looking up a customer&rsquo;s recent orders &mdash; had degraded to four seconds per lookup.&rdquo;</p>
+  <p><strong>Task:</strong> &ldquo;I owned the database layer for that service, so it was my job to fix the latency with zero downtime, since the table took around 3,000 writes per second at peak and even a brief write stall would back up the checkout pipeline.&rdquo;</p>
+  <p><strong>Action:</strong> &ldquo;I first confirmed with EXPLAIN that the planner was doing a full sequential scan and that statistics were fresh. Then I built a composite index on (customer_id, created_at) using CREATE INDEX CONCURRENTLY, which builds in two passes without blocking writes. The first build actually failed partway because of a long-running transaction holding a snapshot, which left an invalid index behind &mdash; I dropped it, waited for the transaction to finish, and re-ran in a lower-traffic window. Total build time was about 40 minutes for the full table.&rdquo;</p>
+  <p><strong>Result:</strong> &ldquo;Query latency dropped from four seconds to under 15 milliseconds at p99, writes never stalled, and there was zero customer-facing impact during the rollout. I also wrote up the CONCURRENTLY failure-and-retry runbook so the next person would not learn it the hard way.&rdquo;</p>
+</div>
+
+<div class="card">
+  <p><strong>War story 2: the UUID write-amplification incident.</strong></p>
+  <p><strong>Situation:</strong> &ldquo;We had an events table using random UUIDv4 values as the primary key, and as it grew past 80 million rows, insert throughput collapsed from roughly 20,000 per second to about 6,000, while disk usage grew much faster than the actual data volume.&rdquo;</p>
+  <p><strong>Task:</strong> &ldquo;I was on call when the insert latency alerts fired, and afterwards I volunteered to root-cause it, because it smelled like an indexing problem rather than hardware &mdash; the disks were nowhere near saturated.&rdquo;</p>
+  <p><strong>Action:</strong> &ldquo;Because the key was random, every insert landed at a random position in the clustered index instead of the right-hand edge, so page splits were constant across the whole tree and average page fill factor had fallen to about 65 percent. I demonstrated this by benchmarking a copy of the table with sequential keys versus UUID keys. Then I led the migration to time-ordered UUIDv7-style IDs &mdash; still unique and opaque, but roughly monotonic &mdash; which turned inserts back into right-edge appends.&rdquo;</p>
+  <p><strong>Result:</strong> &ldquo;Insert throughput recovered to about 25,000 per second on the same hardware, page splits became rare events, the on-disk footprint for new data shrank by roughly a third, and the write-amplification alerts went quiet. It also became our internal example of why primary key shape is a systems decision, not an aesthetics decision.&rdquo;</p>
+</div>
+
+<h3>The template with blanks: your turn</h3>
+<p>These stories work because they follow the spine. Now build yours: fill in the blanks with something real from your own experience &mdash; even a side project or a migration you witnessed counts, as long as it is true.</p>
+<pre>
+Situation:  "At ______, we had a table of about ______ rows where
+             ______ was slow / broken / expensive because ______."
+
+Task:       "I was responsible for ______, and the constraint was
+             ______ (downtime budget / write volume / deadline)."
+
+Action:     "I first verified ______ by running ______. Then I
+             ______ (the specific technical move: composite index,
+             CONCURRENTLY, key reshaping, index drop). Along the way
+             ______ went wrong, so I ______."
+
+Result:     "Latency/throughput went from ______ to ______.
+             The business-visible effect was ______. I also ______
+             (runbook, docs, monitoring) so it stayed fixed."
+</pre>
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Notice what is <em>not</em> in these stories: &ldquo;we decided as a team,&rdquo; &ldquo;the DBAs handled it,&rdquo; vague verbs like &ldquo;helped&rdquo; and &ldquo;worked on.&rdquo; The Action section must be <strong>what you personally did</strong>, with verbs like ran, verified, dropped, re-ran, measured. Interviewers are trained to drill into exactly this: &ldquo;wait, who actually ran the migration &mdash; you or the team?&rdquo;</p>
+</div>
+
+<h3>Common follow-up probes, shaped by the frameworks</h3>
+<p><strong>&ldquo;Why not just use an LSM-tree store for everything write-heavy?&rdquo;</strong> Do not recite; reason. Structure it as: what LSMs buy (writes become sequential appends to a memtable flushed as SSTables), what they cost (reads may check multiple levels, background compaction burns I/O), and when B-trees win (read-heavy workloads, locality, PostgreSQL tooling). End with a decision rule, not a verdict: &ldquo;if writes dominate and the engine is already Cassandra or RocksDB, LSM is the default; if reads dominate, a well-maintained B-tree is fine &mdash; I would measure write amplification before switching anything.&rdquo;</p>
+<p><strong>&ldquo;Why not just add an index to every column?&rdquo;</strong> This probes whether you internalized the tax: &ldquo;Every index is maintained transactionally on every insert, update, and delete. On a write-heavy table each additional index costs measurable insert latency and disk, and redundant indexes can even confuse the planner into worse plans. Indexes are a scarce resource you spend where the read queries justify them &mdash; which is why I started by asking about query shapes and read-write ratio.&rdquo; Notice the callback to your clarification phase. That callback is what makes it sound like one coherent brain at work.</p>
+<p><strong>&ldquo;Your CONCURRENTLY build failed halfway &mdash; now what?&rdquo;</strong> They want operational calm. A failed CONCURRENTLY build leaves an invalid index behind &mdash; it does not roll back cleanly because the whole point was avoiding one big transaction. You drop the invalid index, diagnose the cause (usually a long-running transaction or snapshot conflict), and re-run in a quieter window. Never re-run blindly in a loop; each pass scans the whole table. And never fall back to plain CREATE INDEX on a hot table &mdash; that takes a lock blocking writes, the exact outage you were hired to avoid.</p>
+<p><strong>&ldquo;The query is still slow even though the index exists.&rdquo;</strong> Walk the diagnostic ladder in order, out loud: is the planner even using the index (EXPLAIN), are statistics stale (ANALYZE), is the query defeating the index (a function on the column, a leading-wildcard LIKE, a type mismatch forcing an implicit cast), is the index bloated, is selectivity so low that a sequential scan is genuinely correct? Ordering matters more than completeness &mdash; it shows you debug systematically rather than superstitiously.</p>
+
+<h2>3. The 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Execution beats knowledge:</strong> the interviewer hires the colleague, not the encyclopedia &mdash; ask before you answer, narrate your structure, quantify your results.</li>
+    <li><strong>5W&amp;H for indexing:</strong> read-write ratio, query shapes, cardinality, table size and growth, engine and hardware, verification and rollout &mdash; asked before naming a single index.</li>
+    <li><strong>The clock:</strong> roughly 5 minutes clarify, 10 high-level design, 10 deep dives, 5 trade-offs and failure modes, with transitions spoken out loud.</li>
+    <li><strong>STAR spine:</strong> one breath of situation, your specific task, concrete first-person actions, a result with numbers &mdash; 200 million rows, CONCURRENTLY, 4 seconds to 15ms.</li>
+    <li><strong>Indexes are never free:</strong> every index is disk plus write-path maintenance forever, and the right answer always depends on the workload shape.</li>
+  </ul>
+  <div class="script">Say this out loud: "Before I touch indexing, let me ask about the workload &mdash; what is the read-write ratio, what are the exact query shapes, and how big is this table growing? The right index depends entirely on those answers, and the wrong one is a permanent tax on every write."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. What if I have no production war story &mdash; I have never actually run CREATE INDEX CONCURRENTLY on a huge table?</summary>
+  <div class="answer">
+    <p>Never fabricate one. Experienced interviewers drill one level deeper than your script, the story collapses, and now you are the candidate who lies &mdash; fatal in a way that being junior never is.</p>
+    <p>Use honest design-level framing instead: <em>&ldquo;I have not operated a table that large myself, but here is how I would approach it, and why&rdquo;</em> &mdash; then walk the CONCURRENTLY two-pass build, the invalid-index failure mode, and the verification plan. Then, if it is true, bridge to the nearest real thing: <em>&ldquo;the closest production experience I have is when queries degraded after a data migration and I used EXPLAIN to find a missing index &mdash; smaller scale, same reasoning.&rdquo;</em></p>
+    <p>Honesty plus correct reasoning reads as senior. Fabrication reads as a hiring risk. Interviewers hire juniors who reason well all the time; they never hire people they caught fabricating.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How long should the clarification phase really take? I worry about burning my design time on questions.</summary>
+  <div class="answer">
+    <p>For a deep-dive probe inside a larger interview, one to two minutes of targeted questions is right &mdash; you are clarifying a probe, not a whole system. For a standalone prompt, up to five minutes is appropriate and expected.</p>
+    <p>The signal that you are over-clarifying: your questions stop changing what you would design. Asking the read-write ratio changes your answer; asking the fifteenth column&rsquo;s data type usually does not. A good self-check is saying out loud, <em>&ldquo;I think I have enough to start &mdash; the big constraints are X and Y &mdash; and I will keep clarifying as we go.&rdquo;</em> That sentence turns clarification from a phase you can over-run into a continuous habit.</p>
+    <p>And remember the asymmetry: interviewers penalize missing clarification heavily and slightly-overlong clarification barely at all. When in doubt, ask one more question about workload shape.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What do I do when the interviewer interrupts me mid-answer?</summary>
+  <div class="answer">
+    <p>Stop talking immediately and follow the interruption. It is almost never a sign you are failing &mdash; it is the interviewer steering you toward what they want to grade, often because you already passed the part you were on. Fighting the interruption to finish your script is one of the most common ways strong candidates sink themselves.</p>
+    <p>The senior move is to bank your unfinished thought in one breath: <em>&ldquo;Happy to go there &mdash; the one thing I will want to come back to is the write-amplification trade-off, but your question first.&rdquo;</em> Then fully engage with the new direction, in STAR or 5W&amp;H shape rather than free-associating.</p>
+    <p>At the end, if time remains, ask: <em>&ldquo;Want me to close the loop on the trade-offs I mentioned?&rdquo;</em> Either way you look like someone who tracks threads in a real working session &mdash; because that is what you are demonstrating.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The interviewer says &ldquo;this query on the orders table is slow &mdash; what would you do?&rdquo; What is the strongest opening move?</p>
+  <ol>
+    <li>Immediately propose a composite B-tree index on the columns in the WHERE clause</li>
+    <li>Ask about the read-write ratio, the exact query shapes, the table size, and whether anyone has confirmed the cause with EXPLAIN</li>
+    <li>Suggest migrating the table to an LSM-tree storage engine like Cassandra for better write throughput</li>
+    <li>Recommend adding indexes on all columns involved in any query touching the table</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. A CREATE INDEX CONCURRENTLY build fails halfway through on a 200-million-row production table. What is the correct recovery?</p>
+  <ol>
+    <li>Re-run the same command immediately in a retry loop until it succeeds</li>
+    <li>Fall back to plain CREATE INDEX during peak hours to get it done quickly</li>
+    <li>Wait for the next maintenance window and take the table offline to rebuild everything</li>
+    <li>Drop the leftover invalid index, diagnose the cause such as a long-running transaction, and re-run CONCURRENTLY in a quieter window</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. In a STAR war story about fixing write amplification caused by random UUID primary keys, which sentence belongs in the Action section?</p>
+  <ol>
+    <li>&ldquo;The table had about 80 million rows and insert throughput had collapsed to 6,000 per second&rdquo;</li>
+    <li>&ldquo;Insert throughput recovered to 25,000 per second on the same hardware&rdquo;</li>
+    <li>&ldquo;I demonstrated the fragmentation by comparing insert throughput on a copy of the table with sequential keys versus UUID keys&rdquo;</li>
+    <li>&ldquo;It was my job as the on-call engineer to root-cause the insert latency regression&rdquo;</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> The right index depends entirely on workload shape, and senior engineers investigate before prescribing &mdash; workload questions plus verifying with EXPLAIN is exactly what the probe is testing. Option A jumps to a solution before understanding the problem, the junior tell. Option C is a massive migration proposed with zero evidence that writes are even the bottleneck. Option D treats indexes as free, ignoring the write-path tax this entire course is built on.</p>
+    <p><strong>MCQ 2: D.</strong> A failed CONCURRENTLY build leaves an invalid index that must be dropped, and the failure cause &mdash; typically a long-running transaction or snapshot conflict &mdash; must be fixed before a re-run, ideally in a quieter window. Option A blindly re-scans 200 million rows per attempt and will keep failing if the blocking transaction still exists. Option B takes a write-blocking lock on a hot table, causing exactly the outage CONCURRENTLY exists to prevent. Option C overreacts: nothing needs to go offline; the failure is transient and retryable.</p>
+    <p><strong>MCQ 3: C.</strong> The Action section is what you personally did, with concrete first-person technical verbs &mdash; demonstrating fragmentation with a controlled comparison is an action. Option A is Situation material: context about the table and the symptom. Option B is Result material: the measurable outcome. Option D is Task material: your responsibility. The discipline of keeping each sentence in its own section is exactly what makes STAR answers land instead of rambling.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 12 &mdash; the final part of this course. You now know the material AND how to perform it: go back to Part 1 and practice saying every recall script out loud in STAR shape.</p>
+
+</main>
+
+
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li,main pre{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play,main pre:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+.rm-toc{position:fixed;top:90px;right:18px;width:215px;z-index:9990;background:rgba(20,30,42,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,.15);border-radius:14px;padding:14px 14px 10px;max-height:calc(100vh - 200px);overflow-y:auto;font-size:13px;display:none}
+.rm-toc.rm-vis{display:block}
+.rm-toc::-webkit-scrollbar{width:4px}
+.rm-toc::-webkit-scrollbar-thumb{background:rgba(56,189,248,.25);border-radius:2px}
+.rm-toc-label{color:#64748b;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.rm-prog{height:4px;background:rgba(100,116,139,.25);border-radius:2px;overflow:hidden;margin-bottom:12px}
+.rm-prog i{display:block;height:100%;width:0%;background:#2dd4a8;border-radius:2px;transition:width .1s linear}
+.rm-toc-title{color:#e8eef4;font-size:15px;font-weight:700;margin-bottom:8px}
+.rm-toc a{display:block;color:#9fb0c2;text-decoration:none;padding:4px 8px;border-left:2px solid transparent;border-radius:0 6px 6px 0;line-height:1.35;transition:all .12s}
+.rm-toc a:hover{color:#e0f2fe;background:rgba(56,189,248,.08)}
+.rm-toc a.rm-l2{padding-left:20px;font-size:12px}
+.rm-toc a.rm-act{color:#2dd4a8;border-left-color:#2dd4a8;background:rgba(45,212,168,.08);font-weight:600}
+.rm-tocbtn{display:none;position:fixed;top:90px;right:16px;z-index:9991;width:38px;height:38px;align-items:center;justify-content:center;background:rgba(20,30,42,.85);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);padding:0}
+.rm-tocbtn svg{width:16px;height:16px;fill:#38bdf8}
+.rm-tocbtn:hover{border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.5)}
+@media (max-width:1290px){
+.rm-tocbtn{display:inline-flex}
+.rm-toc{display:block!important;transform:translateX(calc(100% + 30px));transition:transform .18s ease;right:10px;top:80px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.rm-toc.rm-open{transform:none}
+}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+bar.classList.add('rm-hidden');
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener rm-show';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+document.body.classList.add('rm-off');
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li, main pre'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('.rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  if(el.tagName==='PRE'){
+    var lines=clone.textContent.split('\n').filter(function(ln){
+      var t=ln.trim();
+      if(!t) return false;
+      var alnum=(t.match(/[a-z0-9]/gi)||[]).length;
+      return alnum>=3 && alnum/t.length>0.3;
+    });
+    return lines.join('. ')
+      .replace(/[=\-_+|<>`~#*\\\/\[\]{}()]{2,}/g,' ')
+      .replace(/\s+/g,' ').trim();
+  }
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var myEl=curEl, myToken=++speakToken;
+  var chunks=chunkText(t);
+  var ci=0, finished=false;
+  function finishElement(){
+    if(finished) return;
+    finished=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  function speakChunk(){
+    if(myToken!==speakToken||!playing) return;
+    if(ci>=chunks.length){ finishElement(); return; }
+    var u=new SpeechSynthesisUtterance(chunks[ci]);
+    var vname=voiceSel.value;
+    if(vname){
+      var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+      if(v) u.voice=v;
+    }
+    u.rate=parseFloat(rateSel.value)||1;
+    var done=false;
+    function next(){
+      if(done) return;
+      done=true;
+      if(myToken!==speakToken||!playing) return;
+      ci++;
+      speakChunk();
+    }
+    u.onend=next;
+    u.onerror=next;
+    u._rmNext=next;
+    lastUtterance=u;
+    speakStartedAt=Date.now();
+    synth.speak(u);
+  }
+  speakChunk();
+}
+function chunkText(t){
+  var pieces=t.match(/[^.!?;:\n]+[.!?;:]?\s*/g)||[t];
+  var out=[],cur='';
+  pieces.forEach(function(p){
+    if((cur+p).length<=180){ cur+=p; }
+    else{ if(cur.trim())out.push(cur); cur=p; }
+  });
+  if(cur.trim())out.push(cur);
+  var final=[];
+  out.forEach(function(p){
+    while(p.length>180){
+      var cut=p.lastIndexOf(' ',180);
+      if(cut<60)cut=180;
+      final.push(p.slice(0,cut));
+      p=p.slice(cut);
+    }
+    if(p.trim())final.push(p);
+  });
+  return final.length?final:[t];
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li, main pre');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* watchdog: recover from silent stalls and nudge long utterances */
+var lastUtterance=null, speakStartedAt=0, stallTicks=0;
+setInterval(function(){
+  if(!playing||paused){ stallTicks=0; return; }
+  if(synth.speaking){
+    stallTicks=0;
+    if(Date.now()-speakStartedAt>10000){
+      try{ synth.pause(); synth.resume(); speakStartedAt=Date.now(); }catch(e){}
+    }
+    return;
+  }
+  if(synth.pending) return;
+  stallTicks++;
+  if(stallTicks>=2 && lastUtterance && lastUtterance._rmNext){
+    var n=lastUtterance._rmNext;
+    lastUtterance=null;
+    stallTicks=0;
+    n();
+  }
+},2000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+
+/* ---------- on-this-page TOC + reading progress ---------- */
+(function buildToc(){
+  function init(){
+    var heads=Array.prototype.slice.call(document.querySelectorAll('main h2, main h3'));
+    if(heads.length<4) return;
+    var toc=document.createElement('nav');
+    toc.className='rm-toc rm-vis';
+    var html='<div class="rm-toc-label">Reading Progress</div><div class="rm-prog"><i></i></div>'
+      +'<div class="rm-toc-title">On This Page</div>';
+    var links=[];
+    heads.forEach(function(h,i){
+      if(!h.id) h.id='sec-'+i;
+      var lvl=h.tagName==='H3'?' rm-l2':'';
+      var txt=h.textContent.replace(/^¶\s*/,'').trim();
+      if(txt.length>38) txt=txt.slice(0,36)+'…';
+      html+='<a href="#'+h.id+'" data-h="'+h.id+'" class="'+lvl.trim()+'">'+txt+'</a>';
+    });
+    toc.innerHTML=html;
+    document.body.appendChild(toc);
+    /* expand/collapse toggle for smaller screens */
+    var tbtn=document.createElement('button');
+    tbtn.className='rm-tocbtn';
+    tbtn.title='On this page';
+    tbtn.innerHTML='<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>';
+    document.body.appendChild(tbtn);
+    tbtn.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      toc.classList.toggle('rm-open');
+    });
+    document.addEventListener('click',function(ev){
+      if(!toc.classList.contains('rm-open')) return;
+      if(ev.target.closest('.rm-toc, .rm-tocbtn')) return;
+      toc.classList.remove('rm-open');
+    });
+    links=Array.prototype.slice.call(toc.querySelectorAll('a'));
+    links.forEach(function(a){
+      a.addEventListener('click',function(ev){
+        ev.preventDefault();
+        var t=document.getElementById(a.getAttribute('data-h'));
+        if(t){
+          var y=t.getBoundingClientRect().top+window.pageYOffset-20;
+          window.scrollTo({top:y,behavior:'smooth'});
+          toc.classList.remove('rm-open');
+        }
+      });
+    });
+    var bar=toc.querySelector('.rm-prog i');
+    var ticking=false;
+    function onScroll(){
+      if(ticking) return;
+      ticking=true;
+      requestAnimationFrame(function(){
+        ticking=false;
+        var st=window.pageYOffset||document.documentElement.scrollTop;
+        var max=document.documentElement.scrollHeight-window.innerHeight;
+        bar.style.width=(max>0?Math.min(100,st/max*100):0)+'%';
+        var act=null;
+        heads.forEach(function(h){
+          if(h.getBoundingClientRect().top<=90) act=h.id;
+        });
+        if(!act&&heads.length)act=heads[0].id;
+        links.forEach(function(a){
+          a.classList.toggle('rm-act',a.getAttribute('data-h')===act);
+        });
+      });
+    }
+    window.addEventListener('scroll',onScroll,{passive:true});
+    onScroll();
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init);
+  }else{
+    init();
+  }
+})();
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

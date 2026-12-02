@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Part 18: Interview Execution - STAR and 5W and H</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>High-Level Design Essentials &mdash; Part 18</h1>
+<p class="sub">Interview Execution: how to run this interview like a senior &mdash; clarifying with the five Ws and How, and answering probes in STAR shape. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; Consistent Hashing: the ring that tames reshuffling</li>
+  <li>Part 2 &mdash; Bloom Filters: fast answers about what is definitely not there</li>
+  <li>Part 3 &mdash; Thread Thrashing: when more threads means less work</li>
+  <li>Part 4 &mdash; CDNs: putting your content next door to your users</li>
+  <li>Part 5 &mdash; Kafka: the durable log everything passes through</li>
+  <li>Part 6 &mdash; Redis: the Swiss Army knife of in-memory data</li>
+  <li>Part 7 &mdash; RabbitMQ: the careful postman of message queues</li>
+  <li>Part 8 &mdash; Snowflake: the analytics warehouse (and a note on Snowflake IDs)</li>
+  <li>Part 9 &mdash; Spark: distributed computation across a cluster</li>
+  <li>Part 10 &mdash; Proximity Search: finding things near a place</li>
+  <li>Part 11 &mdash; CAP Theorem: what you must give up when the network fails</li>
+  <li>Part 12 &mdash; Sharding: cutting one big database into many small ones</li>
+  <li>Part 13 &mdash; Load Balancing: hardware, software, and HAProxy</li>
+  <li>Part 14 &mdash; Design: Handling 1 Million Requests Per Second</li>
+  <li>Part 15 &mdash; Design: Multi-Region Gateways</li>
+  <li>Part 16 &mdash; Design: a Service Discovery System</li>
+  <li>Part 17 &mdash; Design: a Distributed Tracing Platform</li>
+  <li class="now">Part 18 &mdash; Interview Execution: STAR + 5W&amp;H in Action</li>
+</ul>
+<h2>2. The 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: two chess players, same openings</h3>
+<p>Imagine two chess players who have memorized the exact same opening book. The first plays confidently, in order, narrating the plan. The second knows all the same moves but plays them in a jittery random order, hesitates two minutes before the obvious first move, and blurts a random fact about the Sicilian Defense when asked why they castled. Same knowledge &mdash; completely different outcomes. The first looks like someone you would want on your team; the second looks like someone who read a book last night.</p>
+<p>That is exactly what happens in the classic HLD interview. By now, after seventeen parts of this course, you know consistent hashing, Kafka, Redis, sharding, load balancing, and what a million requests per second actually demands. So does every other prepared candidate. What separates you is <strong>execution</strong>: the questions you ask before drawing a single box, the order in which you build the system, and the shape of the stories you tell when they probe for production scars.</p>
+
+<div class="card callout">
+  <span class="tag">New word: STAR</span>
+  <p><strong>STAR</strong> is a shape for answering behavioral probes: <strong>Situation</strong> (the context, in one breath), <strong>Task</strong> (your specific responsibility), <strong>Action</strong> (what you personally did, concrete and technical), <strong>Result</strong> (a measurable outcome). Think of it as the difference between a rambling voicemail and a well-organized incident report.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: 5W&amp;H</span>
+  <p><strong>5W&amp;H</strong> stands for Who, What, When, Where, Why, and How &mdash; a requirements-clarification engine: before you draw a single box, you ask structured questions along these six dimensions. Interviewers grade your questions before they grade your design.</p>
+</div>
+
+<h3>Why execution beats knowledge</h3>
+<p>Here is a secret about how interviewers actually score you. They are not building an encyclopedia of distributed systems trivia. They are asking one question: <em>would I want this person on my team during a production incident at 3 AM?</em></p>
+<p>The encyclopedia candidate recites the CAP theorem. The colleague candidate behaves like a colleague: they ask how many users and what geography before drawing the load balancer, they state assumptions out loud, they do back-of-envelope math on a napkin instead of waving their hands, and when they blank they say so and reason forward anyway. Both candidates may know identical material. Only one performs it in a shape the interviewer can grade.</p>
+<p>The classic prompts &mdash; design Twitter, a URL shortener, Uber &mdash; are deliberately vague, and the vagueness is the test. A real engineer handed a vague ticket does not start coding; they walk over to the product manager and ask questions. The interview is simulating that walk. The candidate who starts drawing boxes immediately has failed the simulation before writing a single rectangle.</p>
+
+<h3>The universal 5W&amp;H script, and a worked first five minutes</h3>
+<p>Unlike specialized topics, the classic HLD prompt shares one universal clarification script, because every system is shaped by the same forces: users, scale, geography, latency, consistency, features. Here is the mapping, then what it sounds like live.</p>
+<p><strong>Who</strong> uses it?</p>
+<ul>
+  <li>&ldquo;Who are the users &mdash; consumers, businesses, internal staff? And how many: thousands, millions, hundreds of millions?&rdquo;</li>
+  <li>&ldquo;What is the read-write ratio of user behavior &mdash; Twitter is read-heavy, a logging pipeline is write-heavy, and they are different systems?&rdquo;</li>
+</ul>
+<p><strong>What</strong> exactly are we building?</p>
+<ul>
+  <li>&ldquo;What features are in scope &mdash; for Twitter: posting, timeline, follows, media? Can I assume search and DMs are out for today?&rdquo; (Scope negotiation is itself a graded skill.)</li>
+  <li>&ldquo;What does the core data look like &mdash; small text records, or large media objects?&rdquo; (This decides whether blobs and CDNs enter the picture.)</li>
+</ul>
+<p><strong>When</strong> does timing matter?</p>
+<ul>
+  <li>&ldquo;When must data be visible &mdash; is it acceptable for a tweet to take seconds to reach followers&rsquo; timelines, or must it be instant?&rdquo; (This is really a consistency question wearing a clock.)</li>
+  <li>&ldquo;When do traffic patterns peak &mdash; steady load, or extreme spikes around events?&rdquo; (Spiky traffic changes capacity planning entirely.)</li>
+</ul>
+<p><strong>Where</strong> are the users?</p>
+<ul>
+  <li>&ldquo;Where in the world &mdash; one region, or globally distributed?&rdquo; (Global users force the multi-region and CDN conversation; single-region lets you defer it.)</li>
+  <li>&ldquo;Where are latency expectations set &mdash; what round-trip time is acceptable for users on another continent?&rdquo;</li>
+</ul>
+<p><strong>Why</strong> this design constraint?</p>
+<ul>
+  <li>&ldquo;Why are we building it &mdash; what is the one thing this system must never get wrong?&rdquo; (For payments, correctness; for a timeline, availability. Every design has a sacred constraint, and finding it is the point.)</li>
+  <li>&ldquo;Why do we expect this scale &mdash; is there a growth or viral scenario I should design for?&rdquo;</li>
+</ul>
+<p><strong>How</strong> will it be measured and operated?</p>
+<ul>
+  <li>&ldquo;How will we know it works &mdash; what latency and availability targets: 99.9 percent, 200ms p99?&rdquo;</li>
+  <li>&ldquo;How fast must this ship &mdash; are we designing for a startup MVP or for planet scale from day one?&rdquo; (Designing planet scale for a startup is overbuilding; saying so out loud is seniority.)</li>
+</ul>
+
+<h3>The worked example: the first five minutes of &ldquo;design a URL shortener&rdquo;</h3>
+<p>Here is what this sounds like executed well &mdash; read it as a script you could almost perform.</p>
+<p><strong>Interviewer:</strong> &ldquo;Design a URL shortener, like bit.ly.&rdquo;</p>
+<p><strong>You:</strong> &ldquo;Happy to. Before I draw anything, let me ask a few questions so I design the right one &mdash; a weekend toy and bit.ly share a name but not a design. First: who uses it and at what scale &mdash; should I assume a public service with, say, a hundred million new short links a month, with reads dominating writes maybe a hundred to one?&rdquo;</p>
+<p><strong>Interviewer:</strong> &ldquo;Sure, assume that.&rdquo;</p>
+<p><strong>You:</strong> &ldquo;Good. What features are in scope &mdash; just shorten and redirect? Can I leave analytics, custom aliases, and expiration as stretch goals we mention but do not design deeply?&rdquo;</p>
+<p><strong>Interviewer:</strong> &ldquo;Yes, core flow only, but keep expiration in mind.&rdquo;</p>
+<p><strong>You:</strong> &ldquo;Understood. Where does that put us on consistency: if a link takes a second to propagate everywhere right after creation, is that acceptable?&rdquo;</p>
+<p><strong>Interviewer:</strong> &ldquo;Yes, that is fine.&rdquo;</p>
+<p><strong>You:</strong> &ldquo;Perfect &mdash; that one answer means I do not need strong global consistency, which simplifies everything. Let me do thirty seconds of napkin math on what a hundred million writes a month means in queries per second, then I will sketch the high-level design.&rdquo;</p>
+<p>Five sentences of questions, and look at what you bought: scale numbers you can compute with, a negotiated scope the interviewer agreed to, and the single most important design constraint &mdash; no strong consistency needed &mdash; extracted before any box was drawn. Candidates who skip this and start drawing Cassandra get graded on a design aimed at nothing.</p>
+
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Never treat clarification as a checklist to recite. If you ask &ldquo;how many users&rdquo; and then visibly ignore the answer and draw the same diagram you always draw, you have performed the <em>shape</em> of seniority with none of the substance &mdash; and interviewers specifically watch for whether answers change your design.</p>
+</div>
+
+<h3>The time-boxed answer structure</h3>
+<p>A classic HLD interview runs 35 to 45 minutes. Here is how to spend it, with the exact transition lines to say out loud &mdash; yes, actually say these; narrating your own structure is what makes you sound senior.</p>
+<ul>
+  <li><strong>Minutes 0-5: clarify.</strong> Run the 5W&amp;H script, negotiate scope, do the back-of-envelope math. Say: <em>&ldquo;Let me make sure we are designing the same system before I draw it.&rdquo;</em></li>
+  <li><strong>Minutes 5-15: high-level design.</strong> Say: <em>&ldquo;Here is the ten-thousand-foot version &mdash; clients, load balancer, stateless app tier, data layer, cache &mdash; then I will drill into whichever pieces you care about.&rdquo;</em> Draw the boring correct skeleton end to end first; a complete simple system beats a half-drawn clever one.</li>
+  <li><strong>Minutes 15-25: deep dives.</strong> Say: <em>&ldquo;The two interesting problems here are the write path under spike load and how the read path survives a cache stampede &mdash; let me go deep on each.&rdquo;</em> This is where Parts 1 through 17 become ammunition: consistent hashing for the cache tier, Kafka for write absorption, sharding for the data layer. Pick depth based on what your clarification surfaced.</li>
+  <li><strong>Minutes 25-30+: trade-offs and failures.</strong> Say: <em>&ldquo;Let me close with what breaks first and what I am deliberately not building.&rdquo;</em> Single points of failure, what happens when a region dies, what you would monitor, what you would add in year two. Ending on failure modes signals you have operated systems, not just drawn them.</li>
+</ul>
+
+<h3>Two STAR war stories, fully written out</h3>
+<p>At some point the interviewer drops the behavioral probe: <em>&ldquo;Tell me about a production incident you owned.&rdquo;</em> Junior answers ramble for four minutes and never land. Senior answers have a spine: one breath of context, your specific responsibility, what you personally did, and a number at the end.</p>
+
+<div class="card">
+  <p><strong>War story 1: the traffic spike where headroom and load shedding mattered.</strong></p>
+  <p><strong>Situation:</strong> &ldquo;I ran the API tier of a consumer service that normally peaked around 40,000 requests per second, and a celebrity endorsement during a live television event sent us to roughly 190,000 in under four minutes &mdash; far beyond what autoscaling could absorb that fast.&rdquo;</p>
+  <p><strong>Task:</strong> &ldquo;I was incident commander that evening, and my job was to keep the core user journey &mdash; sign-in and the main feed &mdash; alive even if everything else had to degrade; a total outage was the one unacceptable outcome.&rdquo;</p>
+  <p><strong>Action:</strong> &ldquo;Because we had pre-built load-shedding tiers, I did not have to improvise: I shed the lowest-priority traffic class first &mdash; recommendation and analytics calls &mdash; cutting about 30 percent of load in one config push. Then I tightened per-session rate limits, which trimmed abusive client retry storms, and moved remaining overflow to a static degraded feed served from the CDN edge. Autoscaling caught up about twenty minutes in, but by then shedding had already carried us through the worst of it.&rdquo;</p>
+  <p><strong>Result:</strong> &ldquo;The core journey never went down &mdash; error rate on sign-in stayed under half a percent through the whole spike while less critical features degraded gracefully for about forty minutes. In the review we quantified that headroom plus shedding bought us twenty minutes no autoscaler could have, and tiered shedding became standard across all our services.&rdquo;</p>
+</div>
+
+<div class="card">
+  <p><strong>War story 2: the multi-region failover game-day.</strong></p>
+  <p><strong>Situation:</strong> &ldquo;We claimed multi-region active-active failover in our architecture docs, but nobody had ever actually failed over in production, and leadership scheduled a game-day: kill the primary region&rsquo;s traffic during business hours.&rdquo;</p>
+  <p><strong>Task:</strong> &ldquo;As the engineer who owned the traffic layer, I was responsible for executing the failover runbook and, honestly, for finding out whether our documentation was true or fictional.&rdquo;</p>
+  <p><strong>Action:</strong> &ldquo;In rehearsal I found three undocumented dependencies on the primary region: a cron-driven cache warmer, a config service that only existed there, and health checks that passed even when the region was internally broken. I fixed or replicated all three before the real game-day, added a rehearsal-mode flag so we could test failover routing without dropping user traffic, and rewrote the runbook as a timed checklist with rollback steps at each stage. On game-day we shifted 100 percent of traffic in eleven minutes with the checklist, instead of the panic-driven improvisation it would have been.&rdquo;</p>
+  <p><strong>Result:</strong> &ldquo;Real failover completed with under ninety seconds of elevated errors and zero data loss, and two quarters later the same runbook carried us through an actual cloud-region outage at 2 AM in fifteen minutes with a team that had never done it. The biggest lesson: untested failover is not failover, it is a hope with a diagram.&rdquo;</p>
+</div>
+
+<h3>The template with blanks: your turn</h3>
+<p>These stories work because they follow the spine. Now build yours: fill in the blanks with something real from your own experience &mdash; even a small outage or a load test you witnessed counts, as long as it is true.</p>
+<pre>
+Situation:  "At ______, we had a system serving about ______ when
+             ______ happened, which threatened ______."
+
+Task:       "I was responsible for ______, and the one unacceptable
+             outcome was ______."
+
+Action:     "I first ______ (the decisive technical move), then
+             ______. The non-obvious part was discovering ______,
+             which I fixed by ______."
+
+Result:     "The measurable outcome: ______ stayed under / recovered
+             to ______ in ______ minutes. The lasting effect was
+             ______ (runbook, design change, team habit)."
+</pre>
+<div class="card warn">
+  <span class="tag">Interview trap</span>
+  <p>Notice what is <em>not</em> in these stories: &ldquo;the team fixed it,&rdquo; vague verbs like &ldquo;helped,&rdquo; and endings without numbers. Interviewers drill: &ldquo;who pushed the config &mdash; you or someone else?&rdquo; If the honest answer is someone else, say so and claim your actual part. Precision about your contribution reads as more senior, not less.</p>
+</div>
+
+<h3>Common follow-up probes, and how the frameworks shape the answers</h3>
+<p><strong>&ldquo;Walk me through the back-of-envelope math.&rdquo;</strong> They are not grading arithmetic; they are grading whether numbers steer design. Keep a tiny vocabulary of round numbers: a million requests per day is roughly 12 per second, a hundred million per month is about 40 per second average and maybe ten times that at peak. Say the chain out loud: users, to actions per user per day, to queries per second, to storage per record times records per day times retention. Being ten times wrong is fine; refusing to estimate is not.</p>
+<p><strong>&ldquo;How deep should you go on each component?&rdquo;</strong> The rule: depth follows the constraints you clarified. If reads dominate 100:1, the read path and cache tier deserve the depth; the write path gets a competent sketch. Say the prioritization out loud: <em>&ldquo;Given reads dominate, I want to spend our deep-dive time on the cache tier rather than the write pipeline &mdash; does that match what you would like to probe?&rdquo;</em> Asking the interviewer to steer depth separates seniors from juniors more than any technical fact.</p>
+<p><strong>&ldquo;What do you do when you blank?&rdquo;</strong> You will blank at least once. The failing move is silence or panic-rambling. The senior move is narrating the blank: <em>&ldquo;I want to get the sharding key right here, so let me think out loud &mdash; the candidates are user ID or link ID, and the deciding question is which access pattern dominates.&rdquo;</em> You have converted dead air into visible reasoning, which is literally the thing being graded. Interviewers forgive not knowing a fact far faster than they forgive being unable to derive anything without it.</p>
+
+<h2>3. The 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Execution beats knowledge:</strong> the interviewer hires the colleague, not the encyclopedia &mdash; clarify before you draw, narrate your structure, quantify your results.</li>
+    <li><strong>The universal 5W&amp;H:</strong> users and scale, features in scope, visibility timing, geography, the sacred constraint, and how success is measured &mdash; then check that the answers change your design.</li>
+    <li><strong>The clock:</strong> 5 minutes clarify and napkin math, 10 high-level skeleton end to end, 10 deep dives chosen by the constraints, 5 trade-offs and failure modes.</li>
+    <li><strong>STAR spine:</strong> one breath of context, your specific responsibility, first-person technical actions, a result with numbers &mdash; 190,000 RPS, eleven minutes, ninety seconds of errors.</li>
+    <li><strong>Blanking is graded as reasoning:</strong> narrate the blank and derive forward; dead air is the only unforgivable move.</li>
+  </ul>
+  <div class="script">Say this out loud: "Before I draw anything, let me make sure we are designing the same system &mdash; who uses it, at what scale, which features are in scope, and what must never go wrong. Those answers decide everything downstream, so I would rather spend five minutes aiming than thirty minutes drawing the wrong system beautifully."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. What if I have no production war story &mdash; I have never run a system at scale?</summary>
+  <div class="answer">
+    <p>Never fabricate one. Experienced interviewers drill one level deeper than your script &mdash; &ldquo;what was the error rate, who else was on the bridge?&rdquo; &mdash; the story collapses, and now you are the candidate who lies, fatal in a way that being junior never is.</p>
+    <p>Use honest design-level framing instead: <em>&ldquo;I have not operated at that scale myself, but here is how I would think about it and why&rdquo;</em> &mdash; then walk the load-shedding tiers or the failover checklist exactly as you would design them. Then, if true, bridge to the nearest real thing: <em>&ldquo;the closest experience I have is a load test where our service fell over at twelve times normal traffic because of a connection pool limit &mdash; small scale, but I personally debugged it.&rdquo;</em> A small true story beats a large invented one every time.</p>
+    <p>Honesty plus correct reasoning reads as senior. Interviewers hire juniors who reason well all the time; they never hire people they caught fabricating.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How long should the clarification phase really take? I worry about burning my design time on questions.</summary>
+  <div class="answer">
+    <p>About five minutes for a full design prompt &mdash; including your back-of-envelope math, which belongs in this phase because the numbers are part of the requirements. Interviewers are not counting your questions; they are grading whether your design is aimed.</p>
+    <p>The signal you are over-clarifying: your questions stop changing what you would design. Asking the read-write ratio changes your answer; asking the database vendor preference usually does not. A good self-check is saying out loud, <em>&ldquo;I think I have enough to start &mdash; the big constraints are scale and the latency target &mdash; and I will keep clarifying as we go.&rdquo;</em> That turns clarification from a phase you can over-run into a continuous habit.</p>
+    <p>And remember the asymmetry: missing clarification is penalized heavily, slightly-overlong barely at all. When in doubt, ask one more question about scale or the sacred constraint.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What do I do when the interviewer interrupts me mid-answer?</summary>
+  <div class="answer">
+    <p>Stop talking immediately and follow the interruption. It is almost never a sign you are failing &mdash; it is the interviewer steering you toward what they actually want to grade, often because you already passed the part you were on. Fighting the interruption to finish your prepared script is one of the most common ways strong candidates sink themselves.</p>
+    <p>The senior move is to bank your unfinished thought in one breath: <em>&ldquo;Happy to go there &mdash; the one thing I will want to come back to is the cache stampede failure mode, but your question first.&rdquo;</em> Then fully engage with the new direction, in STAR or 5W&amp;H shape rather than free-associating.</p>
+    <p>At the end, if time remains, ask: <em>&ldquo;Want me to close the loop on the failure modes I mentioned?&rdquo;</em> Either way you look like someone who tracks threads in a real working session &mdash; because that is what you are demonstrating.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The interviewer says &ldquo;design Twitter.&rdquo; What is the strongest opening move?</p>
+  <ol>
+    <li>Draw the standard architecture &mdash; load balancer, app servers, cache, database &mdash; to establish momentum early</li>
+    <li>Ask which features are in scope, the user scale and read-write ratio, geographic distribution, and what consistency the timeline actually needs</li>
+    <li>State that Twitter is a well-known hard problem and ask whether a simpler variant would suffice</li>
+    <li>Begin with back-of-envelope math using assumed numbers, skipping questions to save time</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. Halfway through your design, the interviewer asks &ldquo;how many queries per second is that?&rdquo; and your mind goes blank. What is the best move?</p>
+  <ol>
+    <li>Guess a precise-sounding number confidently, since hesitation signals weakness</li>
+    <li>Apologize and ask to move on to a part of the design you know better</li>
+    <li>Narrate the derivation out loud from round numbers &mdash; users times actions per day divided by seconds per day &mdash; and note that being within a factor of ten is enough to steer the design</li>
+    <li>Explain that exact numbers are not important in system design since architectures are scale-independent</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. In a STAR war story about a traffic-spike incident, which sentence belongs in the Action section?</p>
+  <ol>
+    <li>&ldquo;I shed the lowest-priority traffic class first, cutting about 30 percent of load in one config push&rdquo;</li>
+    <li>&ldquo;A celebrity endorsement sent us to 190,000 requests per second in under four minutes&rdquo;</li>
+    <li>&ldquo;Error rate on sign-in stayed under half a percent through the whole spike&rdquo;</li>
+    <li>&ldquo;My job was to keep the core user journey alive even if everything else degraded&rdquo;</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1: B.</strong> The vagueness is the test &mdash; scope, scale, geography, and consistency requirements decide everything downstream, and the interview is simulating the walk to the product manager&rsquo;s desk. Option A draws the generic diagram every bootcamp graduate draws, signaling shape without substance. Option C negotiates the problem itself rather than the requirements, which reads as avoidance. Option D does math on invented numbers &mdash; good instincts, wrong order, because the math is only useful once you know what system you are sizing.</p>
+    <p><strong>MCQ 2: C.</strong> Narrating the derivation converts dead air into visible reasoning, which is the thing actually being graded &mdash; and the factor-of-ten framing shows you know what the numbers are for. Option A is the dangerous move: confident invented precision collapses the moment the interviewer multiplies it by anything. Option B abandons a graded moment instead of recovering it. Option D is factually wrong: scale is exactly what separates one architecture from another, which is why the interviewer asked.</p>
+    <p><strong>MCQ 3: A.</strong> The Action section is what you personally did, with concrete first-person technical verbs &mdash; shedding a traffic class with a config push is an action. Option B is Situation material: the context that made the incident matter. Option C is Result material: the measurable outcome. Option D is Task material: your responsibility and the bar. Keeping each sentence in its own section is exactly what makes STAR answers land instead of rambling.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 18 &mdash; the final part of this course. You now know the material AND how to perform it: go back to Part 1 and practice saying every recall script out loud in STAR shape.</p>
+
+</main>
+
+
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li,main pre{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play,main pre:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+.rm-toc{position:fixed;top:90px;right:18px;width:215px;z-index:9990;background:rgba(20,30,42,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,.15);border-radius:14px;padding:14px 14px 10px;max-height:calc(100vh - 200px);overflow-y:auto;font-size:13px;display:none}
+.rm-toc.rm-vis{display:block}
+.rm-toc::-webkit-scrollbar{width:4px}
+.rm-toc::-webkit-scrollbar-thumb{background:rgba(56,189,248,.25);border-radius:2px}
+.rm-toc-label{color:#64748b;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.rm-prog{height:4px;background:rgba(100,116,139,.25);border-radius:2px;overflow:hidden;margin-bottom:12px}
+.rm-prog i{display:block;height:100%;width:0%;background:#2dd4a8;border-radius:2px;transition:width .1s linear}
+.rm-toc-title{color:#e8eef4;font-size:15px;font-weight:700;margin-bottom:8px}
+.rm-toc a{display:block;color:#9fb0c2;text-decoration:none;padding:4px 8px;border-left:2px solid transparent;border-radius:0 6px 6px 0;line-height:1.35;transition:all .12s}
+.rm-toc a:hover{color:#e0f2fe;background:rgba(56,189,248,.08)}
+.rm-toc a.rm-l2{padding-left:20px;font-size:12px}
+.rm-toc a.rm-act{color:#2dd4a8;border-left-color:#2dd4a8;background:rgba(45,212,168,.08);font-weight:600}
+.rm-tocbtn{display:none;position:fixed;top:90px;right:16px;z-index:9991;width:38px;height:38px;align-items:center;justify-content:center;background:rgba(20,30,42,.85);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);padding:0}
+.rm-tocbtn svg{width:16px;height:16px;fill:#38bdf8}
+.rm-tocbtn:hover{border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.5)}
+@media (max-width:1290px){
+.rm-tocbtn{display:inline-flex}
+.rm-toc{display:block!important;transform:translateX(calc(100% + 30px));transition:transform .18s ease;right:10px;top:80px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.rm-toc.rm-open{transform:none}
+}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+bar.classList.add('rm-hidden');
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener rm-show';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+document.body.classList.add('rm-off');
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li, main pre'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('.rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  if(el.tagName==='PRE'){
+    var lines=clone.textContent.split('\n').filter(function(ln){
+      var t=ln.trim();
+      if(!t) return false;
+      var alnum=(t.match(/[a-z0-9]/gi)||[]).length;
+      return alnum>=3 && alnum/t.length>0.3;
+    });
+    return lines.join('. ')
+      .replace(/[=\-_+|<>`~#*\\\/\[\]{}()]{2,}/g,' ')
+      .replace(/\s+/g,' ').trim();
+  }
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var myEl=curEl, myToken=++speakToken;
+  var chunks=chunkText(t);
+  var ci=0, finished=false;
+  function finishElement(){
+    if(finished) return;
+    finished=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  function speakChunk(){
+    if(myToken!==speakToken||!playing) return;
+    if(ci>=chunks.length){ finishElement(); return; }
+    var u=new SpeechSynthesisUtterance(chunks[ci]);
+    var vname=voiceSel.value;
+    if(vname){
+      var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+      if(v) u.voice=v;
+    }
+    u.rate=parseFloat(rateSel.value)||1;
+    var done=false;
+    function next(){
+      if(done) return;
+      done=true;
+      if(myToken!==speakToken||!playing) return;
+      ci++;
+      speakChunk();
+    }
+    u.onend=next;
+    u.onerror=next;
+    u._rmNext=next;
+    lastUtterance=u;
+    speakStartedAt=Date.now();
+    synth.speak(u);
+  }
+  speakChunk();
+}
+function chunkText(t){
+  var pieces=t.match(/[^.!?;:\n]+[.!?;:]?\s*/g)||[t];
+  var out=[],cur='';
+  pieces.forEach(function(p){
+    if((cur+p).length<=180){ cur+=p; }
+    else{ if(cur.trim())out.push(cur); cur=p; }
+  });
+  if(cur.trim())out.push(cur);
+  var final=[];
+  out.forEach(function(p){
+    while(p.length>180){
+      var cut=p.lastIndexOf(' ',180);
+      if(cut<60)cut=180;
+      final.push(p.slice(0,cut));
+      p=p.slice(cut);
+    }
+    if(p.trim())final.push(p);
+  });
+  return final.length?final:[t];
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li, main pre');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* watchdog: recover from silent stalls and nudge long utterances */
+var lastUtterance=null, speakStartedAt=0, stallTicks=0;
+setInterval(function(){
+  if(!playing||paused){ stallTicks=0; return; }
+  if(synth.speaking){
+    stallTicks=0;
+    if(Date.now()-speakStartedAt>10000){
+      try{ synth.pause(); synth.resume(); speakStartedAt=Date.now(); }catch(e){}
+    }
+    return;
+  }
+  if(synth.pending) return;
+  stallTicks++;
+  if(stallTicks>=2 && lastUtterance && lastUtterance._rmNext){
+    var n=lastUtterance._rmNext;
+    lastUtterance=null;
+    stallTicks=0;
+    n();
+  }
+},2000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+
+/* ---------- on-this-page TOC + reading progress ---------- */
+(function buildToc(){
+  function init(){
+    var heads=Array.prototype.slice.call(document.querySelectorAll('main h2, main h3'));
+    if(heads.length<4) return;
+    var toc=document.createElement('nav');
+    toc.className='rm-toc rm-vis';
+    var html='<div class="rm-toc-label">Reading Progress</div><div class="rm-prog"><i></i></div>'
+      +'<div class="rm-toc-title">On This Page</div>';
+    var links=[];
+    heads.forEach(function(h,i){
+      if(!h.id) h.id='sec-'+i;
+      var lvl=h.tagName==='H3'?' rm-l2':'';
+      var txt=h.textContent.replace(/^¶\s*/,'').trim();
+      if(txt.length>38) txt=txt.slice(0,36)+'…';
+      html+='<a href="#'+h.id+'" data-h="'+h.id+'" class="'+lvl.trim()+'">'+txt+'</a>';
+    });
+    toc.innerHTML=html;
+    document.body.appendChild(toc);
+    /* expand/collapse toggle for smaller screens */
+    var tbtn=document.createElement('button');
+    tbtn.className='rm-tocbtn';
+    tbtn.title='On this page';
+    tbtn.innerHTML='<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>';
+    document.body.appendChild(tbtn);
+    tbtn.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      toc.classList.toggle('rm-open');
+    });
+    document.addEventListener('click',function(ev){
+      if(!toc.classList.contains('rm-open')) return;
+      if(ev.target.closest('.rm-toc, .rm-tocbtn')) return;
+      toc.classList.remove('rm-open');
+    });
+    links=Array.prototype.slice.call(toc.querySelectorAll('a'));
+    links.forEach(function(a){
+      a.addEventListener('click',function(ev){
+        ev.preventDefault();
+        var t=document.getElementById(a.getAttribute('data-h'));
+        if(t){
+          var y=t.getBoundingClientRect().top+window.pageYOffset-20;
+          window.scrollTo({top:y,behavior:'smooth'});
+          toc.classList.remove('rm-open');
+        }
+      });
+    });
+    var bar=toc.querySelector('.rm-prog i');
+    var ticking=false;
+    function onScroll(){
+      if(ticking) return;
+      ticking=true;
+      requestAnimationFrame(function(){
+        ticking=false;
+        var st=window.pageYOffset||document.documentElement.scrollTop;
+        var max=document.documentElement.scrollHeight-window.innerHeight;
+        bar.style.width=(max>0?Math.min(100,st/max*100):0)+'%';
+        var act=null;
+        heads.forEach(function(h){
+          if(h.getBoundingClientRect().top<=90) act=h.id;
+        });
+        if(!act&&heads.length)act=heads[0].id;
+        links.forEach(function(a){
+          a.classList.toggle('rm-act',a.getAttribute('data-h')===act);
+        });
+      });
+    }
+    window.addEventListener('scroll',onScroll,{passive:true});
+    onScroll();
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init);
+  }else{
+    init();
+  }
+})();
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>

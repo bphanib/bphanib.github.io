@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Part 10: Interview Execution - STAR and 5W and H</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  main { max-width: 800px; margin: 0 auto; }
+  h1, h2, h3 { color: #38bdf8; line-height: 1.3; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+  h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 0 0 16px; }
+  .sub { color: #94a3b8; margin-bottom: 32px; }
+  .muted { color: #94a3b8; }
+  strong { color: #f8fafc; }
+  code {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    color: #7dd3fc;
+  }
+  pre {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .callout { border-left: 4px solid #10b981; }
+  .warn { border-left: 4px solid #f59e0b; }
+  .callout .tag, .warn .tag {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .callout .tag { color: #10b981; }
+  .warn .tag { color: #f59e0b; }
+  .card p:last-child, .card ul:last-child, .card ol:last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 24px; margin: 0 0 16px; }
+  li { margin-bottom: 8px; }
+  .roadmap { list-style: none; padding: 0; margin: 0; }
+  .roadmap li {
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #94a3b8;
+  }
+  .roadmap li.now {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+  .roadmap li.now::after { content: "  \2190  you are here"; color: #10b981; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #334155; padding: 10px 12px; text-align: left; vertical-align: top; }
+  th { background: #0b1220; color: #38bdf8; }
+  .recall { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); }
+  .script {
+    border-left: 4px solid #38bdf8;
+    padding: 10px 16px;
+    margin-top: 16px;
+    background: #0b1220;
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+  }
+  details {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 600;
+    color: #e2e8f0;
+    list-style: none;
+    user-select: none;
+    transition: background 0.15s;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; color: #38bdf8; font-size: 0.7em; margin-right: 12px; display: inline-block; transition: transform 0.15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { background: #273449; }
+  details[open] summary { border-bottom: 1px solid #334155; background: #273449; }
+  details .answer { padding: 16px 18px; }
+  .mcq { margin: 20px 0; }
+  .mcq ol { list-style: upper-alpha; }
+  .mcq p { font-weight: 600; margin-bottom: 8px; }
+  .footer { margin-top: 56px; text-align: center; color: #94a3b8; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Notification &amp; Webhook Delivery Engine &mdash; Part 10</h1>
+<p class="sub">Interview Execution: how to run this interview like a senior &mdash; clarifying with the five Ws and How, and answering probes in STAR shape. About 10 minutes.</p>
+<h2>1. Roadmap</h2>
+<ul class="roadmap">
+  <li>Part 1 &mdash; The Big Picture: webhooks, the promise you make, and the pieces of the engine</li>
+  <li>Part 2 &mdash; At-Least-Once Delivery: queues, workers, and why duplicates are a fact of life</li>
+  <li>Part 3 &mdash; Retries: exponential backoff, jitter, and knowing when to stop</li>
+  <li>Part 4 &mdash; Fair Queuing: one tenant's dead endpoint must not starve everyone</li>
+  <li>Part 5 &mdash; Dead Letter Queues: what happens when you finally give up</li>
+  <li>Part 6 &mdash; HMAC Signing: proving the message really came from you</li>
+  <li>Part 7 &mdash; The Receiving End: idempotency, endpoint health, and circuit breakers</li>
+  <li>Part 8 &mdash; Putting It Together: full design answer + failure cases</li>
+  <li>Part 9 &mdash; Production Tools: what teams really use and how they run it</li>
+  <li class="now">Part 10 &mdash; Interview Execution: STAR + 5W&amp;H in Action</li>
+</ul>
+<h2>2. The 10-Minute Deep Dive</h2>
+
+<h3>Start with a picture: the musician and the audition</h3>
+<p>Imagine two musicians with the same fingers, the same instrument, and the same years of practice. The first one walks into an audition, hears the request, laughs nervously, and starts improvising. He plays clever bits in the wrong order, forgets the ending, and fills every silence with noise. The second musician has rehearsed the <em>performance</em>, not just the notes. She asks what piece they want, checks the tempo, plays a clean opening, brings out the difficult passage, and lands the ending while there is still time to spare.</p>
+<p>Same knowledge. Different execution.</p>
+<p>A system design interview is that audition. By this point in the course you know the notes: at-least-once delivery, durable intake, retries with jitter, fair queues, DLQs, HMAC signatures, idempotent receivers. But the interviewer is not hiring a walking encyclopedia of webhook facts. They are hiring the colleague they would want beside them during a Tuesday production incident. That colleague clarifies before drawing, says what they are doing, makes tradeoffs visible, and tells failure stories with a spine.</p>
+<p>This final part is about that performance. Two frameworks do the work: <strong>5W&amp;H</strong> for the first five minutes, and <strong>STAR</strong> for every behavioral probe and war story.</p>
+
+<div class="card callout">
+  <span class="tag">New word: 5W&amp;H</span>
+  <p><strong>5W&amp;H</strong> means Who, What, When, Where, Why, and How. In a design interview it is your clarification engine: the disciplined set of questions you ask before drawing boxes. Interviewers grade the questions before they grade the architecture.</p>
+</div>
+
+<div class="card callout">
+  <span class="tag">New word: STAR</span>
+  <p><strong>STAR</strong> means Situation, Task, Action, Result. It is the shape of a strong production story: the context in one breath, your specific responsibility, what <em>you</em> did technically, and the measurable outcome. Junior answers ramble around the story; senior answers have a spine.</p>
+</div>
+
+<h3>Why execution beats knowledge</h3>
+<p>Here is the uncomfortable truth: two candidates can both know that exactly-once network delivery is impossible, and one will still sound junior while the other sounds senior. The junior candidate blurts out, "Use Kafka, retries, and a DLQ." The senior candidate says, "Before I draw, I want to pin down the delivery guarantee, tenant shape, latency target, payload size, and endpoint ownership, because the destination is outside our control."</p>
+<p>Think like the interviewer. Would this person ask the right questions before changing production? Can they explain decisions without hiding behind tool names? When a customer endpoint dies, will they protect other tenants or freeze? Knowledge feeds the answers. Execution makes the answers audible.</p>
+
+<h3>The 5W&amp;H clarification phase for a webhook delivery engine</h3>
+<p>The prompt will sound simple: <strong>"Design a multi-tenant notification and webhook delivery engine."</strong> Do not be fooled by the simple sentence. The word <em>multi-tenant</em> is sitting there like a loaded spring, and the word <em>webhook</em> means the final destination belongs to somebody else.</p>
+<p>Your first move is not a box. It is a calm clarification phase. You are not trying to ask every question in the world; you are trying to remove the assumptions that would change the architecture.</p>
+
+<table>
+  <tr><th>Question word</th><th>What it means here</th><th>Exact questions to ask</th></tr>
+  <tr><td><strong>Who</strong></td><td>Who publishes events and who receives them?</td><td>1. Who produces events: only internal first-party services, or can tenants publish custom events too?<br>2. Are subscribers internal services, external customer endpoints, or both?<br>3. Do tenants manage many endpoints and event-type subscriptions through a self-service control plane?</td></tr>
+  <tr><td><strong>What</strong></td><td>What is being delivered, and what promise matters?</td><td>4. What event types and payload sizes should we design for, and are payloads sensitive enough to need signing and encryption?<br>5. Is the required promise at-least-once delivery, or do any tenants ask for stronger ordering or delivery semantics?<br>6. Is a notification also in scope &mdash; email, SMS, push &mdash; or is this primarily server-to-server webhooks?</td></tr>
+  <tr><td><strong>When</strong></td><td>When must delivery happen?</td><td>7. What end-to-end latency is acceptable on the happy path: seconds, tens of seconds, or minutes?<br>8. Are events real-time and independent, or can some be batched and delivered on a schedule?<br>9. How long should the system keep retrying before it declares an event undeliverable?</td></tr>
+  <tr><td><strong>Where</strong></td><td>Where do the hard boundaries live?</td><td>10. Where do endpoints run: customer-controlled public internet URLs, partner data centers, or internal network services?<br>11. Are there regional constraints, such as events that must be delivered only from certain regions or retained under data-residency rules?</td></tr>
+  <tr><td><strong>Why</strong></td><td>Why choose this reliability posture?</td><td>12. Why is at-least-once acceptable to the business: because receivers can deduplicate, because loss is worse than duplication, or both?<br>13. Why do tenants need delivery history and replay: for debugging, compliance, disaster recovery, or customer support?</td></tr>
+  <tr><td><strong>How</strong></td><td>How large and how fan-out-shaped is the load?</td><td>14. How many events per second should we support at average and peak, and how spiky is the traffic?<br>15. How many tenants and endpoints are active, and is there a dangerous whale tenant with far more volume than everyone else?<br>16. How does fan-out work: one event to one endpoint, one event to many endpoints, or filtered subscriptions per tenant?</td></tr>
+</table>
+
+<p>That is sixteen questions. You will not literally ask all sixteen; pick five to seven and let the others sit behind them. If the interviewer says "100,000 events per second at peak, 20,000 tenants, average payload 4 KB, seconds-level latency, external endpoints", your architecture has already changed: partitioning, tenant isolation, durable storage before enqueueing, bounded timeouts, and a serious control plane.</p>
+
+<div class="card warn">
+  <span class="tag">Trap: clarification that is really decoration</span>
+  <p>Weak candidates ask, "How many users?" even when the number cannot affect the design. Strong candidates connect the answer to a decision. Say, "I ask because endpoint count and whale-tenant volume decide whether simple FIFO queues are enough or whether we need weighted tenant-aware scheduling."</p>
+</div>
+
+<h3>The time-boxed answer structure</h3>
+<p>A forty-five minute design round is not one long improvisation. Think of it as four rehearsed movements.</p>
+
+<h3>Movement one: clarify, about five minutes</h3>
+<p>Open with a frame, not a question machine-gun burst. Say this out loud:</p>
+<div class="script">"I will spend a few minutes clarifying guarantees, scale, tenant shape, and endpoint behavior, because those determine the queueing and retry design. Then I will draw the happy path, walk the failure paths, and finish with tradeoffs."</div>
+<p>Ask the high-value questions. Write down the numbers you are given. If the interviewer says "you choose", choose explicitly: "I will target 20,000 tenants, 100,000 events per second at peak, 4 KB median payloads, at-least-once delivery, and most deliveries visible within ten seconds."</p>
+
+<h3>Movement two: high-level design, about ten minutes</h3>
+<p>Transition with a sentence that tells the interviewer you are changing altitude:</p>
+<div class="script">"Those constraints are enough for a first pass; I will draw the simplest end-to-end system that satisfies them, then we can dive where you want."</div>
+<p>Now draw the machine you already know: producers, durable event intake, subscription routing, tenant-aware queues, worker fleet, retry scheduler, endpoints, DLQ, control plane, and observability. Keep the boxes big. Do not dive into HMAC key rotation while the interviewer is still waiting to see whether you know where the queue goes.</p>
+
+<h3>Movement three: deep dives, about ten minutes</h3>
+<p>Transition deliberately:</p>
+<div class="script">"The happy path is in place. The interesting risks are duplicate delivery, tenant starvation, endpoint failure, and replay safety, so I will walk those one at a time."</div>
+<p>Pick the dives that matter most for this prompt. Walk one event through intake, a failed POST, exponential backoff with jitter, a visibility timeout, a duplicate caused by a lost response, a dead endpoint entering circuit-breaker cooldown, and a DLQ replay after the endpoint recovers. Use concrete numbers: ten-second POST timeout, backoff from one minute to six hours, maximum twenty attempts over twenty-four hours, per-tenant concurrency caps.</p>
+
+<h3>Movement four: tradeoffs and failures, about five minutes</h3>
+<p>Do not let the interview simply run out of oxygen. Close the loop:</p>
+<div class="script">"I will use the last few minutes to make the tradeoffs explicit: reliability versus latency, strict ordering versus parallelism, tenant fairness versus hardware efficiency, and operational cost versus exact delivery bookkeeping."</div>
+<p>This is where you sound like a colleague. At-least-once means duplicates. Parallel workers mean ordering is limited. Aggressive retries help sick endpoints recover but can become a self-inflicted denial-of-service attack. Long retention helps support and compliance but costs storage and increases privacy surface.</p>
+
+<h3>STAR war story one: the dead endpoint that threatened everyone</h3>
+<p><strong>Situation:</strong> At my previous company we ran a multi-tenant webhook engine delivering about 40 million events a day for 3,000 tenants, with one retail tenant producing nearly 20 percent of volume during promotions. One Monday that tenant deployed a broken receiver that accepted connections but never answered before our ten-second timeout, and within fifteen minutes healthy tenants saw p95 delivery latency rise from four seconds to almost two minutes.</p>
+<p><strong>Task:</strong> I owned delivery reliability, so my job was to restore healthy tenants quickly without silently dropping the sick tenant's events.</p>
+<p><strong>Action:</strong> I first confirmed from per-endpoint metrics that one destination accounted for most worker wait time, then lowered that endpoint's concurrency and moved its retry traffic away from the shared fast lane. Because the scheduler was too generous to the whale tenant, I deployed a weighted-fairness change that capped any failing tenant's share of in-flight attempts. I also tightened the circuit-breaker signal so repeated timeouts paused active delivery while preserving durable backlog, and we exposed a customer-facing endpoint-health state with a controlled replay path.</p>
+<p><strong>Result:</strong> Healthy tenants returned to a p95 delivery latency of six seconds within twenty minutes, while the sick tenant's backlog remained durably queued. When their receiver recovered three hours later, controlled replay drained the backlog without another spike, and the permanent isolation budget meant the next major endpoint outage moved global p95 by only three seconds.</p>
+<p>Count the shape: context in one breath, your responsibility, technical actions, measurable recovery.</p>
+
+<h3>STAR war story two: the duplicate that taught idempotency</h3>
+<p><strong>Situation:</strong> A payments customer reported that roughly one in 8,000 webhook deliveries appeared twice at their receiver, and one duplicated subscription event caused a downstream entitlement job to provision the same user twice. Our engine correctly promised at-least-once delivery, but the customer treated every POST as a first-time instruction.</p>
+<p><strong>Task:</strong> I was asked to reduce duplicate harm without weakening the delivery guarantee, and to give customer support a precise explanation.</p>
+<p><strong>Action:</strong> I traced ten duplicate samples through delivery logs and found the classic lost-response pattern: the customer's server committed successfully but answered after our timeout, or the response disappeared on the network. I added a stable event identifier and delivery identifier to every payload, then documented a receiver-side processed-events table keyed by event ID. I also aligned our POST timeout, queue visibility timeout, and retry scheduler so worker crashes did not create unnecessary rapid duplicates, and we added a duplicate dashboard grouped by endpoint.</p>
+<p><strong>Result:</strong> Duplicate HTTP attempts did not go to zero, because exactly-once delivery is impossible, but harmful duplicate processing dropped by 98 percent in the first month after the receiver guidance was adopted. Support tickets about duplicates fell from about thirty per week to fewer than five, and the incident became part of onboarding for new endpoint owners.</p>
+
+<div class="card callout">
+  <span class="tag">New word: Idempotency key</span>
+  <p>An <strong>idempotency key</strong> is a stable identifier attached to an operation so a receiver can recognize "I already handled this exact event." In webhooks it is usually an event ID stored by the receiver; duplicate deliveries can then be acknowledged safely without repeating the business effect.</p>
+</div>
+
+<h3>Your STAR template: fill it with your own history</h3>
+<p>Use this template before the interview. Do not memorize a theatrical monologue; memorize the blanks.</p>
+<div class="card">
+  <p><strong>Situation:</strong> "In <em>[company/system]</em>, we handled <em>[volume]</em> webhook events for <em>[tenant/endpoint scale]</em>. During <em>[date/trigger]</em>, <em>[specific failure]</em> caused <em>[visible symptom with a number]</em>."</p>
+  <p><strong>Task:</strong> "I owned <em>[specific area]</em>, so I needed to <em>[restore/protect/prove]</em> without <em>[forbidden outcome such as dropping events]</em>."</p>
+  <p><strong>Action:</strong> "I first measured <em>[metric/log]</em>, then changed <em>[queueing/retry/signing/idempotency mechanism]</em>. I coordinated with <em>[customer/team]</em> by <em>[communication or rollout step]</em>, and protected correctness through <em>[durable state/deduplication/backpressure]</em>."</p>
+  <p><strong>Result:</strong> "Within <em>[time]</em>, <em>[metric]</em> moved from <em>[before]</em> to <em>[after]</em>. The permanent fix was <em>[mechanism/runbook/test]</em>, and the next similar incident caused <em>[smaller measurable impact]</em>."</p>
+</div>
+<p>If you have not operated webhooks, adapt a true neighboring incident: a notification service, retrying integration, queue consumer, or partner API outage. Never invent scale or ownership.</p>
+
+<h3>Common follow-up probes, and how the frameworks shape the answers</h3>
+<p><strong>"Why is exactly-once impossible?"</strong> Do not answer with a slogan. Walk the lost-response story: the endpoint processes and commits, the response disappears, the sender cannot distinguish that world from no processing, so a retry creates a duplicate. The design answer is at-least-once transport plus idempotent processing.</p>
+<p><strong>"A message is in the DLQ. What do you do?"</strong> Treat the DLQ as an operating room, not a trash can. Classify first: bad payload, endpoint outage, permission failure, schema mismatch, or signer mismatch. Fix the cause, test with a small replay, rate-limit the redrive, and monitor whether messages re-enter. Replaying ten thousand copies without knowing why they died is automated re-injury.</p>
+<p><strong>"How do you rotate signing secrets?"</strong> Overlap, never a flag day. Publish old and new verification keys or key IDs, sign new traffic after the rollout point, keep the old key verifiable during the transition, and revoke it only after receivers update.</p>
+<p><strong>"What if a customer asks for strict ordering?"</strong> Clarify scope. Strict global ordering kills parallel throughput. Offer ordering per tenant or object through a partition key, while explaining that retries can still reorder visible delivery unless receivers use sequence numbers.</p>
+<p><strong>"Tell me about a time you dealt with production failure."</strong> Now switch from 5W&amp;H brain to STAR spine. Do not start with "So, um, basically there were many microservices." Start with the measurable situation and your ownership, then describe the mechanism you changed and the result.</p>
+
+<h2>3. The 3-Minute Quick Recall</h2>
+<div class="card recall">
+  <ul>
+    <li><strong>Execution is the audition:</strong> the interviewer hires the calm colleague who clarifies, structures, and owns failure, not the encyclopedia that recites tool names.</li>
+    <li><strong>5W&amp;H for webhooks:</strong> who publishes and subscribes, what guarantee and payload, when latency matters, where endpoints live, why at-least-once is right, and how scale plus fan-out shape the queues.</li>
+    <li><strong>The clock:</strong> about five minutes to clarify, ten for the high-level design, ten for deep dives, five for tradeoffs and failure cases.</li>
+    <li><strong>STAR spine:</strong> Situation in one breath, Task as your ownership, Action as concrete technical steps, Result with numbers.</li>
+    <li><strong>Topic probes:</strong> exactly-once impossibility, DLQ triage, fair queuing under a dead endpoint, duplicate processing, and signing-key rotation.</li>
+  </ul>
+  <div class="script">Say this out loud: "Before drawing, I will clarify tenant and endpoint shape, event volume, latency, ordering, fan-out, and the exact delivery guarantee, because webhook destinations are outside our control and those answers drive the architecture. I will assume at-least-once delivery unless you correct me, then design durable intake, fair tenant-aware queues, bounded retries, idempotent processing, DLQs, and signed payloads around that guarantee."</div>
+</div>
+
+<h2>4. Follow-Up Q&amp;A</h2>
+<p class="muted">Try to answer out loud first. Then click to check.</p>
+
+<details>
+  <summary>Q1. What if I have never run a webhook system in production? Can I still give a STAR answer?</summary>
+  <div class="answer">
+    <p>Yes, but be honest about the altitude. Never fabricate a war story; experienced interviewers will ask one or two follow-up questions and the invented details will collapse.</p>
+    <p>You have three honest choices. First, adapt a real neighboring incident: perhaps you owned a queue consumer, a notification sender, a payment retry integration, or a partner API outage. Say, "I have not operated a webhook platform at this exact scale, but I owned a retrying notification path, and the same failure shape appeared." Then use STAR for what you truly did.</p>
+    <p>Second, frame a design-level answer explicitly: "I do not have production ownership of that exact failure, but here is what I would do." That can still sound senior if you include measurement first, tenant isolation, controlled replay, and verification.</p>
+    <p>Third, if the interviewer presses for direct experience, do not panic. Own the boundary and return to evidence: "That is outside my production experience; what I can show you is how I reason about it." Honesty with structure beats confident fiction every time.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q2. How long should clarification take before I start drawing?</summary>
+  <div class="answer">
+    <p>For a forty-five minute interview, aim for about five minutes, with a hard stop around seven. For a thirty minute interview, compress it to three or four.</p>
+    <p>The point is not to exhaust a checklist. The point is to remove architecture-changing uncertainty. For webhooks, the critical unknowns are delivery guarantee, scale, tenant concentration, endpoint ownership, latency, ordering, and fan-out. Once those are pinned down, say so and move: "I have enough for a first pass; I will draw and make remaining assumptions explicit."</p>
+    <p>If the interviewer says "you decide", that is permission. Choose numbers out loud, justify them briefly, and keep moving. A candidate who waits for perfect requirements looks less senior than one who makes reasonable assumptions visible.</p>
+  </div>
+</details>
+
+<details>
+  <summary>Q3. What should I do if the interviewer interrupts my structure?</summary>
+  <div class="answer">
+    <p>Follow the interruption. The structure is a servant, not a cage.</p>
+    <p>If they say, "Skip the overview, tell me how fair queuing works," then go straight there. Answer the exact probe, and afterward offer a bridge back: "That covers tenant isolation; would you like me to return to the end-to-end flow or continue with retry and DLQ behavior?"</p>
+    <p>Interruption is often a signal that you passed the easy part. It can also be a rescue signal that you were wandering. Either way, do not defend your outline. A senior colleague adapts to the incident commander; a good candidate adapts to the interviewer while keeping enough structure to avoid rambling.</p>
+  </div>
+</details>
+
+<h2>5. Critical MCQs</h2>
+<p class="muted">Pick your answers first. The answers are at the bottom.</p>
+
+<div class="card mcq">
+  <p>MCQ 1. The interviewer says, "Design a multi-tenant webhook delivery engine." Which opening is strongest?</p>
+  <ol>
+    <li>"I would use Kafka, workers, and a DLQ because that is the standard architecture."</li>
+    <li>"Before drawing, I will clarify delivery guarantees, scale, tenant concentration, endpoint ownership, latency, ordering, and fan-out because those answers drive the design."</li>
+    <li>"I will assume exactly-once delivery so receivers never need idempotency logic."</li>
+    <li>"I will start by explaining HMAC signing, because security is the most important detail."</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 2. In a STAR answer about a dead customer endpoint starving other tenants, which sentence is the strongest <strong>Action</strong> sentence?</p>
+  <ol>
+    <li>"It was very stressful and everyone agreed the situation was bad."</li>
+    <li>"The company cared deeply about reliability and customer trust."</li>
+    <li>"Eventually the problem went away after the customer fixed their server."</li>
+    <li>"I capped that endpoint's in-flight retry share, moved its backlog out of the fast lane, and enabled controlled replay after its receiver recovered."</li>
+  </ol>
+</div>
+
+<div class="card mcq">
+  <p>MCQ 3. You are ten minutes into the design and have just finished the high-level boxes. What should you say next?</p>
+  <ol>
+    <li>"The happy path is in place; the important risks are duplicates, tenant starvation, endpoint failure, and replay safety, so I will walk those one at a time."</li>
+    <li>"That is the complete design, so I will stop unless you have questions."</li>
+    <li>"Now I will choose a database vendor, because vendor choice is the main remaining decision."</li>
+    <li>"I do not need to discuss failures because the queue makes the system reliable."</li>
+  </ol>
+</div>
+
+<details>
+  <summary>Click to reveal the answers</summary>
+  <div class="answer">
+    <p><strong>MCQ 1 &rarr; B.</strong> B treats requirements as design inputs. A jumps to tool names before knowing the problem. C is impossible over a network and removes receiver-side idempotency. D dives into a detail before establishing the delivery pipeline.</p>
+    <p><strong>MCQ 2 &rarr; D.</strong> D names concrete technical action and ownership. A and B are emotion or context, not Action. C is passive and hides how the platform protected healthy tenants while preserving the sick tenant's events.</p>
+    <p><strong>MCQ 3 &rarr; A.</strong> A moves from breadth to depth and names the failure paths. B stops before seniority becomes visible. C narrows too early to an implementation detail. D is wrong: the queue is memory and buffering, but reliability comes from durable state, retries, isolation, idempotency, and operations.</p>
+  </div>
+</details>
+
+<p class="footer">End of Part 10 &mdash; the final part of this course. You now know the material AND how to perform it: go back to Part 1 and practice saying every recall script out loud in STAR shape.</p>
+
+</main>
+
+
+<!-- READER-MODE-START -->
+<style>
+.rm-bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(920px,calc(100% - 40px));z-index:9999;display:flex;align-items:center;gap:12px;background:rgba(20,30,42,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,.18);border-radius:18px;padding:12px 18px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-family:inherit}
+.rm-bar.rm-hidden{display:none}
+.rm-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.rm-nav svg{width:17px;height:17px;fill:#8fa3b5}
+.rm-nav:hover:not(:disabled){background:rgba(56,189,248,.12)}
+.rm-nav:hover:not(:disabled) svg{fill:#e0f2fe}
+.rm-nav:disabled{opacity:.25;cursor:default}
+.rm-main{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;background:#2dd4a8;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none;box-shadow:0 0 16px rgba(45,212,168,.4);transition:all .15s}
+.rm-main svg{width:17px;height:17px;fill:#0f172a}
+.rm-main:hover{background:#34e3b6;box-shadow:0 0 22px rgba(45,212,168,.6)}
+.rm-info{flex:1;min-width:0}
+.rm-title{color:#e8eef4;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-time{color:#7d93a8;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.rm-wave{display:flex;align-items:center;gap:2.5px;height:26px;flex:none;margin:0 4px}
+.rm-wave span{width:3px;height:5px;background:#64748b;border-radius:2px}
+.rm-bar.rm-live .rm-wave span{background:#38bdf8;animation:rm-wv 1s ease-in-out infinite}
+.rm-bar.rm-live.rm-still .rm-wave span{animation-play-state:paused;background:#475569}
+.rm-wave span:nth-child(1){animation-delay:0s}.rm-wave span:nth-child(2){animation-delay:.1s}
+.rm-wave span:nth-child(3){animation-delay:.2s}.rm-wave span:nth-child(4){animation-delay:.3s}
+.rm-wave span:nth-child(5){animation-delay:.15s}.rm-wave span:nth-child(6){animation-delay:.05s}
+.rm-wave span:nth-child(7){animation-delay:.25s}.rm-wave span:nth-child(8){animation-delay:.35s}
+.rm-wave span:nth-child(9){animation-delay:.12s}.rm-wave span:nth-child(10){animation-delay:.28s}
+.rm-wave span:nth-child(11){animation-delay:.4s}.rm-wave span:nth-child(12){animation-delay:.08s}
+.rm-wave span:nth-child(13){animation-delay:.18s}.rm-wave span:nth-child(14){animation-delay:.32s}
+@keyframes rm-wv{0%,100%{height:5px}50%{height:22px}}
+.rm-pill{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;outline:none;flex:none}
+.rm-rate{margin-left:auto}
+.rm-pill:hover{border-color:rgba(56,189,248,.5)}
+.rm-pill option{background:#0f172a;color:#e2e8f0;font-weight:400}
+select.rm-voice{max-width:120px;color:#8fa3b5}
+.rm-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:transparent;border:none;border-radius:50%;cursor:pointer;padding:0;flex:none}
+.rm-close svg{width:13px;height:13px;fill:#64748b}
+.rm-close:hover svg{fill:#e0f2fe}
+.rm-opener{position:fixed;bottom:16px;right:16px;z-index:9998;display:none;align-items:center;justify-content:center;width:44px;height:44px;background:rgba(20,30,42,.9);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rm-opener svg{width:18px;height:18px;fill:#38bdf8}
+.rm-opener.rm-show{display:inline-flex}
+main h1,main h2,main p,main li,main pre{position:relative}
+.rm-play{position:absolute;top:-7px;left:-13px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:17px;background:#1e293b;border:1px solid rgba(245,158,11,.55);border-radius:6px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;padding:0;z-index:5}
+.rm-play svg{width:8px;height:8px;fill:#f59e0b;margin-left:1px}
+main h1:hover>.rm-play,main h2:hover>.rm-play,main p:hover>.rm-play,main li:hover>.rm-play,main pre:hover>.rm-play{opacity:1;pointer-events:auto}
+.rm-play:hover{border-color:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.6)}
+.rm-play.rm-cur{opacity:1;pointer-events:auto;border-color:#f59e0b;background:rgba(245,158,11,.15);box-shadow:0 0 10px rgba(245,158,11,.7)}
+.rm-reading{outline:2px solid #2dd4a8;outline-offset:3px;border-radius:4px;background:rgba(45,212,168,.06)}
+.rm-paused{outline-style:dashed}
+.rm-selfont{display:none!important}
+.rm-pillbtn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.2);border-radius:999px;color:#2dd4a8;font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;outline:none;flex:none;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.rm-pillbtn:hover{border-color:rgba(56,189,248,.5)}
+.rm-pillbtn svg{width:7px;height:7px;fill:#2dd4a8;flex:none}
+.rm-pillbtn .rm-vlabel{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-menu{position:fixed;z-index:10001;background:rgba(15,23,42,.97);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.65);max-height:260px;overflow-y:auto;min-width:150px;display:none}
+.rm-menu.rm-open{display:block}
+.rm-menu::-webkit-scrollbar{width:5px}
+.rm-menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.3);border-radius:3px}
+.rm-opt{padding:7px 12px;border-radius:8px;color:#b6c7d6;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.rm-opt:hover{background:rgba(56,189,248,.12);color:#e0f2fe}
+.rm-opt.rm-sel{color:#2dd4a8;font-weight:600;background:rgba(45,212,168,.08)}
+.rm-toc{position:fixed;top:90px;right:18px;width:215px;z-index:9990;background:rgba(20,30,42,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,.15);border-radius:14px;padding:14px 14px 10px;max-height:calc(100vh - 200px);overflow-y:auto;font-size:13px;display:none}
+.rm-toc.rm-vis{display:block}
+.rm-toc::-webkit-scrollbar{width:4px}
+.rm-toc::-webkit-scrollbar-thumb{background:rgba(56,189,248,.25);border-radius:2px}
+.rm-toc-label{color:#64748b;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.rm-prog{height:4px;background:rgba(100,116,139,.25);border-radius:2px;overflow:hidden;margin-bottom:12px}
+.rm-prog i{display:block;height:100%;width:0%;background:#2dd4a8;border-radius:2px;transition:width .1s linear}
+.rm-toc-title{color:#e8eef4;font-size:15px;font-weight:700;margin-bottom:8px}
+.rm-toc a{display:block;color:#9fb0c2;text-decoration:none;padding:4px 8px;border-left:2px solid transparent;border-radius:0 6px 6px 0;line-height:1.35;transition:all .12s}
+.rm-toc a:hover{color:#e0f2fe;background:rgba(56,189,248,.08)}
+.rm-toc a.rm-l2{padding-left:20px;font-size:12px}
+.rm-toc a.rm-act{color:#2dd4a8;border-left-color:#2dd4a8;background:rgba(45,212,168,.08);font-weight:600}
+.rm-tocbtn{display:none;position:fixed;top:90px;right:16px;z-index:9991;width:38px;height:38px;align-items:center;justify-content:center;background:rgba(20,30,42,.85);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.3);border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);padding:0}
+.rm-tocbtn svg{width:16px;height:16px;fill:#38bdf8}
+.rm-tocbtn:hover{border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.5)}
+@media (max-width:1290px){
+.rm-tocbtn{display:inline-flex}
+.rm-toc{display:block!important;transform:translateX(calc(100% + 30px));transition:transform .18s ease;right:10px;top:80px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.rm-toc.rm-open{transform:none}
+}
+body.rm-off .rm-play{display:none}
+@media (max-width:760px){
+.rm-bar{gap:7px;padding:10px 12px;bottom:10px;width:calc(100% - 20px);border-radius:14px}
+.rm-wave{display:none}
+.rm-nav{width:28px;height:28px}
+.rm-nav svg{width:13px;height:13px}
+.rm-main{width:40px;height:40px}
+.rm-main svg{width:14px;height:14px}
+.rm-pill{font-size:11px;padding:4px 7px}
+select.rm-voice{max-width:70px}
+.rm-rate{max-width:58px}
+.rm-info{display:none}
+}
+@media print{.rm-bar,.rm-play,.rm-opener{display:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var synth = window.speechSynthesis;
+if(!synth) return;
+
+var ICONS={
+ play:'<svg viewBox="0 0 12 14"><path d="M1 0 L12 7 L1 14 Z"/></svg>',
+ pause:'<svg viewBox="0 0 12 14"><rect x="1" y="0" width="3.5" height="14" rx="1"/><rect x="7.5" y="0" width="3.5" height="14" rx="1"/></svg>',
+ prev:'<svg viewBox="0 0 16 14"><path d="M3 7 L11 0 L11 14 Z"/><rect x="12" y="0" width="2.5" height="14" rx="1"/><path d="M13 7 L16 4 L16 10 Z" opacity="0"/></svg>',
+ next:'<svg viewBox="0 0 16 14"><path d="M13 7 L5 0 L5 14 Z"/><rect x="1.5" y="0" width="2.5" height="14" rx="1"/></svg>',
+ close:'<svg viewBox="0 0 12 12"><path d="M1 1 L11 11 M11 1 L1 11" stroke-width="2" stroke="currentColor" fill="none" style="stroke:#64748b"/></svg>',
+ speaker:'<svg viewBox="0 0 16 16"><path d="M2 5 L5 5 L9 1 L9 15 L5 11 L2 11 Z"/><path d="M11 4 Q13.5 8 11 12" stroke-width="1.5" stroke="#38bdf8" fill="none"/></svg>'
+};
+
+var queue=[], qi=-1, playing=false, paused=false, curEl=null, speakToken=0;
+var elapsed=0, tickTimer=null, totalWords=0;
+
+/* ---------- player bar ---------- */
+var bar=document.createElement('div');
+bar.className='rm-bar';
+var waveSpans='';for(var wi=0;wi<14;wi++)waveSpans+='<span></span>';
+bar.innerHTML=
+ '<button class="rm-nav rm-prev" title="Previous paragraph" disabled>'+ICONS.prev+'</button>'
+ +'<button class="rm-main" title="Play / pause">'+ICONS.play+'</button>'
+ +'<button class="rm-nav rm-next" title="Next paragraph" disabled>'+ICONS.next+'</button>'
+ +'<div class="rm-info"><div class="rm-title">Read this page aloud</div><div class="rm-time">Press play, or use the small buttons next to any paragraph</div></div>'
+ +'<div class="rm-wave">'+waveSpans+'</div>'
+ +'<select class="rm-pill rm-rate rm-selfont" title="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2">2x</option></select>'
+ +'<button class="rm-pillbtn rm-ratepill">1x</button>'
+ +'<select class="rm-pill rm-voice rm-selfont" title="Voice"></select>'
+ +'<button class="rm-pillbtn rm-voicepill"><span class="rm-vlabel">Voice</span></button>'
+ +'<button class="rm-close" title="Hide player">'+ICONS.close+'</button>';
+bar.classList.add('rm-hidden');
+document.body.appendChild(bar);
+
+var opener=document.createElement('button');
+opener.className='rm-opener rm-show';opener.title='Show reader';opener.innerHTML=ICONS.speaker;
+document.body.appendChild(opener);
+document.body.classList.add('rm-off');
+
+var voiceSel=bar.querySelector('.rm-voice'), rateSel=bar.querySelector('.rm-rate'),
+    mainBtn=bar.querySelector('.rm-main'), prevBtn=bar.querySelector('.rm-prev'),
+    nextBtn=bar.querySelector('.rm-next'), titleEl=bar.querySelector('.rm-title'),
+    timeEl=bar.querySelector('.rm-time');
+
+function loadVoices(){
+  var vs=synth.getVoices();
+  if(!vs.length) return;
+  var natural=vs.filter(function(v){return /natural/i.test(v.name);});
+  var pool=natural.length?natural:vs;
+  var saved=localStorage.getItem('rm-voice');
+  voiceSel.innerHTML='';
+  pool.slice().sort(function(a,b){
+    var ae=/^en/i.test(a.lang),be=/^en/i.test(b.lang);
+    if(ae!==be) return ae?-1:1;
+    return (a.lang+a.name).localeCompare(b.lang+b.name);
+  }).forEach(function(v){
+    var o=document.createElement('option');
+    o.value=v.name;
+    o.textContent=v.name.replace(/microsoft|online|natural/gi,'').replace(/[()\-–]/g,' ').replace(/\s+/g,' ').trim();
+    if(saved===v.name) o.selected=true;
+    voiceSel.appendChild(o);
+  });
+  if(!saved){
+    var def=pool.filter(function(v){return v.default&&/^en/i.test(v.lang);})[0]
+      ||pool.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0];
+    if(def) voiceSel.value=def.name;
+  }
+}
+loadVoices();
+if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices);
+voiceSel.addEventListener('change',function(){localStorage.setItem('rm-voice',voiceSel.value);});
+rateSel.addEventListener('change',function(){localStorage.setItem('rm-rate',rateSel.value);});
+if(localStorage.getItem('rm-rate')) rateSel.value=localStorage.getItem('rm-rate');
+
+/* ---------- custom styled dropdowns (native popups ignore CSS) ---------- */
+var menu=document.createElement('div');
+menu.className='rm-menu';
+document.body.appendChild(menu);
+var menuFor=null;
+var CARET='<svg viewBox="0 0 10 6"><path d="M0 0 L5 6 L10 0 Z"/></svg>';
+var ratePill=bar.querySelector('.rm-ratepill');
+var voicePill=bar.querySelector('.rm-voicepill');
+ratePill.innerHTML=rateSel.value+'x '+CARET;
+voicePill.innerHTML='<span class="rm-vlabel">Voice</span> '+CARET;
+function refreshVoicePill(){
+  var lbl=voicePill.querySelector('.rm-vlabel');
+  var opt=voiceSel.options[voiceSel.selectedIndex];
+  lbl.textContent=opt?opt.textContent:'Voice';
+}
+setTimeout(refreshVoicePill,300);
+setTimeout(refreshVoicePill,1500);
+voiceSel.addEventListener('change',refreshVoicePill);
+
+function closeMenu(){ menu.classList.remove('rm-open'); menuFor=null; }
+function openMenu(kind,anchorBtn){
+  if(menuFor===kind){ closeMenu(); return; }
+  menuFor=kind;
+  menu.innerHTML='';
+  var sel=(kind==='rate')?rateSel:voiceSel;
+  Array.prototype.forEach.call(sel.options,function(o){
+    var d=document.createElement('div');
+    d.className='rm-opt'+(o.selected?' rm-sel':'');
+    d.textContent=o.textContent;
+    d.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      sel.value=o.value;
+      sel.dispatchEvent(new Event('change'));
+      if(kind==='rate') ratePill.innerHTML=sel.value+'x '+CARET;
+      refreshVoicePill();
+      closeMenu();
+    });
+    menu.appendChild(d);
+  });
+  menu.classList.add('rm-open');
+  var r=anchorBtn.getBoundingClientRect();
+  menu.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  menu.style.left='auto';
+  menu.style.bottom=(window.innerHeight-r.top+8)+'px';
+  menu.style.top='auto';
+}
+ratePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('rate',ratePill);});
+voicePill.addEventListener('click',function(ev){ev.stopPropagation();openMenu('voice',voicePill);});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('.rm-menu')) closeMenu();
+});
+
+/* ---------- readable elements ---------- */
+function readableEls(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll('main h1, main h2, main p, main li, main pre'))
+    .filter(function(el){
+      if(el.closest('.rm-bar')) return false;
+      return textOf(el).length>1;
+    });
+}
+function textOf(el){
+  var clone=el.cloneNode(true);
+  Array.prototype.forEach.call(clone.querySelectorAll('.rm-play, script, style'),
+    function(n){n.parentNode.removeChild(n);});
+  if(el.tagName==='PRE'){
+    var lines=clone.textContent.split('\n').filter(function(ln){
+      var t=ln.trim();
+      if(!t) return false;
+      var alnum=(t.match(/[a-z0-9]/gi)||[]).length;
+      return alnum>=3 && alnum/t.length>0.3;
+    });
+    return lines.join('. ')
+      .replace(/[=\-_+|<>`~#*\\\/\[\]{}()]{2,}/g,' ')
+      .replace(/\s+/g,' ').trim();
+  }
+  return clone.textContent.replace(/\s+/g,' ').trim();
+}
+function countWords(){
+  totalWords=readableEls().reduce(function(n,el){
+    return n+textOf(el).split(' ').length;
+  },0);
+}
+
+/* ---------- per-paragraph buttons ---------- */
+function addButtons(){
+  readableEls().forEach(function(el){
+    if(el.querySelector(':scope > .rm-play')) return;
+    var b=document.createElement('button');
+    b.className='rm-play'; b.title='Read from here';
+    b.innerHTML=ICONS.play;
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation(); ev.preventDefault();
+      if(el===curEl && playing) togglePause();
+      else startFrom(el);
+    });
+    el._rmBtn=b;
+    el.insertBefore(b,el.firstChild);
+  });
+}
+function syncParaButtons(){
+  readableEls().forEach(function(el){
+    var b=el._rmBtn;
+    if(!b) return;
+    if(el===curEl && playing){
+      b.classList.add('rm-cur');
+      b.innerHTML = paused ? ICONS.play : ICONS.pause;
+      b.title = paused ? 'Resume' : 'Pause';
+    }else{
+      b.classList.remove('rm-cur');
+      b.innerHTML=ICONS.play;
+      b.title='Read from here';
+    }
+  });
+}
+
+/* ---------- time display ---------- */
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);
+}
+function estTotal(){
+  var rate=parseFloat(rateSel.value)||1;
+  return totalWords/(175*rate)*60;
+}
+function sectionName(el){
+  if(/^H[12]$/.test(el.tagName)) return textOf(el).slice(0,60);
+  for(var i=qi;i>=0;i--){
+    if(/^H[12]$/.test(queue[i].tagName)) return textOf(queue[i]).slice(0,60);
+  }
+  return textOf(el).slice(0,50);
+}
+function syncTime(){
+  if(!playing) return;
+  timeEl.textContent=fmt(elapsed)+' / ~'+fmt(estTotal());
+}
+function startTick(){
+  stopTick();
+  tickTimer=setInterval(function(){
+    if(playing&&!paused){ elapsed++; syncTime(); }
+  },1000);
+}
+function stopTick(){ if(tickTimer){clearInterval(tickTimer);tickTimer=null;} }
+
+/* ---------- playback engine ---------- */
+function buildQueue(){ queue=readableEls(); }
+function startFrom(el){
+  stop(true);
+  buildQueue();
+  if(!totalWords) countWords();
+  var i=queue.indexOf(el);
+  qi=(i<0)?0:i;
+  playing=true; paused=false;
+  elapsed=Math.round(queue.slice(0,qi).reduce(function(n,e){return n+textOf(e).split(' ').length;},0)/(175*(parseFloat(rateSel.value)||1))*60);
+  syncBar();
+  startTick();
+  speakCurrent();
+}
+function speakCurrent(){
+  if(qi>=queue.length||qi<0){ finish(); return; }
+  curEl=queue[qi];
+  var t=textOf(curEl);
+  if(!t){ qi++; speakCurrent(); return; }
+  curEl.classList.add('rm-reading');
+  curEl.scrollIntoView({behavior:'smooth',block:'center'});
+  titleEl.textContent=sectionName(curEl);
+  syncParaButtons();
+  var myEl=curEl, myToken=++speakToken;
+  var chunks=chunkText(t);
+  var ci=0, finished=false;
+  function finishElement(){
+    if(finished) return;
+    finished=true;
+    if(myToken!==speakToken) return;
+    if(myEl) myEl.classList.remove('rm-reading');
+    if(!playing) return;
+    qi++; speakCurrent();
+  }
+  function speakChunk(){
+    if(myToken!==speakToken||!playing) return;
+    if(ci>=chunks.length){ finishElement(); return; }
+    var u=new SpeechSynthesisUtterance(chunks[ci]);
+    var vname=voiceSel.value;
+    if(vname){
+      var v=synth.getVoices().filter(function(x){return x.name===vname;})[0];
+      if(v) u.voice=v;
+    }
+    u.rate=parseFloat(rateSel.value)||1;
+    var done=false;
+    function next(){
+      if(done) return;
+      done=true;
+      if(myToken!==speakToken||!playing) return;
+      ci++;
+      speakChunk();
+    }
+    u.onend=next;
+    u.onerror=next;
+    u._rmNext=next;
+    lastUtterance=u;
+    speakStartedAt=Date.now();
+    synth.speak(u);
+  }
+  speakChunk();
+}
+function chunkText(t){
+  var pieces=t.match(/[^.!?;:\n]+[.!?;:]?\s*/g)||[t];
+  var out=[],cur='';
+  pieces.forEach(function(p){
+    if((cur+p).length<=180){ cur+=p; }
+    else{ if(cur.trim())out.push(cur); cur=p; }
+  });
+  if(cur.trim())out.push(cur);
+  var final=[];
+  out.forEach(function(p){
+    while(p.length>180){
+      var cut=p.lastIndexOf(' ',180);
+      if(cut<60)cut=180;
+      final.push(p.slice(0,cut));
+      p=p.slice(cut);
+    }
+    if(p.trim())final.push(p);
+  });
+  return final.length?final:[t];
+}
+function finish(){
+  playing=false; paused=false;
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  titleEl.textContent='Finished reading';
+  timeEl.textContent='Press play to listen again';
+  syncBar();
+}
+function stop(){
+  playing=false; paused=false;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading','rm-paused');
+  curEl=null;
+  stopTick();
+  syncBar();
+}
+function togglePause(){
+  if(!playing){
+    buildQueue();
+    if(queue.length){ countWords(); startFrom(queue[0]); }
+    return;
+  }
+  if(paused){ synth.resume(); paused=false; if(curEl)curEl.classList.remove('rm-paused'); }
+  else{ synth.pause(); paused=true; if(curEl)curEl.classList.add('rm-paused'); }
+  syncBar();
+}
+function skip(d){
+  if(!playing) return;
+  var n=qi+d;
+  while(n>=0&&n<queue.length&&!textOf(queue[n])) n+=d;
+  if(n<0||n>=queue.length) return;
+  speakToken++;
+  try{ synth.cancel(); }catch(e){}
+  if(curEl) curEl.classList.remove('rm-reading');
+  qi=n;
+  speakCurrent();
+  syncBar();
+}
+function syncBar(){
+  prevBtn.disabled=!playing;
+  nextBtn.disabled=!playing;
+  mainBtn.innerHTML=(playing&&!paused)?ICONS.pause:ICONS.play;
+  bar.classList.toggle('rm-live',playing);
+  bar.classList.toggle('rm-still',!playing||paused);
+  syncParaButtons();
+  syncTime();
+}
+
+mainBtn.addEventListener('click',togglePause);
+prevBtn.addEventListener('click',function(){skip(-1);});
+nextBtn.addEventListener('click',function(){skip(1);});
+bar.querySelector('.rm-close').addEventListener('click',function(){
+  stop();
+  bar.classList.add('rm-hidden');
+  opener.classList.add('rm-show');
+  document.body.classList.add('rm-off');
+});
+opener.addEventListener('click',function(){
+  bar.classList.remove('rm-hidden');
+  opener.classList.remove('rm-show');
+  document.body.classList.remove('rm-off');
+});
+
+/* click a paragraph while reading -> jump there */
+document.addEventListener('click',function(ev){
+  if(!playing) return;
+  if(ev.target.closest('.rm-bar, .rm-opener, .rm-play, summary, a, button, select, input')) return;
+  var el=ev.target.closest('main h1, main h2, main p, main li, main pre');
+  if(!el) return;
+  var sel=window.getSelection();
+  if(sel && !sel.isCollapsed) return;
+  if(queue.indexOf(el)>=0 && el!==curEl) startFrom(el);
+});
+
+/* watchdog: recover from silent stalls and nudge long utterances */
+var lastUtterance=null, speakStartedAt=0, stallTicks=0;
+setInterval(function(){
+  if(!playing||paused){ stallTicks=0; return; }
+  if(synth.speaking){
+    stallTicks=0;
+    if(Date.now()-speakStartedAt>10000){
+      try{ synth.pause(); synth.resume(); speakStartedAt=Date.now(); }catch(e){}
+    }
+    return;
+  }
+  if(synth.pending) return;
+  stallTicks++;
+  if(stallTicks>=2 && lastUtterance && lastUtterance._rmNext){
+    var n=lastUtterance._rmNext;
+    lastUtterance=null;
+    stallTicks=0;
+    n();
+  }
+},2000);
+
+window.addEventListener('beforeunload',function(){ try{synth.cancel();}catch(e){} });
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){addButtons();countWords();});
+}else{
+  addButtons(); countWords();
+}
+
+/* ---------- on-this-page TOC + reading progress ---------- */
+(function buildToc(){
+  function init(){
+    var heads=Array.prototype.slice.call(document.querySelectorAll('main h2, main h3'));
+    if(heads.length<4) return;
+    var toc=document.createElement('nav');
+    toc.className='rm-toc rm-vis';
+    var html='<div class="rm-toc-label">Reading Progress</div><div class="rm-prog"><i></i></div>'
+      +'<div class="rm-toc-title">On This Page</div>';
+    var links=[];
+    heads.forEach(function(h,i){
+      if(!h.id) h.id='sec-'+i;
+      var lvl=h.tagName==='H3'?' rm-l2':'';
+      var txt=h.textContent.replace(/^¶\s*/,'').trim();
+      if(txt.length>38) txt=txt.slice(0,36)+'…';
+      html+='<a href="#'+h.id+'" data-h="'+h.id+'" class="'+lvl.trim()+'">'+txt+'</a>';
+    });
+    toc.innerHTML=html;
+    document.body.appendChild(toc);
+    /* expand/collapse toggle for smaller screens */
+    var tbtn=document.createElement('button');
+    tbtn.className='rm-tocbtn';
+    tbtn.title='On this page';
+    tbtn.innerHTML='<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>';
+    document.body.appendChild(tbtn);
+    tbtn.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      toc.classList.toggle('rm-open');
+    });
+    document.addEventListener('click',function(ev){
+      if(!toc.classList.contains('rm-open')) return;
+      if(ev.target.closest('.rm-toc, .rm-tocbtn')) return;
+      toc.classList.remove('rm-open');
+    });
+    links=Array.prototype.slice.call(toc.querySelectorAll('a'));
+    links.forEach(function(a){
+      a.addEventListener('click',function(ev){
+        ev.preventDefault();
+        var t=document.getElementById(a.getAttribute('data-h'));
+        if(t){
+          var y=t.getBoundingClientRect().top+window.pageYOffset-20;
+          window.scrollTo({top:y,behavior:'smooth'});
+          toc.classList.remove('rm-open');
+        }
+      });
+    });
+    var bar=toc.querySelector('.rm-prog i');
+    var ticking=false;
+    function onScroll(){
+      if(ticking) return;
+      ticking=true;
+      requestAnimationFrame(function(){
+        ticking=false;
+        var st=window.pageYOffset||document.documentElement.scrollTop;
+        var max=document.documentElement.scrollHeight-window.innerHeight;
+        bar.style.width=(max>0?Math.min(100,st/max*100):0)+'%';
+        var act=null;
+        heads.forEach(function(h){
+          if(h.getBoundingClientRect().top<=90) act=h.id;
+        });
+        if(!act&&heads.length)act=heads[0].id;
+        links.forEach(function(a){
+          a.classList.toggle('rm-act',a.getAttribute('data-h')===act);
+        });
+      });
+    }
+    window.addEventListener('scroll',onScroll,{passive:true});
+    onScroll();
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init);
+  }else{
+    init();
+  }
+})();
+})();
+</script>
+<!-- READER-MODE-END -->
+</body>
+</html>
